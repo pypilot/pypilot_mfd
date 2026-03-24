@@ -29,7 +29,7 @@
 static void setup_wifi(void);
 
 bool wifi_connected;
-int wireless_message_count;
+uint64_t espnow_message_count, espnow_message_bytes;
 
 #define MAX_DATA_LEN 16
 struct esp_now_data_t {
@@ -266,10 +266,6 @@ static wifi_mode_config_t wifi_config;
 static void setup_wifi(void)
 {
     wifi_global_init();
-
-#ifndef CONFIG_IDF_TARGET_ESP32S3
-    //    force_wifi_ap_mode = 1;
-#endif
 
     ESP_ERROR_CHECK(esp_now_deinit());
     ESP_ERROR_CHECK(esp_wifi_stop());
@@ -515,7 +511,8 @@ static void receive_esp_now() {
             continue;
         }
 
-        wireless_message_count++;
+        espnow_message_count++;
+        espnow_message_bytes +=  first.len;
 
         uint16_t id = *(uint16_t *)first.data;
         switch (id) {

@@ -14,6 +14,6 @@ void wireless_toggle_mode();
 void wireless_setup();
 void wireless_poll();
 
-extern int wireless_message_count;
 extern bool wifi_connected;
+extern uint64_t espnow_message_count, espnow_message_bytes;
 extern uint64_t wireless_rx_bytes, wireless_tx_bytes;

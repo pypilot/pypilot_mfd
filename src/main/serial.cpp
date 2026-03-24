@@ -154,24 +154,26 @@ static void mem()
 static void print_netif_info(esp_netif_t *netif)
 {
     if (!netif) {
-        printf("%s: netif is null\n", name);
+        printf("netif is null\n");
         return;
     }
 
     esp_netif_ip_info_t ip;
     esp_err_t err = esp_netif_get_ip_info(netif, &ip);
     if (err != ESP_OK) {
-        printf("%s: esp_netif_get_ip_info failed: %s\n", name, esp_err_to_name(err));
+        printf("esp_netif_get_ip_info failed: %s\n", esp_err_to_name(err));
         return;
     }
 
-    printf("wifi mode : %s\n", settings.wifi_mode.c_str());
+    printf("wifi mode : %s\n", ((std::string)settings.wifi_mode).c_str());
     printf("  ip      : " IPSTR "\n", IP2STR(&ip.ip));
     printf("  netmask : " IPSTR "\n", IP2STR(&ip.netmask));
     printf("  gateway : " IPSTR "\n", IP2STR(&ip.gw));
     printf("  up      : %s\n", esp_netif_is_netif_up(netif) ? "yes" : "no");
     printf("  rx bytes: %" PRIu64 "\n", wireless_rx_bytes);
     printf("  tx bytes: %" PRIu64 "\n", wireless_tx_bytes);
+    printf("  espnow packets: %" PRIu64 " bytes: %" PRIu64 "\n",
+           espnow_message_count, espnow_message_bytes);
 }
 
 static void net()
