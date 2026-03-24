@@ -1,7 +1,7 @@
 $fn = 240;
 
 bearing_d = 22.3;
-shaft_d = 8.2;
+shaft_d = 8;
 
 h = 7;
 h1 = 5;
