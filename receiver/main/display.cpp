@@ -88,10 +88,12 @@ void display_poll()
     }
 #endif
     static int blink;
-    if(esp_timer_get_time() - last_wind_time < 1e6)
-        blink = (blink+1)%5;
-    else
+    uint64_t time = esp_timer_get_time();
+    bool wind_timeout = time - last_wind_time > 1e6;
+    if(wind_timeout)
         blink = 0;
+    else
+        blink = (blink+1)%5;
 
     dsp.setTextColor(TFT_GREEN, TFT_BLACK);
     char buf[16];
@@ -104,7 +106,7 @@ void display_poll()
 
     dsp.drawEllipse(67, 67, 67, 67, WHITE);
 
-    if (lpwind_dir >= 0) {
+    if (!wind_timeout && lpwind_dir >= 0) {
         const uint8_t xc = 67, yc = 67, r = 64;
         float wind_rad = deg2rad(lpwind_dir);
         int x = r * sinf(wind_rad);

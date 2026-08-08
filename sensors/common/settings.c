@@ -7,6 +7,7 @@
  */
 
 #include "nvs_flash.h"
+#include "reset.h"
 
 char wifi_psk[64];
 uint8_t wifi_channel, rate, tx_power;
@@ -20,6 +21,8 @@ void read_settings()
         ret = nvs_flash_init();
     }
     ESP_ERROR_CHECK( ret );
+
+    reset_reason_update_boot_reason();
 
     nvs_handle_t nvs;
     esp_err_t res = nvs_open("SETTINGS", NVS_READWRITE, &nvs);

@@ -11,6 +11,7 @@ void enable_ap(int);
 void wifi_init(void);
 void wireless_send_data(uint8_t *packet, int len);
 void wireless_wait_sent();
+void wireless_send_info();
 
 extern uint64_t wireless_ap_enabled;
 

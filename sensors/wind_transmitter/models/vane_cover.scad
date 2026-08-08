@@ -21,9 +21,9 @@ polygon([[bearing_d/2  , 0],
          [shaft_d/2+t1+1, 1.5],
          [bearing_d/2-t1-.5, 1.5],
          [bearing_d/2-t1+.5, h1+.5],
-         [bearing_d/2, h1],
-         [bearing_d/2+1.2, h1+1],
-         [9.5, h1+6.2],
+         [bearing_d/2, h1-.6],
+         [bearing_d/2+1.4, h1-.2],
+         [9.7, h1+6.2],
          [10.2, h1+6.5],
          [12, h1+4],
          [bearing_d/2+2.7, h1],
@@ -55,7 +55,7 @@ module drain() {
 }
 
 
-if(1) {
+if(0) {
     maze1();
     maze2();
 } else {

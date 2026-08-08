@@ -17,6 +17,7 @@
 #include <esp_http_server.h>
 
 #include "settings.h"
+#include "reset.h"
 
 #define TAG "web"
 
@@ -168,6 +169,15 @@ static esp_err_t config_handler(httpd_req_t *req)
     return httpd_resp_send(req, (const char *) config, strlen(config));
 }
 
+
+static esp_err_t reset_reason_handler(httpd_req_t *req)
+{
+    char reset_reason[1024];
+    reset_reason_sprint(reset_reason, sizeof reset_reason);
+    
+    return httpd_resp_send(req, (const char *) reset_reason, strlen(reset_reason));
+}
+
 static esp_err_t root_handler(httpd_req_t *req)
 {
     return httpd_resp_send(req, (const char *) index_html_start, index_html_end - index_html_start);
@@ -223,6 +233,18 @@ void web_setup() {
     };
     httpd_register_uri_handler(server, &config);
     }
+
+    static const httpd_uri_t reset_reason = {
+        .uri       = "/reset_reason",
+        .method    = (httpd_method_t)HTTP_GET,
+        .handler   = reset_reason_handler,
+        .user_ctx  = NULL,
+        .is_websocket = false,
+        .handle_ws_control_frames = false,
+        .supported_subprotocol = NULL
+    };
+    httpd_register_uri_handler(server, &reset_reason);
+    
     static const httpd_uri_t root = {
         .uri       = "/*",
         .method    = (httpd_method_t)HTTP_GET,

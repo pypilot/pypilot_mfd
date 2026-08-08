@@ -91,7 +91,7 @@ struct display_data_t {
         : time(-10000) {}
 
     float value;
-    uint32_t time;
+    uint32_t time; // make 64?
     data_source_e source;
 };
 

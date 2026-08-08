@@ -18,6 +18,7 @@
 
 #include "settings.h"
 #include "web.h"
+#include "reset.h"
 
 #include "version.h"
 
@@ -60,8 +61,9 @@ uint16_t crc16(const uint8_t *data_p, int length)
 static void reboot()
 {
     printf("Reset ESP\n");
+    //resetcnt_increment(RESETCNT_ESPNOW_STALL);
     vTaskDelay(30);
-    abort();
+    esp_restart();
 }
 
 void enable_ap_poll(void)
@@ -160,11 +162,22 @@ static void on_espnow_data(const esp_now_recv_info_t *recv_info, const uint8_t *
 static TaskHandle_t send_task;
 static void on_espnow_send(const wifi_tx_info_t *info, esp_now_send_status_t status)
 {
-    vTaskNotifyGiveFromISR(send_task, 0);
+    if(status != ESP_OK) {
+        printf("espnow_send status bad %d\n", status);
+        reboot();
+    }
+    xTaskNotifyGive(send_task);
 }
 
 void wireless_wait_sent() {
-    ulTaskNotifyTake(pdTRUE, 1);
+    static int not_sent_count;
+    if(!ulTaskNotifyTake(pdTRUE, 1)) {
+        printf("Wireless never sent %d\n", not_sent_count);
+        not_sent_count++;
+        if(not_sent_count > 10)
+            reboot();
+    } else
+        not_sent_count = 0;
 }
 
 static void espnow_init(void)
@@ -215,6 +228,8 @@ void wifi_init(void)
     case 16: mapped_tx_power = 66; break;
     case 20: mapped_tx_power = 80; break;
     }
+
+    //mapped_tx_power = 34;  TODO: test fix stability    
     ESP_ERROR_CHECK( esp_wifi_set_max_tx_power(mapped_tx_power) );
 
     memset(&chip, 0, sizeof(chip));
@@ -225,6 +240,8 @@ void wifi_init(void)
     chip.encrypt = 0;        // no encryption
     
     espnow_init();
+
+    //esp_task_wdt_add(NULL);   // TODO: test fix stability
 }
 
 // send data
@@ -235,20 +252,7 @@ void wireless_send_data(uint8_t *packet, int len)
     packet_count++;
 
     if (result == ESP_OK) {
-        static uint64_t last_info;
-        uint64_t t = esp_timer_get_time();
-        if(t-last_info > 5e6) {
-            last_info = t;
-            packet_info_t info = {
-                .id = INFO_ID,
-                .packet_count = packet_count,
-                .runtime = esp_timer_get_time() / 1e6,
-                .sw_version = SW_VERSION,
-                .hw_version = HW_VERSION
-            };
-            esp_now_send(peer_addr, (uint8_t*)&info, sizeof info);
-        }
-        
+        //esp_task_wdt_reset();   // TODO: test fix stability
         //printf("Success\n");
         return;
     } else if (result == ESP_ERR_ESPNOW_NOT_INIT)
@@ -268,4 +272,23 @@ void wireless_send_data(uint8_t *packet, int len)
         printf("Not sure what happened: %d\n", result);
 
     reboot();
+}
+
+void wireless_send_info()
+{
+    static uint64_t last_info;
+    uint64_t t = esp_timer_get_time();
+    if(t-last_info > 5e6) {
+        last_info = t;
+        packet_info_t info = {
+            .id = INFO_ID,
+            .packet_count = packet_count,
+            .runtime = esp_timer_get_time() / 1e6,
+            .sw_version = SW_VERSION,
+            .hw_version = HW_VERSION
+        };
+        const uint8_t *peer_addr = chip.peer_addr;
+        esp_now_send(peer_addr, (uint8_t*)&info, sizeof info);
+        wireless_wait_sent();
+    }
 }

@@ -101,7 +101,6 @@ bool parityCheck(uint16_t data)
 
 #define MT6816_CS GPIO_NUM_5
 
-static int parity_failures;
 static void mt6816_init()
 {
 #if 1
@@ -137,6 +136,13 @@ static void mt6816_init()
     gpio_set_level(MT6816_CS, 1);
 }
 
+uint8_t mt6816_getid() {
+    gpio_set_level(MT6816_CS, 0);
+    uint16_t id = spi_transfer16(0x0082) >> 8;
+    gpio_set_level(MT6816_CS, 1);
+    return id;
+}
+
 void mt6816_read()
 {
     gpio_set_level(MT6816_CS, 0);
@@ -151,15 +157,30 @@ void mt6816_read()
 #ifdef DEBUG
         printf("parity failed\n");
 #endif
-        parity_failures++;
-        if(parity_failures > 5)
+        static int parity_failures = 5;
+        if(parity_failures >= 5)
             packet.angle = 0x8000;
+        else
+            parity_failures++;
         return;
     }
 
-    if (angle & 0x2)
+    if (angle & 0x2) // bit 2 is no mag warning
         packet.angle = 0xffff;
     else {
+        if(angle == 0) { // rare but if angle is zero..
+            static int zero_angle_count=10;
+            if(zero_angle_count >= 10) {
+                // read ID to see if sensor is even working
+                uint8_t id = mt6816_getid();
+                if(id == 0) {
+                    packet.angle = 0x8000;
+                    return;
+                }
+            } else
+                zero_angle_count++;
+        }
+        
         angle += 16384; // rotate 90 degrees
         packet.angle = angle >> 1; // store angle using 15 bits, high bit indicates error
     }
@@ -197,7 +218,7 @@ void convert_speed()
 #endif
     static uint16_t nowindcount;
     const int nowindtimeout = 30;
-    if (rcount) { 
+    if (rcount) {
         if (nowindcount != nowindtimeout && period < 6000000)
             packet.period = period/(100*rcount);  // packet period is units of 100uS   
         nowindcount = 0;
@@ -230,6 +251,9 @@ void setup(void)
     //    esp_log_level_set("wifi", ESP_LOG_NONE);
 
     dhcp_set_captiveportal_url();
+
+    // flush initial isr
+    packet.period = 0;
 
 #ifdef DEBUG
     printf("setup complete\n");
@@ -279,6 +303,7 @@ void loop()
     }
     
     wireless_wait_sent(); // finish transmit before sleep
+    wireless_send_info();
 
     int period = 1e6/rate;
     jitter += 7400;

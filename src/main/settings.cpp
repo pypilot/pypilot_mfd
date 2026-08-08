@@ -301,13 +301,16 @@ static esp_err_t littlefs_mount_format_on_fail(void) {
 // delete settings files (they will be replaced by defaults
 void settings_reset() {
     std::string filename = settings_filename;
-    if(remove(filename.c_str()) != 0)
+    if(remove(filename.c_str()) != 0) {
         ESP_LOGW(TAG, "failed to remove: %s", filename.c_str());
+        perror("why");
+    }
     filename += ".bak";
     if(remove(filename.c_str()) != 0)
         ESP_LOGW(TAG, "failed to remove: %s", filename.c_str());
 
     settings.defaults();
+    settings_store();
 }
 
 static bool settings_write(const char *cdata, int len, std::string suffix="")
@@ -348,7 +351,6 @@ void settings_load()
         ESP_LOGE(TAG, "Unable to parse JSON!");
         settings_reset();
     }
-    //    settings_store();
 
 #if 0
     nvs_handle_t version_handle;
@@ -373,7 +375,7 @@ void settings_load()
 static bool settings_parse(rapidjson::Document &doc) {
     rapidjson::StringBuffer s = settings_json();
     if(doc.Parse(s.GetString()).HasParseError()) {
-        ESP_LOGE(TAG, "settings_keys fail to parse doc");
+        ESP_LOGE(TAG, "settings_parse fail to parse doc");
         return false;
     }
     return true;
@@ -508,7 +510,7 @@ bool settings_get_transmitter(const std::string &mac, const std::string &key, st
     
     rapidjson::Document doc;
     if(doc.Parse(s.GetString()).HasParseError() || !doc.IsObject()) {
-        ESP_LOGE(TAG, "settings_keys fail to parse doc");
+        ESP_LOGE(TAG, "settings_get_transmitter fail to parse doc");
         return false;
     }
 
