@@ -26,6 +26,7 @@
 #include "history.h"
 #include "buzzer.h"
 #include "extio.h"
+#include "wireless.h"
 
 #define TAG "display"
 
@@ -91,13 +92,12 @@ struct display_data_t {
         : time(-10000) {}
 
     float value;
-    uint32_t time; // make 64?
+    uint64_t time;
     data_source_e source;
 };
 
-display_data_t display_data[DISPLAY_COUNT];
-
-uint32_t data_source_time[DATA_SOURCE_COUNT];
+static display_data_t display_data[DISPLAY_COUNT];
+static uint64_t data_source_time[DATA_SOURCE_COUNT];
 
 static void compute_true_wind(float wind_angle) {
     if (display_data[TRUE_WIND_ANGLE].source != COMPUTED_DATA && !isnan(display_data[TRUE_WIND_ANGLE].value))
@@ -128,14 +128,14 @@ static void compute_true_wind(float wind_angle) {
 
 void display_data_update(display_item_e item, float value, data_source_e source) {
     //ESP_LOGI(TAG, ("display_data_update %s %f %s\n", display_get_item_label(item).c_str(), value, source_name[source]);
-    uint32_t time = millis();
+    uint64_t time = esp_timer_get_time();
     if (isnan(value))
-        ESP_LOGW(TAG, ("invalid display data update %d %d", item, source);
+        ESP_LOGW(TAG, "invalid display data update %d %d", item, source);
     //printf("data_update %d %s %f\n", item, display_get_item_label(item).c_str(), value);
 
     if (source > display_data[item].source) {
         // ignore if higher priority data source updated in last 5 seconds
-        if (time - display_data[item].time < 5000)
+        if (time - display_data[item].time < 5000000ULL)
             return;
     }
 
@@ -156,7 +156,7 @@ bool display_data_get(display_item_e item, float &value) {
     return true;
 }
 
-bool display_data_get(display_item_e item, float &value, std::string &source, uint32_t &time) {
+bool display_data_get(display_item_e item, float &value, std::string &source, uint64_t &time) {
     if (isnan(display_data[item].value))
         return false;
     value = display_data[item].value;
@@ -401,7 +401,7 @@ struct depth_text_display : public text_display {
 
 struct pressure_text_display : public text_display {
     pressure_text_display()
-        : text_display(BAROMETRIC_PRESSURE) {}
+        : text_display(BAROMETRIC_PRESSURE), prev_time(0) {}
 
     std::string getTextItem() {
         float cur = display_data[item].value;
@@ -428,11 +428,11 @@ struct pressure_text_display : public text_display {
         } else
             units = "";
 
-        if (millis() - prev_time > 60000) {
+        if (esp_timer_get_time() - prev_time > 60000000ULL) {
             prev.push_back(cur);
             if (prev.size() > 5)
                 prev.pop_front();
-            prev_time = millis();
+            prev_time = esp_timer_get_time();
         }
 
         if (w > 100) {
@@ -447,7 +447,7 @@ struct pressure_text_display : public text_display {
     }
 
     static std::list<float> prev;
-    uint32_t prev_time;
+    uint64_t prev_time;
 };
 
 std::list<float> pressure_text_display::prev;  // static member for pressure trend
@@ -466,13 +466,13 @@ struct position_text_display : public text_display {
             s = (v < 0) ? "W" : "E";
         v = fabsf(v);
         std::string str;
-        if (settings.lat_lon_format.get() == "degrees")
+        if (settings.lat_lon_format == "degrees")
             str = float_to_str(v, 6);
         else {
             float i;
             float f = modff(v, &i) * 60;
             str = float_to_str(i, 0) + ",";
-            if (settings.lat_lon_format.get() == "seconds") {
+            if (settings.lat_lon_format == "seconds") {
                 f = modff(f, &i) * 60;
                 str += float_to_str(i, 0) + "," + float_to_str(f, 2);
             } else
@@ -664,7 +664,8 @@ struct gauge : public display_item {
 
     void render_ticks(bool text = false) {
         int th;
-#ifdef DRAW_LCD_V_RES > 400 // todo: make this nicer
+        // TODO: make this nicer
+#if DRAW_LCD_V_RES > 400
         th = 21;
 #else
         if (w > 90)
@@ -752,7 +753,8 @@ struct gauge : public display_item {
         std::string label1 = space1 > 0 ? label.substr(0, space1) : label;
         std::string label2 = space2 > 0 ? label.substr(space2) : "";
 
-#ifdef DRAW_LCD_V_RES > 400 // todo: make this nicer
+        // TODO: make this nicer
+#if DRAW_LCD_V_RES > 400
         const uint8_t fonts[] = { 36, 30, 24, 21, 0 };
 #else
         const uint8_t fonts[] = { 18, 15, 13, 11, 7, 0 };
@@ -863,7 +865,7 @@ struct heading_gauge : public gauge {
 
 struct speed_gauge : public gauge {
     speed_gauge(text_display *_text)
-        : gauge(_text, 0, 5, -135, 135, 22.5), niceminmax(0) {}
+        : gauge(_text, 0, 5, -135, 135, 22.5), niceminmax(0), minmaxt(0) {}
 
     void render() {
         float v = display_data[item].value;
@@ -875,12 +877,12 @@ struct speed_gauge : public gauge {
             niceminmax = nice_number(max_v, -1);
         }
 
-        // reset tmeout
+        // reset timeout
         if (v > niceminmax)
-            minmaxt = millis();
+            minmaxt = esp_timer_get_time();
 
         // if we dont exceed the next lower nice number for a minute drop the scale back down
-        if (millis() - minmaxt > 1000 * 60) {
+        if (esp_timer_get_time() - minmaxt > 60 * 1000000ULL) {
             max_v = niceminmax;
             niceminmax = nice_number(max_v, -1);
         }
@@ -893,7 +895,7 @@ struct speed_gauge : public gauge {
     }
 
     int niceminmax;
-    uint32_t minmaxt;
+    uint64_t minmaxt;
 };
 
 struct rudder_angle_gauge : public gauge {
@@ -1220,7 +1222,7 @@ struct ais_ships_display : public display_item {
         if (scrolldist < 0)
             scrolldist = textw;
         else {
-            uint32_t mso = millis() / 32;
+            uint32_t mso = esp_timer_get_time() / 32000;
             scrolldist = mso % scrolldist + tw - lw;
         }
         draw_text(tx + tw - scrolldist, ty + ty0, text);
@@ -1256,7 +1258,7 @@ struct ais_ships_display : public display_item {
         float slon = display_data[LONGITUDE].value;
         float ssog = display_data[GPS_SPEED].value;
         float scog = display_data[GPS_HEADING].value;
-        uint32_t gps_time = display_data[GPS_HEADING].time;
+        uint64_t gps_time = display_data[GPS_HEADING].time;
 
         drawItem("Closest", str);
         closest->compute(slat, slon, ssog, scog, gps_time);
@@ -1367,7 +1369,7 @@ void grid_display::fit() {
     if (cols == 0)
         w = 0;
     if (!w || !h) {
-        ESP_LOGW(TAG, ("warning:  empty grid display");
+        ESP_LOGW(TAG, "warning:  empty grid display");
         return;
     }
 
@@ -2063,11 +2065,11 @@ static void setup_analog_pins() {
 // read from photo resistor and adjust the backlight
 static bool over_temperature = false;
 static void read_analog_pins() {
-    int val = analogRead(PHOTO_RESISTOR_PIN);
 #ifdef CONFIG_IDF_TARGET_ESP32S3
     //printf("temp is %f\n", temperatureRead());
     over_temperature = temperatureRead() > 75;
 #else
+    int val = analogRead(PHOTO_RESISTOR_PIN);
     //int32_t t0 = esp_timer_get_time();
     int ntc = analogRead(NTC_PIN);
 
@@ -2144,25 +2146,25 @@ bool display_toggle(bool on) {
     return display_on;
 }
 
-static int display_data_timeout[DISPLAY_COUNT];
+static uint64_t display_data_timeout[DISPLAY_COUNT];
 
 void display_setup() {
     gpio_hold_dis((gpio_num_t)BACKLIGHT_PIN);
     for(int i=0; i<DISPLAY_COUNT; i++) {
-        display_data_timeout[i] = 5000;
+        display_data_timeout[i] = 5e6;
         display_data[i].value = NAN; // no data
     }
 
-    display_data_timeout[BAROMETRIC_PRESSURE] = 30000;
-    display_data_timeout[AIR_TEMPERATURE] = 30000;
-    display_data_timeout[RELATIVE_HUMIDITY] = 30000;
-    display_data_timeout[AIR_QUALITY] = 30000;
-    display_data_timeout[BATTERY_VOLTAGE] = 30000;
+    display_data_timeout[BAROMETRIC_PRESSURE] = 30e6;
+    display_data_timeout[AIR_TEMPERATURE] = 30e6;
+    display_data_timeout[RELATIVE_HUMIDITY] = 30e6;
+    display_data_timeout[AIR_QUALITY] = 30e6;
+    display_data_timeout[BATTERY_VOLTAGE] = 30e6;
 
-    display_data_timeout[ROUTE_INFO] = 10000;
-    display_data_timeout[PYPILOT] = 10000;
+    display_data_timeout[ROUTE_INFO] = 10e6;
+    display_data_timeout[PYPILOT] = 10e6;
     
-    ESP_LOGI("display_setup %d\n", rotation);
+    ESP_LOGI(TAG, "display_setup %d\n", rotation);
 
     start_time = time(0);
     
@@ -2282,7 +2284,8 @@ void display_menu_scale() {
 }
 
 static void render_status() {
-#ifdef DRAW_LCD_V_RES > 400 // todo: make this nicer
+    // TODO: make this nicer
+#if DRAW_LCD_V_RES > 400
     int ht = 21;
 #else
     int ht = 11;
@@ -2291,16 +2294,16 @@ static void render_status() {
 
     int y = page_height;
     char wifi[] = "WIFI";
-    if (WiFi.status() == WL_CONNECTED)
+    if (wifi_connected)
         draw_text(0, y, wifi);
 
     int x = draw_text_width(wifi) + 15;
     // show data source
-    uint32_t t0 = millis();
+    uint64_t t0 = esp_timer_get_time();
 
     for (int i = 0; i < DATA_SOURCE_COUNT; i++) {
-        uint32_t dt = t0 - data_source_time[i];
-        if (dt < 5000) {
+        uint64_t dt = t0 - data_source_time[i];
+        if (dt < 5000000ULL) {
             draw_text(x, y, source_name[i]);
             x += draw_text_width(source_name[i]) + 5;
             //if (i == WIFI_DATA)
@@ -2317,9 +2320,9 @@ static void render_status() {
 }
 
 void data_timeout() {
-    uint32_t t = millis();
+    uint64_t t = esp_timer_get_time();
     for (int i = 0; i < DISPLAY_COUNT; i++)
-        if (t + 100 - display_data[i].time > display_data_timeout[i]) {
+        if (t + 100000ULL - display_data[i].time > display_data_timeout[i]) {
             //if(!isnan(display_data[i].value))
             //  printf("timeout %ld %ld %d\n", t0, display_data[i].time, i);
             if(!isnan(display_data[i].value)) {
@@ -2333,17 +2336,17 @@ void display_poll() {
     if (!display_on)
         return;
 
-    uint32_t t0 = millis();
+    uint64_t t0 = esp_timer_get_time();
 #if defined(USE_U8G2) || defined(USE_JLX256160)
-    static uint32_t last_render;
-    if (t0 - last_render < 200)
+    static uint64_t last_render;
+    if (t0 - last_render < 200000ULL)
         return;
     last_render = t0;
 #endif
     read_analog_pins();
 
     //printf("draw clear %d\n", display_on);
-    uint32_t t1 = millis();
+    uint64_t t1 = esp_timer_get_time();
 
     draw_clear(true);
     draw_color(WHITE);
@@ -2377,7 +2380,7 @@ void display_poll() {
         return;
 #endif
     
-    static uint32_t safetemp_time;
+    static uint64_t safetemp_time;
     if(over_temperature) { // above 75C is an issue...
         int ht = 14;
         draw_set_font(ht);
@@ -2385,7 +2388,7 @@ void display_poll() {
         draw_send_buffer();
         buzzer_buzz(700, 200, 3);
 
-        if(t0 - safetemp_time > 30000) { // after 30 seconds sleep
+        if(t0 - safetemp_time > 30000000ULL) { // after 30 seconds sleep
             // hopefully safer in deep sleep
             /*
             ledcDetach(14);
@@ -2415,7 +2418,7 @@ void display_poll() {
     }
 
     data_timeout();
-    uint32_t t2 = millis();
+    uint64_t t2 = esp_timer_get_time();
 
     if (in_menu)
         menu_render();
@@ -2425,9 +2428,9 @@ void display_poll() {
     if (settings.show_status)
         render_status();
 
-    uint32_t t3 = millis();
+    uint64_t t3 = esp_timer_get_time();
 
     draw_send_buffer();
-    uint32_t t4 = millis();
-    ESP_LOGI(TAG, "render took %ld %ld %ld %ld\n", t1-t0, t2-t1, t3-t2, t4-t3);
+    uint64_t t4 = esp_timer_get_time();
+    ESP_LOGI(TAG, "render took %llu %llu %llu %llu\n", t1-t0, t2-t1, t3-t2, t4-t3);
 }

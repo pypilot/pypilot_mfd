@@ -7,13 +7,14 @@
  */
 
 #include <string>
+#include <math.h>
 
 #include "alarm.h"
+#include "settings.h"
 #include "display.h"
 #include "ais.h"
 #include "pypilot_client.h"
 #include "utils.h"
-#include "settings.h"
 #include "menu.h"
 #include "buzzer.h"
 
@@ -33,12 +34,12 @@ std::string alarm_name(alarm_e alarm)
     return "";
 }
 
-static uint32_t last_alarm_trigger[ALARM_COUNT];
+static uint64_t last_alarm_trigger[ALARM_COUNT];
 static std::string alarm_reason[ALARM_COUNT];
 static void trigger(alarm_e alarm, std::string reason="")
 {
-    uint32_t t = millis();
-    if(t - last_alarm_trigger[alarm] < 5000)
+    uint64_t t = esp_timer_get_time();
+    if(t - last_alarm_trigger[alarm] < 5000000ULL)
         return;
 
     buzzer_buzz(reason.length() ? 4000 : 2000, 1000, alarm % 4);
@@ -51,18 +52,18 @@ static void trigger(alarm_e alarm, std::string reason="")
 
 uint32_t alarm_last(alarm_e alarm, std::string &reason)
 {
-    uint32_t lt = last_alarm_trigger[alarm];
+    uint64_t lt = last_alarm_trigger[alarm];
     if(!lt)
         return 0;
     reason = alarm_reason[alarm];
-    return millis() - lt;
+    return (esp_timer_get_time() - lt) / 1000;
 }
 
 float alarm_anchor_dist;
     
 void alarm_anchor_reset() {
     std::string source;
-    uint32_t time;
+    uint64_t time;
     if(!display_data_get(LATITUDE, settings.anchor_lat, source, time))
         printf("Failed to get anchor");
     if(!display_data_get(LONGITUDE, settings.anchor_lon, source, time))
@@ -131,12 +132,12 @@ static void alarm_poll_weather()
             trigger(WEATHER_ALARM);
 
         static float pressure_rate, pressure_prev;
-        static uint32_t prevt;
-        uint32_t t = millis();
-        float dt = (t - prevt)/1000.f;
+        static uint64_t prevt;
+        uint64_t t = esp_timer_get_time();
+        float dt = (t - prevt)/1e6f;
         prevt = t;
 
-        if(dt > 50000)
+        if(dt > 50)
             pressure_rate = 0;
         else {
             float rate = (pressure_prev-pressure)/dt*60;
@@ -172,12 +173,12 @@ static void alarm_poll_depth()
             trigger(DEPTH_ALARM);
 
         static float depth_rate, depth_prev;
-        static uint32_t prevt;
-        uint32_t t = millis();
-        float dt = (t - prevt)/1000.f;
+        static uint64_t prevt;
+        uint64_t t = esp_timer_get_time();
+        float dt = (t - prevt)/1e6f;
         prevt = t;
 
-        if(dt > 10000)
+        if(dt > 10)
             depth_rate = 0;
         else {
             float rate = (depth_prev-depth)/dt*60;
@@ -195,12 +196,12 @@ static void alarm_poll_ais()
     if(!settings.ais_alarm)
         return;
 
-    uint32_t t = millis();
+    uint64_t t = esp_timer_get_time();
     alarm_ship_tcpa = INFINITY;
     for(std::map<int, ship>::iterator it = ships.begin(); it != ships.end(); it++) {
         ship &s = it->second;
 
-        if(t-s.timestamp > 5*60) // out of date
+        if(t-s.timestamp > 5*60*1000000ULL) // out of date
             return;
 
         if(s.tcpa < alarm_ship_tcpa)

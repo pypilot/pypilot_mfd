@@ -11,7 +11,7 @@
 
 #include "settings.h"
 
-static uint32_t buzzer_timeout;
+static uint64_t buzzer_timeout;
 static int buzzer_pattern;
 
 #define BUZZERA 4
@@ -30,7 +30,8 @@ void buzzer_buzz(int freq, int duration, int pattern)
             .duty_resolution  = LEDC_TIMER_10_BIT,
             .timer_num        = LEDC_TIMER_0,
             .freq_hz          = (uint32_t)freq,
-            .clk_cfg          = LEDC_AUTO_CLK
+            .clk_cfg          = LEDC_AUTO_CLK,
+            .deconfigure      = false,
         };
 
         ESP_ERROR_CHECK(ledc_timer_config(&ledc_timer));
@@ -44,6 +45,7 @@ void buzzer_buzz(int freq, int duration, int pattern)
             .timer_sel      = LEDC_TIMER_0,
             .duty           = 0, // Set duty to 0%
             .hpoint         = 0,
+            .sleep_mode     = LEDC_SLEEP_MODE_NO_ALIVE_NO_PD,
             .flags = 0,
         };
         ESP_ERROR_CHECK(ledc_channel_config(&ledc_channel_a));
@@ -55,12 +57,13 @@ void buzzer_buzz(int freq, int duration, int pattern)
             .timer_sel      = LEDC_TIMER_0,
             .duty           = 0, // Set duty to 0%
             .hpoint         = 0,
+            .sleep_mode     = LEDC_SLEEP_MODE_NO_ALIVE_NO_PD,
             .flags = 0,
         };
         ESP_ERROR_CHECK(ledc_channel_config(&ledc_channel_b));
     }
 
-    buzzer_timeout = millis() + duration;
+    buzzer_timeout = esp_timer_get_time() + duration*1000;
     buzzer_pattern = pattern;
 }
 
@@ -71,7 +74,7 @@ void buzzer_poll()
     if(!buzzer_timeout || !d)
         return;
 
-    if(buzzer_timeout < millis()) {
+    if(buzzer_timeout < esp_timer_get_time()) {
         buzzer_timeout = 0;
         if(hw_version <= 2) {
             ESP_ERROR_CHECK(ledc_stop(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0, 0));
@@ -82,11 +85,12 @@ void buzzer_poll()
 
     d = 10+3*d*sqrtf(d); // map volume to pwm duty
 
+    uint32_t millis = esp_timer_get_time() / 1000;
     switch(buzzer_pattern) {
     case 0:                          break;  // always on
-    case 1: if(millis() % 400 > 200) d = 0; break;
-    case 2: if(millis() % 600 > 200) d = 0; break;
-    case 3: if(millis() % 300 > 100) d = 0; break;
+    case 1: if(millis % 400 > 200) d = 0; break;
+    case 2: if(millis % 600 > 200) d = 0; break;
+    case 3: if(millis % 300 > 100) d = 0; break;
     }
 
     if(hw_version <= 2) {

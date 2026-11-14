@@ -8,6 +8,7 @@
 
 #include <Wire.h>
 
+#include "settings.h"
 #include "display.h"
 
 // support either address..  due to poor quality, both are placed on the pcb and hopefully one works

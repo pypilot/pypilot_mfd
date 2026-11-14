@@ -11,6 +11,9 @@
 #include <algorithm>
 #include <unordered_set>
 
+#include <esp_timer.h>
+
+
 #define VERSION 0.20
 enum data_source_e {ESP_DATA, USB_DATA, RS422_DATA, COMPUTED_DATA, WIFI_DATA, DATA_SOURCE_COUNT};
 
@@ -99,12 +102,12 @@ struct ChoiceLogLevel : SettingsChoice { ChoiceLogLevel(const char *s) :
     X(bool, input_usb_host, false)           \
     X(bool, output_usb_host, false)          \
     X(int, usb_host_baud_rate, 38400)        \
-    X(int rs422_1_baud_rate, 38400)          \
-    X(int rs422_2_baud_rate, 38400)          \
+    X(int, rs422_1_baud_rate, 38400)         \
+    X(int, rs422_2_baud_rate, 38400)         \
     \
-    X(bool, forward_nmea_serial_to_serial)      \
-    X(bool, compute_true_wind_from_gps)         \
-    X(bool, compute_true_wind_from_water)       \
+    X(bool, forward_nmea_serial_to_serial, false)               \
+    X(bool, compute_true_wind_from_gps, true)                   \
+    X(bool, compute_true_wind_from_water, false)                \
     \
     X(bool, use_360, false)                                     \
     X(bool, use_fahrenheit, false)                              \
@@ -121,22 +124,22 @@ struct ChoiceLogLevel : SettingsChoice { ChoiceLogLevel(const char *s) :
     X(bool, show_status, true)                       \
     X(int, rotation, 0)                              \
     X(int, mirror, 2)                               \
-     // power down or just turn of screen on power button
-    X(ChoicePowerButton, power_button, "screeoff")      \
-    /
+    /* power down or just turn of screen on power button */     \
+    X(ChoicePowerButton, power_button, "screenoff")      \
+    \
     X(std::string, enabled_pages, "ABCD")                \
     X(int, cur_page, 0)                                  \
-    /
-    // alarms
+    \
+    /* alarms */ \
     X(bool, anchor_alarm, false)                        \
     X(float, anchor_lat, 0)                             \
     X(float, anchor_lon, 0)                             \
     X(int, anchor_alarm_distance, 5)                    \
-    /
+    \
     X(bool, course_alarm, false)                      \
     X(int, course_alarm_course, 0, 0, 360)            \
-    X(int, course_alarm_error 20, 5, 90)              \
-    
+    X(int, course_alarm_error, 20, 5, 90)             \
+    \
     X(bool, gps_speed_alarm, false)                      \
     X(int, gps_min_speed_alarm_knots, 0, 0, 30)          \
     X(int, gps_max_speed_alarm_knots, 10, 1, 100)        \
@@ -152,18 +155,18 @@ struct ChoiceLogLevel : SettingsChoice { ChoiceLogLevel(const char *s) :
     X(bool, weather_alarm_pressure, false)                              \
     X(int, weather_alarm_min_pressure, 980, 900, 1100)                  \
     X(bool, weather_alarm_pressure_rate, false)                         \
-    X(int, weather_alarm_pressure_rate_value, 10, 1, 100)               \ // in mbar/min
+    X(int, weather_alarm_pressure_rate_value, 10, 1, 100) /* in mbar/min */ \
     X(bool, weather_alarm_lightning, false)                             \
-    X(int, weather_alarm_lightning_distance, 10, 1, 50) \ // in NMi
+    X(int, weather_alarm_lightning_distance, 10, 1, 50) /* in NMi */    \
     \
     X(bool, depth_alarm, false)                                         \
     X(int, depth_alarm_min, 5, 1, 100)                                  \
     X(bool, depth_alarm_rate, false)                                    \
-    X(int, depth_alarm_rate_value, 1, 1, 100)              \ // in m/min
+    X(int, depth_alarm_rate_value, 1, 1, 100)         /* in m/min */    \
     \
     X(bool, ais_alarm, false)                                           \
-    X(int, ais_alarm_cpa, 5, 1, 100)                       \ // in NMi
-    X(int, ais_alarm_tcpa, 10, 1, 100)                     \ // in minutes
+    X(int, ais_alarm_cpa, 5, 1, 100)            /* in NMi */            \
+    X(int, ais_alarm_tcpa, 10, 1, 100)          /* in minutes */        \
     \
     X(bool, pypilot_alarm_noconnection, false)                          \
     X(bool, pypilot_alarm_fault, false)                                 \

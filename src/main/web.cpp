@@ -102,7 +102,7 @@ static std::string json_display_data() {
                 writer.Key("source");
                 writer.String(source.c_str());
                 writer.Key("latency");
-                writer.Int((int)(t0-time)/1000);
+                writer.Uint64((t0 - time) / 1000);
             }
             writer.EndObject();
         }
@@ -540,7 +540,7 @@ void web_poll() {
     uint64_t t = esp_timer_get_time();
 
     static uint64_t last_sock_update;
-    if(t - last_sock_update < 200e3)
+    if(t - last_sock_update < 200000ULL)
         return;
     last_sock_update = t;
 
@@ -552,7 +552,7 @@ void web_poll() {
     }
 
     static uint64_t last_client_update;
-    if(t - last_client_update < 2e6)
+    if(t - last_client_update < 2000000ULL)
         return;
 
     last_client_update = t;
@@ -560,7 +560,7 @@ void web_poll() {
     if(ws_clients.size())
         ws_broadcast_text(ws_clients, json_sensors().c_str());
 
-    if(last_wifi_network_time && t - last_wifi_network_time > 1e6) {
+    if(last_wifi_network_time && t - last_wifi_network_time > 1000000ULL) {
         if(ws_clients.size())
             ws_broadcast_text(ws_clients, wifi_networks_json.c_str());
         last_wifi_network_time = 0;

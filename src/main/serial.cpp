@@ -20,6 +20,7 @@
 
 #include "settings.h"
 #include "sensors.h"
+#include "display.h"
 #include "wireless.h"
 #include "serial.h"
 #include "nmea.h"
@@ -388,8 +389,7 @@ static void help();
 static const command commands[] = {
     {"cpu",    "print cpu info",               cpu_usage,         NULL, NULL},
 #ifdef CONFIG_IDF_TARGET_ESP32S3
-    {"display_auto", "automatically enable relevant display pages",
-     [](const arg_list&) { display_auto(); return true; }, NULL},
+    {"display_auto", "automatically enable relevant display pages", display_auto, NULL, NULL},
 #endif
     {"get", "show value of setting",           NULL, get_exec, get_completion},
     {"help",   "print this help message",      help,              NULL, NULL},
@@ -555,7 +555,7 @@ struct SerialLinebuffer {
         if(lastcli_t0 != 0) {
             // prevent serial output within 20 seconds of commandline interface command
             uint64_t t0 = esp_timer_get_time();
-            if(t0 - lastcli_t0 < 20e6)
+            if(t0 - lastcli_t0 < 20000000ULL)
                 return;
         }
         uart_write_bytes(uart, buf, strlen(buf));
@@ -573,8 +573,8 @@ struct SerialLinebuffer {
 
 SerialLinebuffer Serial0Buffer(UART_NUM_0, USB_DATA);
 #ifdef CONFIG_IDF_TARGET_ESP32S3
-SerialLinebuffer Serial1Buffer(Serial1, RS422_DATA);
-SerialLinebuffer Serial2Buffer(Serial2, RS422_DATA);
+SerialLinebuffer Serial1Buffer(UART_NUM_1, RS422_DATA);
+//SerialLinebuffer Serial2Buffer(UART_NUM2, RS422_DATA);
 #endif
 
 void serial_setup()
@@ -598,6 +598,7 @@ void serial_setup()
 
     
 #ifdef CONFIG_IDF_TARGET_ESP32S3
+#if 0 //TODO: fix this for other serial ports
     //    Serial0.begin(settings.usb_baud_rate);
     //    Serial0.setTimeout(0);
     bool any;
@@ -635,6 +636,7 @@ void serial_setup()
         extio_clr(EXTIO_ENA_NMEA2);
 
     extio_set(EXTIO_ENA_NMEA, any);
+    #endif
 #endif
 }
 

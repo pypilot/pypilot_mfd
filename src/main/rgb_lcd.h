@@ -77,7 +77,7 @@ void draw_setup(int r)
                 .vsync_idle_low = false,
                 .de_idle_high = false,
                 .pclk_active_neg = true,
-                //.pclk_idle_high = false,
+                .pclk_idle_high = false,
             },
             //.flags.pclk_active_neg = true,
             //.flags.de_idle_high = true,
@@ -118,6 +118,7 @@ void draw_setup(int r)
 
     printf("draw: Register event callbacks\n");
     esp_lcd_rgb_panel_event_callbacks_t cbs = {
+        .on_color_trans_done = nullptr,
         .on_vsync = example_on_vsync_event,
         .on_bounce_empty = 0,
         .on_bounce_frame_finish = 0,
@@ -283,10 +284,10 @@ static uint32_t t0start;
 #ifndef __linux__
 void draw_send_buffer()
 {
-    uint32_t t1 = esp_timer_get_time();
+    //    uint32_t t1 = esp_timer_get_time();
     esp_lcd_panel_draw_bitmap(panel_handle, 0, 0, DRAW_LCD_H_RES, DRAW_LCD_V_RES, framebuffer);
         
-    uint32_t t2 = esp_timer_get_time();
+    //    uint32_t t2 = esp_timer_get_time();
 
     if(framebuffer == framebuffers[0])
         framebuffer = framebuffers[1];

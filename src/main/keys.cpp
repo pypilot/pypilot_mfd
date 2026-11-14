@@ -15,6 +15,7 @@
 #include "keys.h"
 #include "buzzer.h"
 #include "extio.h"
+#include "wireless.h"
 
 enum keys { KEY_PAGE_UP,
             KEY_MENU,
@@ -28,13 +29,24 @@ int key_pin[KEY_COUNT] = { 5, 6, 7, 0 };
 int key_pin[KEY_COUNT] = { 33, 32, 35, 0 };
 #endif
 
-static uint32_t key_times[KEY_COUNT];
-uint32_t timeout = 500;
-bool repeated;
+static uint32_t key_times[KEY_COUNT]; // in us/1000 (near ms)
+static uint32_t timeout = 500;
+static bool repeated;
 
-static void IRAM_ATTR isr(void* arg) {
-    int i = (int)arg;
-    key_times[i] = millis();
+static inline uint32_t get_key_time() {
+    return esp_timer_get_time()>>10;
+}
+
+static portMUX_TYPE key_mux = portMUX_INITIALIZER_UNLOCKED;
+ 
+static void IRAM_ATTR isr(void* arg)
+{
+    const int i = (int)(intptr_t)arg;
+    const uint32_t stamp = get_key_time();
+    
+    portENTER_CRITICAL_ISR(&key_mux);
+    key_times[i] = stamp;
+    portEXIT_CRITICAL_ISR(&key_mux);
 }
 
 void keys_setup()
@@ -47,8 +59,10 @@ void keys_setup()
 
 bool keys_pwr_pressed()
 {
-    bool ret = key_times[KEY_PWR];
+    portENTER_CRITICAL(&key_mux);
+    const bool ret = key_times[KEY_PWR] != 0;
     key_times[KEY_PWR] = 0;
+    portEXIT_CRITICAL(&key_mux);
     return ret;
 }
 
@@ -64,27 +78,43 @@ static void readkeys()
 static bool pressed(int key, bool repeat=true)
 {
     if(keys[key]) {
-        if(repeat && key_times[key] && millis() - key_times[key] > timeout) {
-            repeated = true;
+        portENTER_CRITICAL(&key_mux);
+        const bool do_repeat =
+            repeat && key_times[key] &&
+            get_key_time() - key_times[key] > timeout;
+        
+        if (do_repeat)
             key_times[key] += timeout;
-            timeout = 300; // faster repeat
+        
+        portEXIT_CRITICAL(&key_mux);
+        
+        if (do_repeat) {
+            repeated = true;
+            timeout = 300;
             return true;
         }
     } else {
+        portENTER_CRITICAL(&key_mux);
         if(key_times[key]) {
             key_times[key] = 0;
+            portEXIT_CRITICAL(&key_mux);
             if(!repeated)
                 return true;
             repeated = false;
             timeout = 500;
-        }
+        } else
+            portEXIT_CRITICAL(&key_mux);
     }
     return false;
 }
 
 static bool held(int key)
 {
-    if(!repeated && keys[key] && key_times[key] && millis() - key_times[key] > 500) {
+    portENTER_CRITICAL(&key_mux);
+    uint32_t key_time = key_times[key];
+    portEXIT_CRITICAL(&key_mux);
+
+    if(!repeated && keys[key] && key_time && get_key_time() - key_time > 500) {
         repeated = true;
         return true;
     }

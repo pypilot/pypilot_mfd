@@ -47,7 +47,7 @@ struct pypilotClient
     std::map<std::string, rapidjson::Document> map;
     std::map<std::string, float> watchlist;
     bool connecting;
-    uint32_t connect_time;
+    uint64_t connect_time;
 };
 
 pypilotClient::pypilotClient()
@@ -57,8 +57,8 @@ pypilotClient::pypilotClient()
 
 bool pypilotClient::connect(std::string h, int port)
 {
-    uint32_t t0 = millis();
-    if(t0 - connect_time < 3000)
+    uint64_t t0 = esp_timer_get_time();
+    if(t0 - connect_time < 3000000ULL)
         return false;
     connect_time = t0;
 
@@ -265,14 +265,15 @@ void pypilotClient::poll()
 }
 
 static pypilotClient pypilot_client;
-static uint32_t strobe_time;
+static uint64_t strobe_time;
 
 void pypilot_client_strobe() {
-    strobe_time = millis();
+    strobe_time = esp_timer_get_time();
 }
 
 void pypilot_client_poll() {
-    if(millis() - strobe_time > 5000 || settings.pypilot_addr != pypilot_client.host) {
+    if(esp_timer_get_time() - strobe_time > 5000000ULL ||
+       settings.pypilot_addr != pypilot_client.host) {
         if(pypilot_client.connected())
             pypilot_client.disconnect();
         pypilot_client.host = settings.pypilot_addr;

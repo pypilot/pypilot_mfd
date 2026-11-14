@@ -246,9 +246,9 @@ std::string random_number_string(int n)
 static void request_access()
 {
     // avoid requesting access too often
-    uint32_t t0 = millis();
-    static uint32_t request_time;
-    if(t0 - request_time < 5000)
+    uint64_t t0 = esp_timer_get_time();
+    static uint64_t request_time;
+    if(t0 - request_time < 5000000ULL)
         return;
     request_time = t0;
 
@@ -382,12 +382,12 @@ static void websocket_event_handler(void *handler_args, esp_event_base_t base, i
     }
 }
 
-uint32_t signalk_connect_time;
-std::string headerstring;
+static uint64_t signalk_connect_time;
+static std::string headerstring;
 static void signalk_connect()
 {
-    uint32_t t0 = millis();
-    if(t0-signalk_connect_time < 10000)
+    uint64_t t0 = esp_timer_get_time();
+    if(t0-signalk_connect_time < 10000000ULL)
         return;
     signalk_connect_time = t0;
 

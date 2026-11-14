@@ -23,6 +23,7 @@
 #include <sys/time.h>
 #include <string>
 #include <list>
+#include <map>
 
 #include "settings.h"
 #include "draw.h"

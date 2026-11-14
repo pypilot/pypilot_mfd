@@ -371,7 +371,7 @@ struct ClientSock
         data = "";
     }
     int sock;
-    uint32_t time;
+    uint64_t time;
     std::string data;
 
     std::string addr;
@@ -405,7 +405,7 @@ static void connect_client(ClientSock &client, std::string addr, int port)
     if(client.sock)
         return;
 
-    if(t0 - client.time < 10e6)
+    if(t0 - client.time < 10000000ULL)
         return;
 
     if(addr.empty() || port == 0)
@@ -651,7 +651,7 @@ static void write_nmea_client(ClientSock &c, const char *buf)
 
         if(errno == EAGAIN) {
             // timeout
-            if(esp_timer_get_time() - c.time < 10e6) 
+            if(esp_timer_get_time() - c.time < 10000000ULL)
                 return;
         }
     } if(ret > 0) // for now dont worry about "short" writes

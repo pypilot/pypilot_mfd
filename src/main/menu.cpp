@@ -6,6 +6,9 @@
  * version 3 of the License, or (at your option) any later version.
  */
 
+#include <math.h>
+
+#include <map>
 #include <string>
 
 #include "alarm.h"
@@ -472,16 +475,16 @@ struct pypilot_alarm_menu : public alarm_menu
 
 struct menu_choice_item : public menu_item_setting
 {
-    menu_choice_item(std::string _label, std::string &_setting)
+    menu_choice_item(std::string _label, SettingsChoice &_setting)
         : menu_item_setting(_label), setting(_setting) {}
     
     bool isset() { return setting==label; }
 
     void select() {
-        setting = label;
+        setting.set(label.c_str());
     }
 
-    std::string &setting;
+    SettingsChoice &setting;
 };
 
 struct menu_choice : public menu
@@ -489,7 +492,7 @@ struct menu_choice : public menu
     menu_choice(std::string label, SettingsChoice &choice)
         : menu(label) {
         for(int i=0; i<choice.choices.size(); i++)
-            add_item(new menu_choice_item(choice.choices[i], choice.get()));
+            add_item(new menu_choice_item(choice.choices[i], choice));
         position = choice.choice;
     }
 };

@@ -425,7 +425,7 @@ static void DataRecvWind(struct esp_now_data_t &data) {
         float ax = paccel_x * 9.8f * 1.944f;
         float ay = paccel_y * 9.8f * 1.944f;
         uint64_t t = esp_timer_get_time();
-        static int lastt;
+        static uint64_t lastt;
         float dt = (t - lastt) / 1e6;
         lastt = t;
 
@@ -448,7 +448,6 @@ static void DataRecvWind(struct esp_now_data_t &data) {
             dir += 360;
     }
 
-    //    uint32_t t1 = millis();
     sensors_wind_update(data.mac, dir, wind_knots, paccel_x, paccel_y, paccel_z);
 }
 
@@ -525,7 +524,7 @@ static void receive_esp_now() {
             ESP_LOGW(TAG, "espnow packet ID mismatch %x", id);
         }
 
-        if(esp_timer_get_time() - t0 > 20e6) { // taking too long
+        if(esp_timer_get_time() - t0 > 20000000ULL) { // taking too long
             ESP_LOGW(TAG, "espnow receive failed to keep up");
             rb_end = rb_start;
             break;
@@ -571,7 +570,7 @@ void wireless_poll() {
     static uint64_t last_wifi_update;
     uint64_t t = esp_timer_get_time();
 
-    if(t-last_wifi_update > 1e6) {
+    if(t-last_wifi_update > 1000000ULL) {
         if(settings.wifi_mode != wifi_config.mode ||
            wifi_config.channel != settings.wifi_channel ||
            (wifi_config.mode == "ap" &&
@@ -587,8 +586,8 @@ void wireless_poll() {
 
 void wireless_toggle_mode() {
     uint64_t t0 = esp_timer_get_time();
-    static int last_wifi_toggle_time;
-    if (t0 - last_wifi_toggle_time > 2e6) {
+    static uint64_t last_wifi_toggle_time;
+    if (t0 - last_wifi_toggle_time > 2000000ULL) {
         force_wifi_ap_mode = !force_wifi_ap_mode;
         last_wifi_toggle_time = t0;
         setup_wifi();

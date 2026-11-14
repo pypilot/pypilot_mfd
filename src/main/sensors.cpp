@@ -131,7 +131,7 @@ template<class T>
 struct transmitters {
     std::map<uint64_t, T> macs;
     uint64_t cur_primary;
-    uint32_t cur_primary_time;
+    uint64_t cur_primary_time;
 
     transmitters() : cur_primary(0), cur_primary_time(0) {}
 
@@ -202,7 +202,7 @@ struct transmitters {
             if(info) {
                 writer.Key("dt");
                 uint64_t t = esp_timer_get_time();
-                writer.Int((int)(t - wt.t)/1000);
+                writer.Uint64((t - wt.t) / 1000);
 
                 writer.Key("rate");
                 writer.Double(wt.rate);
@@ -381,7 +381,6 @@ void sensors_wind_update(uint8_t mac[6], float dir, float knots, float paccel_x,
     nmea_send(buf);
 
 //    printf("lpwind_dir %f\n", lpwind_dir);
-//    uint32_t t3 = millis();
 
     if (settings.output_signalk) {
         if (!isnan(lpwind_dir))
@@ -394,7 +393,6 @@ void sensors_wind_update(uint8_t mac[6], float dir, float knots, float paccel_x,
     display_data_update(WIND_SPEED, wind_knots, ESP_DATA);
     if (!isnan(lpwind_dir))
         display_data_update(WIND_ANGLE, lpwind_dir, ESP_DATA);
-    //    uint32_t t4 = millis();
 
 //    printf("recv wind %ld %ld %ld %ld\n", t1-t0, t2-t1, t3-t2, t4-t3);
 }

@@ -10,7 +10,7 @@
 #include "rapidjson/writer.h"
 #include "rapidjson/stringbuffer.h"
 
-#define EEPROM_WRITE_DELAY 10
+#define EEPROM_WRITE_DELAY 10000
 
 // 5m, 1 hr, 1d
 #ifdef __linux__
@@ -53,6 +53,7 @@ Wire_t Wire;
 #include <Wire.h>
 #endif
 
+#include "settings.h"
 #include "display.h"
 #include "history.h"
 
@@ -365,14 +366,24 @@ static uint8_t crc8(const uint8_t *data, size_t len) {
 1 byte crc8
  */
 
-static uint32_t eeprom_write_time;
+static uint64_t eeprom_write_time;
+#ifndef __linux__
+static void eeprom_delay()
+{
+    uint64_t elapsed = uint64_t(esp_timer_get_time()) - eeprom_write_time;
+ 
+    while (elapsed < EEPROM_WRITE_DELAY) {
+        const uint64_t remaining = EEPROM_WRITE_DELAY - elapsed;
+        vTaskDelay(pdMS_TO_TICKS(remaining / 1000) + 1);
+        elapsed = uint64_t(esp_timer_get_time()) - eeprom_write_time;
+    }
+}
+#endif
+
 static void eeprom_begin_read(int offset)
 {
 #ifndef __linux__
-    uint32_t t = millis();
-    int d = EEPROM_WRITE_DELAY - (t - eeprom_write_time);
-    if(d > 0)
-        vTaskDelay(10 / portTICK_PERIOD_MS);
+    eeprom_delay();
 #endif
     Wire.beginTransmission(DEVICE_ADDRESS);
     Wire.write((offset>>8)&0xff);
@@ -380,7 +391,7 @@ static void eeprom_begin_read(int offset)
     Wire.endTransmission();
 
 #ifndef __linux__
-    eeprom_write_time = millis();
+    eeprom_write_time = esp_timer_get_time();
 #endif
     Wire.requestFrom(DEVICE_ADDRESS, 8);
 }    
@@ -468,13 +479,7 @@ static void eeprom_store_packet(int position, uint8_t data[8]) {
     //printf("PUT PACKET %d %x %x %x %x %x %x %x %x\n", offset, data[0], data[1], data[2], data[3], data[4], data[5], data[6], data[7]);
 
 #ifndef __linux__
-    uint32_t t = millis();
-    int d = EEPROM_WRITE_DELAY - (t - eeprom_write_time);
-    if(d > 0)
-        //printf("need delay %d\n", d);
-        vTaskDelay(d / portTICK_PERIOD_MS);
-
-    uint32_t t0 = millis();
+    eeprom_delay();
 #endif
     
     Wire.beginTransmission(DEVICE_ADDRESS);
@@ -485,7 +490,7 @@ static void eeprom_store_packet(int position, uint8_t data[8]) {
     Wire.endTransmission();
 
 #ifndef __linux__
-    uint32_t t1 = millis();
+    uint64_t t1 = esp_timer_get_time();
     //printf("took to write %ld\n", t1-t0);
     eeprom_write_time = t1;
 #endif

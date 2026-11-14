@@ -10,7 +10,7 @@
 struct ship
 {
     int mmsi;
-    uint32_t timestamp;
+    uint64_t timestamp;
 
     std::string status;
     
@@ -26,7 +26,7 @@ struct ship
 
     float simple_x(float slon);
     float simple_y(float slat);
-    void compute(float slat, float slon, float ssog, float scog, uint32_t t0);
+    void compute(float slat, float slon, float ssog, float scog, uint64_t t0);
 };
 
 extern std::map<int, ship> ships;

@@ -26,13 +26,13 @@
 
 #include "zeroconf.h"
 #include "web.h"
+#include "settings.h"
 #include "display.h"
 #include "draw.h"
 #include "nmea.h"
 #include "signalk.h"
 #include "pypilot_client.h"
 #include "serial.h"
-#include "settings.h"
 #include "accel.h"
 #include "menu.h"
 #include "buzzer.h"
@@ -41,6 +41,15 @@
 #include "alarm.h"
 #include "history.h"
 #include "extio.h"
+#include "wireless.h"
+
+#include "../../sensors/common/dhcp.h"
+
+#define TAG "main"
+
+static uint32_t time_ms() {
+    return esp_timer_get_time() / 1000;
+}
 
 extern "C" void app_main(void)
 {    
@@ -56,9 +65,7 @@ extern "C" void app_main(void)
     extio_setup();
     extio_set(EXTIO_LED, true);
 
-    uint32_t t0 = millis();
-
-    printf("pypilot_mfd, %ld\n", millis());
+    printf("pypilot_mfd, %ld\n", time_ms());
 
     const esp_partition_t *partition = esp_ota_get_running_partition();
     printf("Currently running partition: %s\r\n", partition->label);
@@ -85,30 +92,30 @@ extern "C" void app_main(void)
            (chip_info.features & CHIP_FEATURE_EMB_FLASH) ? "embedded" : "external");
 
     accel_setup();
-    printf("accel_setup_done, %ld\n", millis());
+    printf("accel_setup_done, %ld\n", time_ms());
     
     settings_load();
     settings_store();
-    printf("settings_load_done, %ld\n", millis());
+    printf("settings_load_done, %ld\n", time_ms());
     
     serial_setup();
 
     wireless_setup();
-    printf("wireless_setup_done, %ld\n", millis());
+    printf("wireless_setup_done, %ld\n", time_ms());
 
     history_setup();
-    printf("history_setup_done, %ld\n", millis());
+    printf("history_setup_done, %ld\n", time_ms());
 
     alarm_setup();
-    printf("alarm_setup %ld\n", millis());
+    printf("alarm_setup %ld\n", time_ms());
 
     keys_setup();
-    printf("keys_setup_done, %ld\n", millis());
+    printf("keys_setup_done, %ld\n", time_ms());
 
     // if we woke up to log data (power save) just do that for 5 seconds
     // then go back to sleep
     if(esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_TIMER &&
-       settings.power_button.get() == "powersave") {
+       settings.power_button == "powersave") {
         printf("woke into power save loop\n");
         while(!keys_pwr_pressed()) {
             serial_poll();
@@ -117,7 +124,7 @@ extern "C" void app_main(void)
             alarm_poll();
             vTaskDelay(100 / portTICK_PERIOD_MS);
             
-            if(millis() > 3000) { // pwr not pressed, go back to sleep
+            if(esp_timer_get_time() > 3000000ULL) { // pwr not pressed, go back to sleep
                 printf("going back to sleep\n");
                 esp_sleep_enable_ext0_wakeup(GPIO_NUM_0, LOW);
                 esp_sleep_enable_timer_wakeup(60 * 1000 * 1000);
@@ -128,30 +135,36 @@ extern "C" void app_main(void)
     }
     
     mdns_setup();
-    printf("mdns_setup_done, %ld\n", millis());
+    printf("mdns_setup_done, %ld\n", time_ms());
 
     web_setup();
-    printf("web_setup_done, %ld\n", millis());
+    printf("web_setup_done, %ld\n", time_ms());
 
+    //dns_server_config_t config = DNS_SERVER_CONFIG_SINGLE("*" /* all A queries */, "WIFI_AP_DEF" /* softAP netif ID */);
+    //start_dns_server(&config);
+    dhcp_set_captiveportal_url();
+    uint64_t t0 = esp_timer_get_time();
+    ESP_LOGI(TAG, "dhcp_set_captiveportal  %lld", t0);
+    
     int ss = CONFIG_ARDUINO_LOOP_STACK_SIZE;
     if (ss < 16384)
-        printf("WARNING STACK TOO SMALL, %ld\n", millis());
+        printf("WARNING STACK TOO SMALL, %ld\n", time_ms());
     printf("Stack Size %d\n", ss);
     
     accel_read();
     display_setup();
-    printf("display_setup  %ld\n", millis());
+    printf("display_setup  %ld\n", time_ms());
     
     menu_setup();
-    printf("menu_setup  %ld\n", millis());
+    printf("menu_setup  %ld\n", time_ms());
 
     printf("Minimum free heap size: %" PRIu32 " bytes\n", esp_get_minimum_free_heap_size());
 
     extio_set(EXTIO_LED, false);
 
-    int dt=1;
+    uint64_t dt=1;
     for(;;) {
-        uint32_t t1 = millis();
+        uint64_t t1 = esp_timer_get_time();
         wireless_poll();
         extio_poll();
         keys_poll();
@@ -170,13 +183,13 @@ extern "C" void app_main(void)
         // sleep remainder of second
 
 //        vTaskDelay(1);
-        dt = millis() - t1;
+        dt = esp_timer_get_time() - t1;
 //        printf("dt %d\n", dt);
-        const int period = 50;
+        const int period = 50e3;
         if (dt < period) {
             //printf("delay %d\n", dt);
             //delay(period - dt);
-            vTaskDelay((period-dt) / portTICK_PERIOD_MS);
+            vTaskDelay(pdMS_TO_TICKS((period - dt) / 1000));
         }
     }
 }

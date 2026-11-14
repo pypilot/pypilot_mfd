@@ -6,6 +6,10 @@
  * version 3 of the License, or (at your option) any later version.
  */
 
+#include <math.h>
+#include <string.h>
+
+#include "settings.h"
 #include "display.h"
 #include "ais.h"
 #include "utils.h"
@@ -23,9 +27,10 @@ float ship::simple_y(float slat)
     return (lat-slat)*60;
 }
 
-void ship::compute(float slat, float slon, float ssog, float scog, uint32_t t0)
+void ship::compute(float slat, float slon, float ssog, float scog, uint64_t t0)
 {
-    float dt = (t0 - timestamp) / 1000.0f;
+     const int64_t dt_us = int64_t(t0) - int64_t(timestamp);
+     const float dt = float(dt_us) * (1.0f / 3600000000.0f);
     
     // now compute cpa and tcpa
     //if 'rot' in ais_data:
@@ -50,7 +55,7 @@ void ship::compute(float slat, float slon, float ssog, float scog, uint32_t t0)
     // derivative of the distance with respect to time is zero
     // dd/dt = 2*t*vx^2 + 2*vx*x + 2*t*vy^2 + 2*vy*y
     float v2 = (vx*vx + vy*vy), t;
-    if(v2 < 1e-4) // tracks are nearly parallel courses
+    if(v2 < 1e-4f) // tracks are nearly parallel courses
         t = 0;
     else
         t = (vx*x + vy*y)/v2;
@@ -227,7 +232,7 @@ static bool decode_ais_data(std::vector<bool> &data)
         s.lat = ais_ll(ais_n(data, 89, 27, true));
         s.cog = ais_cog(ais_n(data, 116, 12));
         //'hdg' = ais_hdg(data[128:137)),
-        s.timestamp = millis();
+        s.timestamp = esp_timer_get_time();
         //printf("ais 1 %s %f %f %f %f %f\n", s.status.c_str(), s.rot, s.sog, s.lon, s.lat, s.cog);
     } else if(message_type == 5) {
         s.callsign = ais_t(data, 70, 42);
@@ -245,7 +250,7 @@ static bool decode_ais_data(std::vector<bool> &data)
         s.lat = ais_ll(ais_n(data, 85, 27, true));
         s.cog = ais_cog(ais_n(data, 112, 12));
         s.hdg = ais_hdg(ais_n(data, 124, 9));
-        s.timestamp = millis();
+        s.timestamp = esp_timer_get_time();
     } else if(message_type == 19) {
         s.sog = ais_sog(ais_n(data, 46, 10));
         s.lon = ais_ll(ais_n(data, 57, 28, true));
@@ -258,7 +263,7 @@ static bool decode_ais_data(std::vector<bool> &data)
         s.to_stern = ais_n(data, 80, 9);
         s.to_port = ais_n(data, 289, 6);
         s.to_starboard = ais_n(data, 295, 6);
-        s.timestamp = millis();
+        s.timestamp = esp_timer_get_time();
     } else if(message_type == 24) {
         int part_num = ais_n(data, 38, 2);
         if(part_num == 0)
