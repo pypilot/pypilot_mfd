@@ -11,7 +11,9 @@
 #include <algorithm>
 #include <unordered_set>
 
+#ifndef __linux__
 #include <esp_timer.h>
+#endif
 
 
 #define VERSION 0.20
