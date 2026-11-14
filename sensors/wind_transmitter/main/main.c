@@ -33,7 +33,7 @@
 const gpio_num_t interruptPin = GPIO_NUM_34;
 
 // data in packet
-//#define LOW_POWER   // power down wireless while not working (save a lot of power?)
+#define LOW_POWER   // power down wireless while not working (save a lot of power?)
 //#define DEBUG
 
 #define ID 0xB179
@@ -254,6 +254,10 @@ void setup(void)
 
     // flush initial isr
     packet.period = 0;
+
+#ifdef LOW_POWER
+    esp_log_level_set("wifi", ESP_LOG_WARN);
+#endif
 
 #ifdef DEBUG
     printf("setup complete\n");

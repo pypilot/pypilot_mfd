@@ -1,4 +1,4 @@
-$fn = 240;
+$fn = 120;
 
 bearing_d = 22.3;
 shaft_d = 8;
