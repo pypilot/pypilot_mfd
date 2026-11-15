@@ -12,6 +12,7 @@
 #include "rapidjson/writer.h"
 #include "rapidjson/stringbuffer.h"
 
+// Small JSON serialization example.
 int main()
 {
     rapidjson::StringBuffer buffer;

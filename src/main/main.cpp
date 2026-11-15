@@ -10,6 +10,9 @@
 #include <inttypes.h>
 #include <string>
 
+#ifdef __linux__
+#include "platform.h"
+#else
 #include <nvs_flash.h>
 #include "sdkconfig.h"
 #include "freertos/FreeRTOS.h"
@@ -21,6 +24,7 @@
 #include <esp_ota_ops.h>
 
 #include "driver/i2c.h"
+#endif
 
 #include "Arduino.h"
 
@@ -65,7 +69,7 @@ extern "C" void app_main(void)
     extio_setup();
     extio_set(EXTIO_LED, true);
 
-    printf("pypilot_mfd, %ld\n", time_ms());
+    printf("pypilot_mfd, %" PRIu32 "\n", time_ms());
 
     const esp_partition_t *partition = esp_ota_get_running_partition();
     printf("Currently running partition: %s\r\n", partition->label);
@@ -92,25 +96,28 @@ extern "C" void app_main(void)
            (chip_info.features & CHIP_FEATURE_EMB_FLASH) ? "embedded" : "external");
 
     accel_setup();
-    printf("accel_setup_done, %ld\n", time_ms());
+    printf("accel_setup_done, %" PRIu32 "\n", time_ms());
     
     settings_load();
+#ifdef __linux__
+    linux_settings_loaded();
+#endif
     settings_store();
-    printf("settings_load_done, %ld\n", time_ms());
+    printf("settings_load_done, %" PRIu32 "\n", time_ms());
     
     serial_setup();
 
     wireless_setup();
-    printf("wireless_setup_done, %ld\n", time_ms());
+    printf("wireless_setup_done, %" PRIu32 "\n", time_ms());
 
     history_setup();
-    printf("history_setup_done, %ld\n", time_ms());
+    printf("history_setup_done, %" PRIu32 "\n", time_ms());
 
     alarm_setup();
-    printf("alarm_setup %ld\n", time_ms());
+    printf("alarm_setup %" PRIu32 "\n", time_ms());
 
     keys_setup();
-    printf("keys_setup_done, %ld\n", time_ms());
+    printf("keys_setup_done, %" PRIu32 "\n", time_ms());
 
     // if we woke up to log data (power save) just do that for 5 seconds
     // then go back to sleep
@@ -135,10 +142,10 @@ extern "C" void app_main(void)
     }
     
     mdns_setup();
-    printf("mdns_setup_done, %ld\n", time_ms());
+    printf("mdns_setup_done, %" PRIu32 "\n", time_ms());
 
     web_setup();
-    printf("web_setup_done, %ld\n", time_ms());
+    printf("web_setup_done, %" PRIu32 "\n", time_ms());
 
     //dns_server_config_t config = DNS_SERVER_CONFIG_SINGLE("*" /* all A queries */, "WIFI_AP_DEF" /* softAP netif ID */);
     //start_dns_server(&config);
@@ -148,15 +155,18 @@ extern "C" void app_main(void)
     
     int ss = CONFIG_ARDUINO_LOOP_STACK_SIZE;
     if (ss < 16384)
-        printf("WARNING STACK TOO SMALL, %ld\n", time_ms());
+        printf("WARNING STACK TOO SMALL, %" PRIu32 "\n", time_ms());
     printf("Stack Size %d\n", ss);
     
     accel_read();
     display_setup();
-    printf("display_setup  %ld\n", time_ms());
+    printf("display_setup  %" PRIu32 "\n", time_ms());
     
     menu_setup();
-    printf("menu_setup  %ld\n", time_ms());
+#ifdef __linux__
+    linux_ui_ready();
+#endif
+    printf("menu_setup  %" PRIu32 "\n", time_ms());
 
     printf("Minimum free heap size: %" PRIu32 " bytes\n", esp_get_minimum_free_heap_size());
 
@@ -164,6 +174,9 @@ extern "C" void app_main(void)
 
     uint64_t dt=1;
     for(;;) {
+#ifdef __linux__
+        if (!linux_poll()) break;
+#endif
         uint64_t t1 = esp_timer_get_time();
         wireless_poll();
         extio_poll();
@@ -178,6 +191,9 @@ extern "C" void app_main(void)
         web_poll();
 
         display_poll();
+#ifdef __linux__
+        linux_present();
+#endif
         history_poll();
 
         // sleep remainder of second

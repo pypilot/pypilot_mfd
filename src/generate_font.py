@@ -19,10 +19,12 @@ try:
     from PIL import ImageChops
     
 except Exception as e:
-    print('failed to load PIL to create fonts, aborting...', e)
-    exit(0)
+    print('failed to load Pillow to create fonts:', e, file=sys.stderr)
+    sys.exit(1)
 
-fontpath='font.ttf'
+if len(sys.argv) > 2:
+    sys.exit('usage: generate_font.py [font.ttf]')
+fontpath = sys.argv[1] if len(sys.argv) == 2 else 'font.ttf'
 
 def varname(size, c):
     return 'character_' + str(size) + '_' + str(ord(c));
@@ -31,11 +33,8 @@ total_bytes=0
 max_count=0
 def create_character(sz, c):
     ifont = ImageFont.truetype(fontpath, sz)
-    try:
-        size = ifont.getsize(c)
-    except:  ## support newer pillow
-        left, top, right, bottom = ifont.getbbox(c)
-        size = right, bottom        
+    left, top, right, bottom = ifont.getbbox(c)
+    size = right, bottom
     image = Image.new('RGBA', size)
     draw = ImageDraw.Draw(image)
     draw.text((0, 0), c, font=ifont)

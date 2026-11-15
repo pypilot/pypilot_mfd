@@ -75,12 +75,16 @@ implementation uses the two built-in profiles and probes the required RGB
 expander. Whole-chip erasure also erases hwinfo; read-only is an application
 write restriction, not protection against reflashing.
 
-All Linux test sources and their Makefile are in tests/. A C++17 compiler and
-OpenGL/GLU/GLUT development libraries are needed to build every program.
+All Linux test sources and their Makefile are in tests/. A C++17 compiler,
+OpenGL/GLU/GLUT development libraries, Python 3 and Pillow are needed to build
+every program. Graphics tests generate main/fonts.h from generate_font.py and
+font.ttf when needed. Supply font.ttf locally (it is not tracked). This font
+header is also used by the firmware; clean keeps it.
 
     make -C tests all          # build all seven Linux test programs
     make -C tests check        # run the noninteractive tests (quick history suite)
     make -C tests check-full   # also run the full history simulation
+    tests/testjson            # JSON serialization example
     tests/testdraw            # interactive RGB preview
     tests/testdraw --mono     # interactive JLX preview
     make -C tests clean
@@ -92,3 +96,13 @@ Graphics select the display implementation once per drawing operation. The
 pixel/scanline loops use compile-time framebuffer dimensions for each driver.
 JLX inversion selects a normal or inverted packing loop once per frame; drawing
 still starts from a zeroed buffer so OR-based pixel blending works in both modes.
+
+A native Linux application is also available in linux/. It calls app_main()
+and runs the actual instrument pages, menus and console in a GLUT window:
+
+    make -C linux
+    linux/pypilot_mfd --display rgb --demo
+    linux/pypilot_mfd --display mono --demo --trace-io
+
+See linux/README for keyboard controls, sound, piped NMEA, settings storage
+and automated checks. Networking and the web interface are deferred.

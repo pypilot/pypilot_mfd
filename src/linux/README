@@ -1,0 +1,100 @@
+Native Linux pypilot_mfd
+
+This build calls the real app_main(). It uses the shared display pages, menus,
+drawing, key processing, settings, history, console commands and NMEA/AIS parser.
+Linux-specific code supplies the window, stdin/stdout, clock, sound and virtual
+I/O. ESP32 rendering loops are unchanged by the Linux platform support.
+
+Build from src/:
+
+    make -C linux
+    linux/pypilot_mfd --display rgb --demo
+    linux/pypilot_mfd --display mono --demo
+
+Dependencies: a C++20 compiler, make, freeglut/OpenGL development libraries,
+Python 3 and Pillow. The existing src/font.ttf must be available; fonts.h is
+generated automatically. SDL2 development libraries enable optional audio.
+If SDL2 is absent, the client builds without sound. To explicitly disable it
+at build time, use make -C linux clean followed by make -C linux AUDIO=0.
+
+The normal ESP-IDF build and the Linux build use separate object directories.
+Both use the same generated font data.
+
+Window controls:
+
+    1 or Space       Power
+    2 or Down arrow  Down/page down
+    3 or Enter       Menu
+    4 or Up arrow    Up/page up
+    Q or Escape      Exit
+
+The actual firmware key logic handles holds and repeating buttons. Hold Menu
+to enter/leave the menu, and press it briefly to select an item or change the
+history scale. Numeric and alternative keys can be used interchangeably.
+Keys in the terminal edit console input; these button mappings apply to the
+GLUT window. Up/Down move to the previous/next menu item; when editing a
+number they increase/decrease it. These logical directions do not change
+with the display rotation. Power toggles the screen with the default settings.
+Configured power-down/deep-sleep and reboot requests exit the Linux process.
+
+Useful options:
+
+    --menu                 Start in the actual menu
+    --demo                 Supply changing simulated readings
+    --trace-io             Report output transitions and requested buzzer tones
+    --no-sound             Disable audio
+    --scale 2              Scale the window (default RGB 1, mono 3)
+    --rotation 1           Set the initial UI rotation, 0 through 3
+    --data-dir /tmp/mfd     Choose the settings/history directory
+    --help                 List all options
+
+Audio plays the requested frequencies, durations and alarm patterns through
+SDL's default audio device. The normal Buzzer Volume setting controls it.
+Failure to open an audio device leaves the rest of the application running.
+The SDL_AUDIODRIVER environment variable can select an SDL audio backend.
+
+The terminal is the virtual UART0. The existing help, list, get, set,
+transmitters, uptime and other console commands are available. quit exits.
+Interactive editing includes completion and history. Input is nonblocking,
+so an unfinished command or partial NMEA sentence does not pause rendering.
+Complete lines share the same dispatcher regardless of their source.
+
+    nc source-host 10110 | linux/pypilot_mfd --display mono
+    linux/pypilot_mfd --display rgb < voyage.nmea
+
+New Linux settings enable input_usb so stdin NMEA works immediately. If an
+existing settings file has disabled it, use set input_usb true. Sentences
+beginning with $ or ! use the real NMEA/AIS parser and checksum validation.
+EOF stops input but leaves the window running. --demo generates readings
+continually; omit it when testing an incoming data stream.
+
+Settings, command history and a 64 KiB history.eeprom file live under:
+
+    $XDG_STATE_HOME/pypilot_mfd/rgb
+    $XDG_STATE_HOME/pypilot_mfd/mono
+
+When XDG_STATE_HOME is unset, ~/.local/state is used. --data-dir overrides
+this location. The EEPROM file provides persistent history through the same
+history backend interface as the device. It does not simulate flash timing
+or electrical failures.
+
+Networking, HTTP/WebSocket service, pypilot, Signal K, mDNS, ESP-NOW and real
+serial-port access are not implemented in this build. Their setup/poll calls
+are inert. There is no accelerometer; automatic rotation defaults to zero.
+initArduino is inert. The ESP identity/flash summary is simulated as an
+ESP32-S3 with 8 MiB flash. ESP heap/task diagnostics are not host measurements.
+The timer uses monotonic elapsed time, independent of wall-clock adjustments.
+
+Automated checks need neither a display server nor an audio device:
+
+    make -C linux check
+
+These exercise both real UIs, output tracing, piped NMEA, settings persistence,
+partial/burst console input, terminal completion/history and terminal cleanup.
+For a repeatable rendering run and a portable pixmap screenshot:
+
+    linux/pypilot_mfd --headless --no-sound --display mono --menu \
+        --run-for 1 --data-dir /tmp/mfd-check --screenshot /tmp/menu.ppm
+
+The headless path runs app_main() and the same renderer; it omits window
+presentation. Screenshots have the native framebuffer dimensions.

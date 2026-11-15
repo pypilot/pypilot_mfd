@@ -6,17 +6,18 @@
 # version 3 of the License, or (at your option) any later version.
 
 CXX ?= c++
+PYTHON ?= python3
 CPPFLAGS += -I../main -DCONFIG_IDF_TARGET_ESP32S3
 CXXFLAGS ?= -O2 -g
 CXXFLAGS += -std=c++17 -Wall -Wextra -Wno-unused-parameter -Wno-sign-compare -MMD -MP
 
-PROGRAMS := test testdraw testhistory testsettings testhardware testextio testjlx
+PROGRAMS := testjson testdraw testhistory testsettings testhardware testextio testjlx
 COMMON := ../main
 
 .PHONY: all check check-hardware check-full clean
 all: $(PROGRAMS)
 
-test: test.o
+testjson: testjson.o
 	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -o $@
 
 testdraw: testdraw.o draw.o hardware.o
@@ -43,7 +44,12 @@ testhardware.o: hardware.cpp
 testextio.o: extio.cpp
 	$(CXX) $(CPPFLAGS) -Istubs $(CXXFLAGS) -c $< -o $@
 
-draw.o: $(COMMON)/draw.cpp
+$(COMMON)/fonts.h: ../generate_font.py ../font.ttf
+	@set -e; trap 'rm -f "$@.tmp"' 0; \
+	    $(PYTHON) ../generate_font.py ../font.ttf > "$@.tmp"; \
+	    mv "$@.tmp" "$@"
+
+draw.o: $(COMMON)/draw.cpp $(COMMON)/fonts.h
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -c $< -o $@
 
 hardware.o: $(COMMON)/hardware.cpp
@@ -65,7 +71,7 @@ check-hardware: testhardware testextio testjlx
 	./testjlx
 
 check: all check-hardware
-	./test
+	./testjson
 	./testsettings
 	./testhistory --quick
 
@@ -73,6 +79,6 @@ check-full: check
 	./testhistory --full
 
 clean:
-	$(RM) $(PROGRAMS) *.o *.d
+	$(RM) $(PROGRAMS) test *.o *.d
 
 -include $(wildcard *.d)

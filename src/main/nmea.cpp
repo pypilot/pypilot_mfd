@@ -6,13 +6,17 @@
  * version 3 of the License, or (at your option) any later version.
  */
 
-#include <esp_wifi_types_generic.h>
-
 #include <math.h>
+#include <cstring>
+#include <cstdio>
+#include <cstdlib>
+#include <cinttypes>
 
 #include <esp_log.h>
 #include <esp_timer.h>
+#ifndef __linux__
 #include <lwip/sockets.h>
+#endif
 #include <errno.h>
 
 #include "settings.h"
@@ -254,7 +258,7 @@ bool nmea_parse_line(const char *line, data_source_e source)
             display_data_update(GPS_HEADING, track, source);
 
         const char *c9 = comma(c8, 1);
-        if(sscanf(c9, ",%lu", &date) == 1)
+        if(sscanf(c9, ",%" SCNu32, &date) == 1)
             // we have a time fix
             history_set_time(date, hour, minute, second);
     } else
@@ -358,6 +362,7 @@ bool nmea_parse_line(const char *line, data_source_e source)
 }
 #endif
 
+#ifndef __linux__
 struct ClientSock
 {
     ClientSock() : sock(0) {}
@@ -678,6 +683,12 @@ void nmea_write_wifi(const char *buf)
     if(settings.output_nmea_tcp_server)
         write_nmea_tcp_server(buf);
 }
+
+#else
+// Linux currently accepts NMEA only through its stdin console.
+void nmea_poll() {}
+void nmea_write_wifi(const char *) {}
+#endif
 
 void nmea_send(const char *buf)
 {

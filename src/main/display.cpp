@@ -75,7 +75,7 @@ const char *source_name[] = { "ESP", "USB", "RS422", "C", "W" };
 
 struct display_data_t {
     display_data_t()
-        : time(-10000) {}
+        : value(NAN), time(0), source(ESP_DATA) {}
 
     float value;
     uint64_t time;
@@ -119,7 +119,7 @@ void display_data_update(display_item_e item, float value, data_source_e source)
         ESP_LOGW(TAG, "invalid display data update %d %d", item, source);
     //printf("data_update %d %s %f\n", item, display_get_item_label(item).c_str(), value);
 
-    if (source > display_data[item].source) {
+    if (source > display_data[item].source && !isnan(display_data[item].value)) {
         // ignore if higher priority data source updated in last 5 seconds
         if (time - display_data[item].time < 5000000ULL)
             return;
@@ -2025,14 +2025,17 @@ void display_items(std::list<display_item_e> &items) {
 }
 
 static void setup_analog_pins() {
+#ifndef __linux__
     analogReadResolution(12);
     gpio_hold_dis(static_cast<gpio_num_t>(hardware.backlight));
     if (!ledcAttachChannel(hardware.backlight, 200, 10, 3))
         ESP_LOGE(TAG, "Backlight PWM initialization failed");
+#endif
 }
 
 static bool over_temperature = false;
 static void read_analog_pins() {
+#ifndef __linux__
     over_temperature = temperatureRead() > 75;
     static bool backlight_on = true;
     if (!hardware_is_rgb() && hardware.photo_resistor >= 0) {
@@ -2043,6 +2046,7 @@ static void read_analog_pins() {
     const int duty = display_on && backlight_on ?
         1 + settings.backlight * settings.backlight * 5 / 2 : 0;
     ledcWriteChannel(3, duty);
+#endif
 }
 
 static int rotation;
@@ -2059,6 +2063,9 @@ bool display_toggle(bool on) {
     else
         display_on = !display_on;
 
+#ifdef __linux__
+    linux_display_power(display_on);
+#else
     if (display_on) {
         gpio_hold_dis(static_cast<gpio_num_t>(hardware.backlight));
         read_analog_pins();
@@ -2066,6 +2073,7 @@ bool display_toggle(bool on) {
         ledcWriteChannel(3, 0);
         gpio_hold_en(static_cast<gpio_num_t>(hardware.backlight));
     }
+#endif
 
     return display_on;
 }
@@ -2073,7 +2081,9 @@ bool display_toggle(bool on) {
 static uint64_t display_data_timeout[DISPLAY_COUNT];
 
 void display_setup() {
+#ifndef __linux__
     gpio_hold_dis(static_cast<gpio_num_t>(hardware.backlight));
+#endif
     for(int i=0; i<DISPLAY_COUNT; i++) {
         display_data_timeout[i] = 5e6;
         display_data[i].value = NAN; // no data
@@ -2162,8 +2172,12 @@ static unsigned int cur_page()
 }
 
 void display_change_page(int dir) {
+#ifndef __linux__
+    // Physical button directions follow the board's orientation. Linux keys
+    // already express logical up/down and must not change with rotation.
     if (rotation == 1 || rotation == 2)
         dir = -dir;
+#endif
 
     if (in_menu) {
         menu_arrows(dir);
@@ -2223,7 +2237,7 @@ static void render_status() {
 
     for (int i = 0; i < DATA_SOURCE_COUNT; i++) {
         uint64_t dt = t0 - data_source_time[i];
-        if (dt < 5000000ULL) {
+        if (data_source_time[i] && dt < 5000000ULL) {
             draw_text(x, y, source_name[i]);
             x += draw_text_width(source_name[i]) + 5;
             //if (i == WIFI_DATA)

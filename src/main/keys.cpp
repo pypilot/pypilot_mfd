@@ -47,7 +47,7 @@ void keys_setup()
 {
     for (int i = 0; i < KEY_COUNT; i++) {
         pinMode(hardware.keys[i], INPUT_PULLUP);
-        attachInterruptArg(hardware.keys[i], isr, (void*)i, FALLING);
+        attachInterruptArg(hardware.keys[i], isr, (void*)(intptr_t)i, FALLING);
     }
 }
 

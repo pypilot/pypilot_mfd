@@ -138,8 +138,11 @@ struct menu : public menu_page
     }
 
     void arrows(int dir) {
+#ifndef __linux__
+        // Landscape reverses the board buttons, not the Linux keyboard.
         if(landscape)
             dir = -dir;
+#endif
         buzzer_buzz(800, 50, 0);
         int count = menu_items->items.size();
         int pos = position - dir;
@@ -497,21 +500,23 @@ struct menu_choice : public menu
     }
 };
 
+static menu *main_menu;
+
 void menu_arrows(int dir)
 {
+    if (!curmenu) curmenu = main_menu;
     curmenu->arrows(dir);
 }
 
 void menu_select()
 {
+    if (!curmenu) curmenu = main_menu;
     curmenu->select();
     in_menu = !!curmenu;
     if(!in_menu)
         settings_store();
     buzzer_buzz(1000, 50, 0);
 }
-
-static menu *main_menu;
 
 void menu_render()
 {

@@ -8,6 +8,7 @@
 
 #include <math.h>
 #include <string.h>
+#include <esp_timer.h>
 
 #include "settings.h"
 #include "display.h"

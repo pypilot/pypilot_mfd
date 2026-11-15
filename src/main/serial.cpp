@@ -14,7 +14,11 @@
 #include <unordered_set>
 
 #include <esp_timer.h>
+#ifdef __linux__
+#include "platform.h"
+#else
 #include <driver/uart.h>
+#endif
 
 #include "linenoise.h"
 
@@ -34,9 +38,10 @@
 #include <rapidjson/writer.h>
 #include <rapidjson/stringbuffer.h>
 
+#include "esp_log.h"
+#ifndef __linux__
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
-#include "esp_log.h"
 #include "esp_netif.h"
 #include "esp_event.h"
 #include "esp_heap_caps.h"
@@ -45,11 +50,13 @@
 #ifndef portGET_RUN_TIME_COUNTER_VALUE
 #warning "portGET_RUN_TIME_COUNTER_VALUE not defined"
 #endif
+#endif
 
 #define TAG "serial"
 
 using arg_list = const std::vector<std::string>;
 
+#ifndef __linux__
 static void nmea_write_serial_internal(const char *buf, int uart=-1);
 
 static void cpu_usage()
@@ -188,6 +195,12 @@ static void net()
     }
 }
 
+#else
+static void cpu_usage() { printf("Native Linux process, simulated ESP32-S3, 8 MiB flash\n"); }
+static void mem() { printf("Memory is managed by Linux; no ESP heap regions\n"); }
+static void net() { printf("Networking is not enabled in the Linux client\n"); }
+#endif
+
 static void uptime()
 {
     uint64_t t = esp_timer_get_time();
@@ -246,6 +259,7 @@ static std::vector<std::string> split_ws(const std::string& s)
 }
 
 static bool get_exec(arg_list &args) {
+    if (args.size() != 2) { printf("usage: get NAME\n"); return false; }
     std::string value;
     if(!settings_get_string(args[1], value)) {
         printf("failed to get %s\n", args[1].c_str());
@@ -267,6 +281,7 @@ static void get_completion(const arg_list& args, linenoiseCompletions* lc)
 }
 
 static bool set_exec(arg_list &args) {
+    if (args.size() != 3) { printf("usage: set NAME VALUE\n"); return false; }
     std::string name  = args[1];
     if(name == "transmitters") {
         printf("do not use set on transmitters, use transmitter command\n");
@@ -396,7 +411,12 @@ static const command commands[] = {
     {"list", "list settings",                  settings_list,     NULL, NULL},
     {"mem",    "print memory info",            mem,               NULL, NULL},
     {"net",    "print network info",           net,               NULL, NULL},
+#ifdef __linux__
+    {"quit", "exit the Linux client",         linux_request_quit, NULL, NULL},
+    {"reboot", "exit the Linux client",       linux_request_quit, NULL, NULL},
+#else
     {"reboot", "reboot device",                abort,             NULL, NULL},
+#endif
     {"scan_wifi", "scan wireless networks",    wireless_scan,     NULL, NULL},
     {"set", "set a setting",                   NULL, set_exec, get_completion},
     {"settings_reset", "reset settings",       settings_reset,    NULL, NULL},
@@ -448,6 +468,11 @@ static void linenoise_completion(const char *buf, linenoiseCompletions *lc)
     }
 }
 
+#ifdef __linux__
+void serial_setup() { linux_console_setup(linenoise_completion); }
+void serial_poll() { linux_console_poll(); }
+void serial_write_nmea(const char *buf) { linux_console_write(buf); }
+#else
 static ssize_t linenoise_read(int fd, void* inb, size_t len) {
     return uart_read_bytes(UART_NUM_0, inb, len, 0); // 0 = non-blocking
 }
@@ -663,3 +688,4 @@ static void nmea_write_serial_internal(const char *buf, int uart)
 void serial_write_nmea(const char *buf) {
     nmea_write_serial_internal(buf);
 }
+#endif
