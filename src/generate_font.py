@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 #
-#   Copyright (C) 2024 Sean D'Epagnier
+#   Copyright (C) 2026 Sean D'Epagnier
 #
 # This Program is free software; you can redistribute it and/or
 # modify it under the terms of the GNU General Public
@@ -8,6 +8,9 @@
 # version 3 of the License, or (at your option) any later version.
 
 import time, sys
+
+print("/* Copyright (C) 2026 Sean D'Epagnier <seandepagnier@gmail.com>\n *\n * This Program is free software; you can redistribute it and/or\n * modify it under the terms of the GNU General Public\n * License as published by the Free Software Foundation; either\n * version 3 of the License, or (at your option) any later version.\n */")
+
 
 try:
     from PIL import Image
