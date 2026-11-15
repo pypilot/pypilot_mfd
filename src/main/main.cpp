@@ -184,7 +184,9 @@ extern "C" void app_main(void)
         serial_poll();
         nmea_poll();
 
-//        signalk_poll();
+#ifdef __linux__
+        signalk_poll(); // ESP transport is still deferred; share decoding and data arbitration.
+#endif
         pypilot_client_poll();
         alarm_poll();
         buzzer_poll();

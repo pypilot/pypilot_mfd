@@ -16,7 +16,8 @@ CXXFLAGS ?= -O2 -g
 CXXFLAGS += -std=c++20 -Wall -Wextra -Wno-unused-parameter -Wno-sign-compare -MMD -MP
 CFLAGS ?= -O2 -g
 CFLAGS += -MMD -MP
-LDLIBS += -lglut -lGL -pthread
+CPPFLAGS += $(shell $(PKG_CONFIG) --cflags libcurl)
+LDLIBS += -lglut -lGL -pthread $(shell $(PKG_CONFIG) --libs libcurl)
 
 # Sound is optional at build time as well as at runtime.
 AUDIO ?= $(shell $(PKG_CONFIG) --exists sdl2 && echo 1 || echo 0)
@@ -32,8 +33,8 @@ CPPFLAGS += -DLINUX_MDNS_AVAHI $(shell $(PKG_CONFIG) --cflags avahi-client)
 LDLIBS += $(shell $(PKG_CONFIG) --libs avahi-client)
 endif
 
-SHARED := main draw hardware display menu keys settings history alarm ais utils sensors nmea serial serial_nmea usb_serial_protocol usb_host_serial pypilot_client zeroconf
-HOST := main platform console audio extio services zeroconf
+SHARED := main draw hardware display menu keys settings history alarm ais utils sensors nmea serial serial_nmea usb_serial_protocol usb_host_serial pypilot_client signalk_protocol zeroconf
+HOST := main platform console audio extio services zeroconf signalk
 OBJECTS := $(addprefix build/shared/,$(addsuffix .o,$(SHARED))) \
            $(addprefix build/linux/,$(addsuffix .o,$(HOST))) build/linenoise.o
 
@@ -65,6 +66,7 @@ build/shared/draw.o: ../main/fonts.h
 check: pypilot_mfd
 	$(PYTHON) check.py
 	$(PYTHON) check_network.py
+	$(PYTHON) check_signalk.py
 
 clean:
 	$(RM) pypilot_mfd

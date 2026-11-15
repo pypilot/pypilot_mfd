@@ -36,6 +36,3 @@ void web_setup() {}
 void web_poll() {}
 void web_update_wifi_networks() {}
 void web_clear_websockets() {}
-void signalk_poll() {}
-void signalk_send(std::string, float) {}
-void signalk_subscribe() {}

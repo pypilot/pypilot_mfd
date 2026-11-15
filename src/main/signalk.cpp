@@ -21,6 +21,7 @@
 #include "esp_transport_ws.h"
 
 #include "signalk.h"
+#include "signalk_protocol.h"
 #include "settings.h"
 #include "display.h"
 #include "zeroconf.h"
@@ -36,194 +37,21 @@ std::string uid;
 
 esp_websocket_client_handle_t ws_h;
 
-float to_knots(float m_s) { return m_s * 1.94384; }
-        float celcius(float kelvin) { return kelvin - 273.15; }
-
-static bool signalk_parse_value(const rapidjson::Value &value)
+static SignalKDecoder decoder;
+static bool signalk_parse(const std::string &line)
 {
-    if(!value.HasMember("path") || !value.HasMember("value"))
-        return false;
-
-    if(!value["path"].IsString() || value["value"].IsNull())
-        return false;
-    
-    std::string path = value["path"].GetString();
-
-    if(value.HasMember("timestamp")) {
-        // TODO timestamp update history here
-        //history_set_time(uint32_t date, int hour, int minute, float second);
-    }
-    
-    const rapidjson::Value &val = value["value"];
-
-    //printf("SIGNALK GOT PATH %s %s\n", path.c_str(), x.c_str());
-    data_source_e s = WIFI_DATA;
-    
-    if(path == "navigation.attitude") {
-        if(!val.IsObject() || !val.HasMember("pitch") || !val.HasMember("roll") || !val.HasMember("yaw"))
-            return false;
-        if(!val["pitch"].IsNumber() || !val["roll"].IsNumber() || !val["yaw"].IsNumber())
-            return false;
-        float pitch = val["pitch"].GetDouble();
-        float roll = val["roll"].GetDouble();
-        //float yaw = val["yaw"].GetDouble(); // should get this from magnetic heading
-
-        display_data_update(PITCH, rad2deg(pitch), s);
-        display_data_update(HEEL, rad2deg(roll), s);
-        return true;
-    }
-
-    if(path == "navigation.position") {
-        if(!val.IsObject() || !val.HasMember("latitude") || !val.HasMember("longitude"))
-            return false;
-        if(!val["latitude"].IsNumber() || !val["longitude"].IsNumber())
-            return false;
-        
-        float lat = val["latitude"].GetDouble(), lon = val["longitude"].GetDouble();
-        if(lat && lon) {
-            display_data_update(LATITUDE, lat, s);
-            display_data_update(LONGITUDE, lon, s);
-        }
-        return true;
-    }
-
-    if(!val.IsNumber())
-        return true; // ignore message with key we dont handle
-
-    float v = val.GetDouble();
-        
-    if(path == "environment.wind.speedApparent") display_data_update(WIND_SPEED, to_knots(v), s); else
-    if(path == "environment.wind.angleApparent") display_data_update(WIND_ANGLE, rad2deg(v), s); else
-    if(path == "environment.wind.speedTrue") display_data_update(TRUE_WIND_SPEED, v, s);     else
-    if(path == "environment.wind.angleTrue") display_data_update(TRUE_WIND_ANGLE, v, s); else
-    if(path == "environment.outside.temperature") display_data_update(AIR_TEMPERATURE, celcius(v), s); else
-    if(path == "environment.outside.pressure") display_data_update(BAROMETRIC_PRESSURE, v, s); else
-    if(path == "environment.depth.belowSurface") display_data_update(DEPTH, v, s); else
-    if(path == "navigation.courseOverGroundTrue") display_data_update(GPS_HEADING, rad2deg(v), s); else
-    if(path == "navigation.speedOverGroundTrue") display_data_update(GPS_SPEED, to_knots(v), s); else
-    if(path == "steering.rudderAngle") display_data_update(RUDDER_ANGLE, rad2deg(v), s); else
-    if(path == "steering.autopilot.target.headingTrue") route_info.target_bearing = rad2deg(v), display_data_update(ROUTE_INFO, 0, s); else
-    if(path == "navigation.headingMagnetic") display_data_update(COMPASS_HEADING, rad2deg(v), s); else
-    if(path == "navigation.rateOfTurn") display_data_update(RATE_OF_TURN, rad2deg(v), s); else
-    if(path == "navigation.speedThroughWater") display_data_update(WATER_SPEED, to_knots(v), s); else
-   // if(path == "navigation.leewayAngle") display_data_update(LEEWAY, rad2deg(v), s); else
-    {}
-    
-    return true;
-}
-
-static bool signalk_parse_values(const rapidjson::Value &values)
-{
-    if(!values.IsArray())
-        return false;
-    for(int j=0; j<values.Size(); j++)
-        if(!signalk_parse_value(values[j]))
-            return false;
-    return true;
-}
-
-static bool signalk_parse(const std::string line)
-{
-    //printf("signalk line %s\n", line.c_str());
-    rapidjson::Document s;
-    if(s.Parse(line.c_str()).HasParseError() || !s.IsObject() || !s.HasMember("updates"))
-        return false;
-
-    rapidjson::Value &updates = s["updates"];
-    if(!updates.IsArray())
-        return false;
-
-    for(int i=0; i<updates.Size(); i++) {
-        rapidjson::Value &update = updates[i];
-        if(update.HasMember("values")) {
-            if(!signalk_parse_values(updates["values"]))
-                return false;
-        } else if(update.HasMember("meta"))
-            if(!signalk_parse_values(updates["meta"]))
-                return false;
-    }
-    return true;
-}
-
-static std::string item_to_signalk_path(display_item_e item)
-{
-    switch(item) {
-        case WIND_SPEED:          return "environment.wind.speedApparent";
-        case WIND_ANGLE:      return "environment.wind.angleApparent";
-        case TRUE_WIND_SPEED:     return "environment.wind.speedTrue";
-        case TRUE_WIND_ANGLE: return "environment.wind.angleTrue";
-        case AIR_TEMPERATURE:     return "environment.outside.temperature";
-        case BAROMETRIC_PRESSURE: return "environment.outside.pressure";
-        case DEPTH:               return "environment.depth.belowSurface";
-        case GPS_SPEED:           return "navigation.speedOverGroundTrue";
-        case RUDDER_ANGLE:        return "steering.rudderAngle";
-        case ROUTE_INFO:          return "steering.autopilot.target.headingTrue"; // extend to multiple  keys?!
-        case COMPASS_HEADING:     return "navigation.headingMagnetic";
-        case RATE_OF_TURN:        return "navigation.rateOfTurn";
-        case WATER_SPEED:         return "navigation.speedThroughWater";
-    default: break;
-    }
-    return "";
+    return decoder.parse(line, esp_timer_get_time());
 }
 
 void signalk_subscribe()
 {
-    if (!esp_websocket_client_is_connected(ws_h))
-        return;
-
-    // unsubscribe all  (this could be a static string)
-    rapidjson::StringBuffer us;
-    rapidjson::Writer<rapidjson::StringBuffer> uw(us);
-    uw.StartObject(); {
-        uw.Key("context");
-        uw.String("*");
-        uw.Key("unsubscribe");
-        uw.StartArray(); {
-            uw.StartObject(); {
-                uw.Key("path");
-                uw.String("*");
-            }
-            uw.EndObject();
-        }
-        uw.EndArray();
+    if(!ws_h || !esp_websocket_client_is_connected(ws_h)) return;
+    const char *unsubscribe = "{\"context\":\"*\",\"unsubscribe\":[{\"path\":\"*\"}]}";
+    esp_websocket_client_send_text(ws_h, unsubscribe, strlen(unsubscribe), portMAX_DELAY);
+    if(settings.input_signalk) {
+        std::string request = signalk_subscription();
+        esp_websocket_client_send_text(ws_h, request.c_str(), request.size(), portMAX_DELAY);
     }
-    uw.EndObject();
-
-    esp_websocket_client_send_text(ws_h, us.GetString(), us.GetSize(), portMAX_DELAY);
-
-    if(!settings.input_signalk)
-        return;
-
-    std::list<display_item_e> items;
-    display_items(items);
-
-    rapidjson::StringBuffer s;
-    rapidjson::Writer<rapidjson::StringBuffer> w(s);
-
-    w.StartObject();
-    w.Key("context");
-    w.String("vessels.self");
-    w.Key("subscribe");
-    w.StartArray();
-    for(std::list<display_item_e>::iterator it=items.begin(); it!=items.end(); it++) {
-        std::string path = item_to_signalk_path(*it);
-        if(path.empty())
-            continue;
-        w.StartObject();
-        w.Key("path");
-        w.String(path.c_str());
-        w.Key("minPeriod");
-        w.Int(1000); // milliseconds
-        w.Key("format");
-        w.String("delta");
-        w.Key("policy");
-        w.String("instant");
-        w.EndObject();
-    }
-    w.EndArray();
-    w.EndObject();
-
-    esp_websocket_client_send_text(ws_h, s.GetString(), s.GetSize(), portMAX_DELAY);
 }
 
 static void signalk_disconnect()
@@ -233,6 +61,7 @@ static void signalk_disconnect()
     esp_websocket_client_stop(ws_h);
     esp_websocket_client_destroy(ws_h);
     ws_h = 0;
+    decoder.reset();
 }
 
 std::string random_number_string(int n)
@@ -430,7 +259,7 @@ static void signalk_connect()
         return;
     }
 
-    ws_url = v1["signlk-ws"].GetString();
+    ws_url = v1["signalk-ws"].GetString();
 
     if(ws_url.empty()) {
         printf("signlk ws_url empty\n");

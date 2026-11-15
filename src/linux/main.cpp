@@ -26,10 +26,12 @@ static void usage()
          "  --menu               Start in the actual menu\n"
          "  --demo               Generate changing instrument readings\n"
          "  --pypilot HOST|auto  Use this pypilot (or discover it), including NMEA\n"
+         "  --signalk HOST[:PORT]|auto  Receive Signal K (default port 3000)\n"
          "  --nmea HOST[:PORT]   Receive NMEA over TCP (default port 10110)\n"
          "  --no-mdns           Disable automatic service discovery\n"
          "  --no-network        Disable all network connections and discovery\n"
          "  --no-sound           Disable the sound-card buzzer\n"
+         "  --trace-data         Log accepted instrument values and their sources\n"
          "  --trace-io           Log simulated output changes and buzzer requests\n"
          "  --data-dir PATH      Separate settings/history directory\n"
          "  --headless           Render without a window (for automated checks)\n"
@@ -83,6 +85,17 @@ int main(int argc, char **argv)
                     throw std::runtime_error("--run-for must be positive");
             } else if (arg == "--data-dir") host_options.data_dir = std::filesystem::absolute(next());
             else if (arg == "--pypilot") host_options.pypilot_host = next();
+            else if (arg == "--signalk") {
+                host_options.signalk_host = next();
+                auto colon = host_options.signalk_host.find(':');
+                if (colon != std::string::npos) {
+                    double port = number(host_options.signalk_host.substr(colon + 1).c_str());
+                    if (port < 1 || port > 65535 || port != int(port)) throw std::runtime_error("Invalid Signal K port");
+                    host_options.signalk_port = int(port);
+                    host_options.signalk_host.resize(colon);
+                }
+                if (host_options.signalk_host.empty()) throw std::runtime_error("Missing Signal K host");
+            }
             else if (arg == "--nmea") {
                 host_options.nmea_host = next();
                 auto colon = host_options.nmea_host.find(':');
@@ -99,6 +112,7 @@ int main(int argc, char **argv)
             else if (arg == "--no-network") host_options.network = false;
             else if (arg == "--screenshot") host_options.screenshot = std::filesystem::absolute(next());
             else if (arg == "--no-sound") host_options.sound = false;
+            else if (arg == "--trace-data") host_options.trace_data = true;
             else if (arg == "--trace-io") host_options.trace_io = true;
             else if (arg == "--demo") host_options.demo = true;
             else if (arg == "--menu") host_options.start_menu = true;

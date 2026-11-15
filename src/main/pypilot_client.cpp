@@ -49,6 +49,8 @@ struct pypilotClient
     std::map<std::string, rapidjson::Document> map;
     std::map<std::string, float> watchlist;
     bool connecting = false;
+    void instrument(const std::string &key, const rapidjson::Value &value);
+    double gps_timestamp = 0;
     int64_t connect_time = -3000000;
 };
 
@@ -88,6 +90,7 @@ void pypilotClient::disconnect()
     sock = -1;
     connecting = false;
     map.clear();
+    gps_timestamp = 0;
     sock_buffer.clear();
     pending.clear();
 }
@@ -200,10 +203,55 @@ void pypilotClient::poll()
             if(d.Parse(value.c_str()).HasParseError()) {
                 printf("pypilot client: Error parsing message - %s=%s\n", key.c_str(), value.c_str());
                 map.erase(key);
-            }
+            } else instrument(key, d);
         }
         sock_buffer.erase(0, start);
     }
+}
+
+// These are native pypilot units (degrees, knots); rudder is port-positive
+// in pypilot and starboard-positive in NMEA/Signal K.
+static const struct { const char *key; display_item_e item; float scale; } instruments[] = {
+    {"imu.heading_lowpass", COMPASS_HEADING, 1},
+    {"imu.pitch", PITCH, 1}, {"imu.roll", HEEL, 1},
+    {"imu.headingrate_lowpass", RATE_OF_TURN, 1},
+    {"wind.speed", WIND_SPEED, 1}, {"wind.direction", WIND_ANGLE, 1},
+    {"truewind.speed", TRUE_WIND_SPEED, 1}, {"truewind.direction", TRUE_WIND_ANGLE, 1},
+    {"water.speed", WATER_SPEED, 1}, {"rudder.angle", RUDDER_ANGLE, -1},
+};
+
+void pypilotClient::instrument(const std::string &key, const rapidjson::Value &value)
+{
+    if(!settings.input_pypilot) return;
+    if(key == "gps.fix" && value.IsObject()) {
+        auto source = map.find("gps.source");
+        if(source != map.end() && source->second.IsString() && !strcmp(source->second.GetString(), "none")) return;
+        if(!value.HasMember("timestamp") || !value["timestamp"].IsNumber()) return;
+        double stamp = value["timestamp"].GetDouble();
+        if(!std::isfinite(stamp) || stamp <= gps_timestamp) return;
+        gps_timestamp = stamp;
+        const struct { const char *name; display_item_e item; } fields[] = {
+            {"lat", LATITUDE}, {"lon", LONGITUDE}, {"speed", GPS_SPEED}, {"track", GPS_HEADING}
+        };
+        for(auto &field : fields)
+            if(value.HasMember(field.name) && value[field.name].IsNumber()) {
+                double v = value[field.name].GetDouble();
+                if((field.item == LATITUDE && std::abs(v) > 90) || (field.item == LONGITUDE && std::abs(v) > 180)) continue;
+                display_data_update(field.item, v, PYPILOT_DATA);
+            }
+        return;
+    }
+    if(!value.IsNumber()) return;
+    auto dot = key.find('.');
+    if(dot != std::string::npos && key.compare(0, 4, "imu.")) {
+        auto source = map.find(key.substr(0, dot) + ".source");
+        if(source != map.end() && source->second.IsString() && !strcmp(source->second.GetString(), "none")) return;
+    }
+    for(auto &instrument : instruments)
+        if(key == instrument.key) {
+            display_data_update(instrument.item, value.GetDouble() * instrument.scale, PYPILOT_DATA);
+            break;
+        }
 }
 
 static pypilotClient pypilot_client;
@@ -214,12 +262,18 @@ void pypilot_client_strobe() {
 }
 
 void pypilot_client_poll() {
+    static bool instruments_watched = false;
+    if(!instruments_watched) {
+        for(auto &instrument : instruments) pypilot_watch(instrument.key);
+        for(auto key : {"gps.fix", "gps.source", "wind.source", "truewind.source", "water.source", "rudder.source"}) pypilot_watch(key);
+        instruments_watched = true;
+    }
     if(settings.pypilot_addr != pypilot_client.host) {
         pypilot_client.disconnect();
         pypilot_client.host = settings.pypilot_addr;
         pypilot_client.connect_time = -3000000;
     }
-    if(!wireless_network_available() || esp_timer_get_time() - strobe_time > 5000000ULL) {
+    if(!wireless_network_available() || !settings.input_pypilot) {
         if(pypilot_client.sock >= 0) pypilot_client.disconnect();
         return;
     }
@@ -228,7 +282,7 @@ void pypilot_client_poll() {
     if(pypilot_client.sock >= 0) {
         pypilot_client.poll();
         if(pypilot_client.connected())
-            display_data_update(PYPILOT, 0, WIFI_DATA);
+            display_data_update(PYPILOT, 0, PYPILOT_DATA);
         else if(pypilot_client.sock < 0)
             pypilot_discovered = 0;
     }

@@ -1,4 +1,4 @@
-/* Copyright (C) 2024 Sean D'Epagnier <seandepagnier@gmail.com>
+/* Copyright (C) 2026 Sean D'Epagnier <seandepagnier@gmail.com>
  *
  * This Program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public
@@ -44,6 +44,7 @@ void display_change_page(int dir);
 void display_enter_exit_menu();
 void display_menu_scale();
 void display_poll();
+bool display_data_accepts(display_item_e item, data_source_e source);
 void display_data_update(display_item_e item, float value, data_source_e);
 bool display_data_get(display_item_e item, float &value);
 bool display_data_get(display_item_e item, float &value, std::string &source, uint64_t &time);

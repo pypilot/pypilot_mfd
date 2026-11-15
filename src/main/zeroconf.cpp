@@ -92,7 +92,7 @@ void mdns_poll()
         mdns_apply_result(result);
     unsigned mask = 0;
     if(wireless_network_available()) {
-        if(pypilot_discovered <= int(settings.input_nmea_pypilot || settings.output_nmea_pypilot)) {
+        if(pypilot_discovered <= int(settings.input_pypilot || settings.input_nmea_pypilot || settings.output_nmea_pypilot)) {
             mask |= 1;
         }
         if(signalk_discovered <= int(settings.input_nmea_signalk || settings.output_nmea_signalk ||

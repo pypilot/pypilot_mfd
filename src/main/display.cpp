@@ -68,10 +68,10 @@ std::string display_get_item_label(display_item_e item) {
 /* ESP is esp-now
    USB is via usb
    RS422 is via isolated second serial port
-   W is wifi either nmea0183 or signalk
+   NMEA, PY and SK distinguish network NMEA, direct pypilot and Signal K
    C is computed from other data, eg: true wind
 */
-const char *source_name[] = { "ESP", "USB", "RS422", "C", "W" };
+const char *source_name[] = { "ESP", "USB", "RS422", "C", "NMEA", "PY", "SK" };
 
 struct display_data_t {
     display_data_t()
@@ -112,19 +112,33 @@ static void compute_true_wind(float wind_angle) {
     display_data_update(TRUE_WIND_ANGLE, true_wind_angle, COMPUTED_DATA);
 }
 
+static bool source_enabled(data_source_e source)
+{
+    if(source == PYPILOT_DATA) return settings.input_pypilot;
+    if(source == SIGNALK_DATA) return settings.input_signalk;
+    if(source == WIFI_NMEA_DATA)
+        return settings.input_nmea_pypilot || settings.input_nmea_signalk ||
+               settings.input_nmea_tcp_client || settings.input_nmea_tcp_server;
+    return true;
+}
+
+bool display_data_accepts(display_item_e item, data_source_e source)
+{
+    if(item < 0 || item >= DISPLAY_COUNT || source < 0 || source >= DATA_SOURCE_COUNT ||
+       !source_enabled(source)) return false;
+    const auto &current = display_data[item];
+    // Lower enum values have priority. A disabled or stale source yields to
+    // the next input for this measurement; rejected inputs do not reach history.
+    return isnan(current.value) || !source_enabled(current.source) || source <= current.source ||
+           esp_timer_get_time() - current.time >= 5000000ULL;
+}
+
 void display_data_update(display_item_e item, float value, data_source_e source) {
-    //ESP_LOGI(TAG, ("display_data_update %s %f %s\n", display_get_item_label(item).c_str(), value, source_name[source]);
+    if(!std::isfinite(value) || !display_data_accepts(item, source)) return;
     uint64_t time = esp_timer_get_time();
-    if (isnan(value))
-        ESP_LOGW(TAG, "invalid display data update %d %d", item, source);
-    //printf("data_update %d %s %f\n", item, display_get_item_label(item).c_str(), value);
-
-    if (source > display_data[item].source && !isnan(display_data[item].value)) {
-        // ignore if higher priority data source updated in last 5 seconds
-        if (time - display_data[item].time < 5000000ULL)
-            return;
-    }
-
+#ifdef __linux__
+    linux_trace_data(item, value, source_name[source]);
+#endif
     history_put(item, value);
     display_data[item].value = value;
     display_data[item].time = time;
@@ -1007,7 +1021,6 @@ struct gps_wind_display : public display_item {
 };
 
 
-uint32_t start_time;
 struct history_display : public display_item {
     history_display(text_display *_text, bool _min_zero = true, bool _inverted = false)
         : display_item(_text->item), text(*_text), min_zero(_min_zero), inverted(_inverted) {
@@ -1037,9 +1050,10 @@ struct history_display : public display_item {
         text.render();
 
         int totalseconds;
+        int64_t now;
         float high, low;
         std::list<history_element> *data = history_find(item, history_display_range,
-                                                        totalseconds, high, low);
+                                                        totalseconds, high, low, &now);
         if (!data)
             return;
 
@@ -1059,16 +1073,18 @@ struct history_display : public display_item {
         }
 
         range = maxv - minv;
+        if(range <= 0) { minv -= .5f; maxv += .5f; range = 1; }
 
         int lxp = -1, lyp=0;
-        uint32_t ltime = 0;
-        uint64_t total_ms = totalseconds * 1000;
-        uint64_t st = (uint64_t)start_time*1000 + esp_timer_get_time()/1000L;
+        int64_t ltime = 0;
 
         draw_color(ORANGE);
         for (std::list<history_element>::iterator it = data->begin(); it != data->end(); it++) {
-            int xp = w;
-            xp -= (st - 1000*it->time) * w / total_ms;
+            // The backend owns the history clock (Linux uses uptime). Keep
+            // restored pre-boot samples signed and use the same clock as find().
+            int64_t age = now - it->time;
+            if(age < 0) continue;
+            int xp = w - 1 - age * w / totalseconds;
 
             if (xp < 0)
                 break;
@@ -2100,7 +2116,6 @@ void display_setup() {
     
     ESP_LOGI(TAG, "display_setup %d\n", rotation);
 
-    start_time = time(0);
     
     switch (rotation) {
     case 0:
@@ -2240,7 +2255,7 @@ static void render_status() {
         if (data_source_time[i] && dt < 5000000ULL) {
             draw_text(x, y, source_name[i]);
             x += draw_text_width(source_name[i]) + 5;
-            //if (i == WIFI_DATA)
+            //if (i == WIFI_NMEA_DATA)
             //draw_text(x, y, get_wifi_data_str());
         }
     }
@@ -2256,7 +2271,8 @@ static void render_status() {
 void data_timeout() {
     uint64_t t = esp_timer_get_time();
     for (int i = 0; i < DISPLAY_COUNT; i++)
-        if (t + 100000ULL - display_data[i].time > display_data_timeout[i]) {
+        if (!source_enabled(display_data[i].source) ||
+            t + 100000ULL - display_data[i].time > display_data_timeout[i]) {
             //if(!isnan(display_data[i].value))
             //  printf("timeout %ld %ld %d\n", t0, display_data[i].time, i);
             if(!isnan(display_data[i].value)) {

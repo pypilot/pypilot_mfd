@@ -2,7 +2,7 @@ Native Linux pypilot_mfd
 
 This build calls the real app_main(). It uses the shared display pages, menus,
 drawing, key processing, settings, history, console commands, NMEA/AIS parser,
-NMEA TCP client/server and pypilot client.
+NMEA TCP client/server, pypilot client and Signal K decoder.
 Linux-specific code supplies the window, stdin/stdout, clock, sound and virtual
 I/O. ESP32 rendering loops are unchanged by the Linux platform support.
 
@@ -13,7 +13,8 @@ Build from src/:
     linux/pypilot_mfd --display mono --demo
 
 Dependencies: a C++20 compiler, make, freeglut/OpenGL development libraries,
-Python 3 and Pillow. The existing src/font.ttf must be available; fonts.h is
+Python 3, Pillow and libcurl 7.86 or newer built with WebSocket support
+(libcurl4-openssl-dev on Debian/Ubuntu). The existing src/font.ttf must be available; fonts.h is
 generated automatically. SDL2 development libraries enable optional audio.
 If SDL2 is absent, the client builds without sound. To explicitly disable it
 at build time, use make -C linux clean followed by make -C linux AUDIO=0.
@@ -50,12 +51,15 @@ Useful options:
     --menu                 Start in the actual menu
     --demo                 Supply changing simulated readings
     --trace-io             Report output transitions and requested buzzer tones
+    --trace-data           Log accepted measurements, source and monotonic time
     --no-sound             Disable audio
     --scale 2              Scale the window (default RGB 1, mono 3)
     --rotation 1           Set the initial UI rotation, 0 through 3
     --data-dir /tmp/mfd     Choose the settings/history directory
     --pypilot auto         Discover pypilot and receive its NMEA stream
     --pypilot HOST         Use a particular pypilot, including its NMEA stream
+    --signalk auto        Discover and receive Signal K instrument data
+    --signalk HOST:PORT   Use a particular Signal K server (default port 3000)
     --nmea HOST:PORT       Receive another TCP NMEA stream (default port 10110)
     --no-mdns             Disable discovery; use configured addresses
     --no-network          Disable all networking, including discovery
@@ -93,9 +97,10 @@ For example:
     linux/pypilot_mfd --nmea openplotter.local:20220 --no-mdns
 
 The pypilot protocol uses TCP 23322; its NMEA stream uses TCP 20220. The native
-pypilot client requests data when the pypilot statistics page (W) or pypilot
-alarms need it, as on the device. To view page W immediately, enter this in
-the console:
+pypilot client receives instruments whenever input_pypilot is enabled (the
+default), including data for ordinary instrument pages and history. Set it
+false to disconnect the direct client independently of NMEA. To view the
+pypilot statistics page W immediately, enter this in the console:
 
     set cur_page 22
 
@@ -135,8 +140,8 @@ this location. The EEPROM file provides persistent history through the same
 history backend interface as the device. It does not simulate flash timing
 or electrical failures.
 
-HTTP/WebSocket service, Signal K's JSON/WebSocket protocol, ESP-NOW and real
-serial-port access are not implemented in this build. Signal K's NMEA TCP
+The HTTP/WebSocket server, ESP-NOW and real serial-port access are not
+implemented in this build. Signal K's NMEA TCP
 stream can use the shared NMEA settings. There is no accelerometer; automatic
 rotation defaults to zero.
 initArduino is inert. The ESP identity/flash summary is simulated as an
@@ -164,3 +169,47 @@ For a repeatable rendering run and a portable pixmap screenshot:
 
 The headless path runs app_main() and the same renderer; it omits window
 presentation. Screenshots have the native framebuffer dimensions.
+
+Signal K input
+
+    linux/pypilot_mfd --signalk auto
+    linux/pypilot_mfd --signalk openplotter.local:3000
+
+For Signal K alone, disable the other inputs in the console (or settings.json):
+
+    set input_pypilot false
+    set input_nmea_pypilot false
+    set input_nmea_signalk false
+    set input_nmea_tcp_client false
+    set input_nmea_tcp_server false
+    set input_signalk true
+
+input_usb controls NMEA from stdin; input_usb_host is separate. Avoid --demo
+when testing priorities: its simulated USB readings outrank network data.
+Avahi discovers _http._tcp with swname=signalk-server. The client discovers the
+WebSocket endpoint via /signalk, subscribes to supported own-vessel instrument
+paths, and converts SI values to the MFD's units. Server timestamps also
+supply the clock/UTC mapping for history when NMEA is not supplying time. HTTP, DNS and WebSocket work
+run in a background thread; decoded values enter the shared display/history
+on the application thread. Authenticated read access can use signalk_token;
+anonymous read access works with OpenPlotter's default configuration. TLS
+certificates are verified. Linux does not publish sensor data or request tokens.
+
+For each measurement the existing priority order is retained for ESP, USB NMEA,
+RS422 NMEA and computed values. Network inputs then rank as NMEA, direct pypilot,
+Signal K. Rejected lower-priority samples do not enter history or refresh the
+selected source. A source silent for five seconds yields; disabling an input
+lets the next enabled source take over immediately. These are per-measurement
+choices, so a source missing one instrument does not suppress that instrument
+from another source. Cached Signal K values older than five seconds (30 seconds
+for weather values), duplicate timestamps and other vessels are ignored.
+The footer shows NMEA, PY and SK separately. --trace-data emits:
+
+    DATA <microseconds since startup> <display_item_e number> <source> <value>
+
+make -C linux check includes local mock HTTP/WebSocket, NMEA and pypilot peers:
+all eight network-input combinations, fragmented frames, ping interleaving,
+stale-source fallback, recovery, runtime disable and USB precedence. It needs
+localhost TCP port 23322 free. make -C tests check includes Signal K parser tests.
+The ESP transport remains deferred; the shared decoder builds for ESP, but
+this change enables Signal K polling on Linux only.

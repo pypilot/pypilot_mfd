@@ -187,6 +187,7 @@ bool nmea_parse_line(const char *line, data_source_e source)
     } else
 
     if(prefix(line, "RMB")) {
+        if(!display_data_accepts(ROUTE_INFO, source)) return true;
         float xte;
         char xte_dir;
         char from_wpt[16], to_wpt[16];
@@ -194,7 +195,7 @@ bool nmea_parse_line(const char *line, data_source_e source)
         char wpt_lat_sign, wpt_lon_sign;
         float rng, brg, vel;
         char status;
-        int ret = sscanf(c1, ",A,%f,%c,%s,%s,%f,%c,%f,%c,%f,%f,%f,%c,A,",
+        int ret = sscanf(c1, ",A,%f,%c,%15[^,],%15[^,],%f,%c,%f,%c,%f,%f,%f,%c,A,",
                          &xte, &xte_dir, from_wpt, to_wpt,
                          &wpt_lat, &wpt_lat_sign, &wpt_lon, &wpt_lon_sign, &rng, &brg, &vel, &status);
         if(ret >= 2) {
@@ -312,6 +313,7 @@ bool nmea_parse_line(const char *line, data_source_e source)
     } else
 
     if(prefix(line, "APB")) {
+        if(!display_data_accepts(ROUTE_INFO, source)) return true;
         const char *c3 = comma(c1, 2);
         float xte;
         char dir;
@@ -351,6 +353,7 @@ bool nmea_parse_line(const char *line, data_source_e source)
             return false;
 
         route_info.target_bearing = heading_to_steer_destination;
+        display_data_update(ROUTE_INFO, 0, source);
 
 
     } else
@@ -478,7 +481,7 @@ static bool poll_client(ClientSock &client, bool input, bool output)
         while((end = client.data.find('\n', start)) != std::string::npos) {
             std::string line = client.data.substr(start, end-start);
             if(!line.empty() && line.back() == '\r') line.pop_back();
-            nmea_parse_line(line.c_str(), WIFI_DATA);
+            nmea_parse_line(line.c_str(), WIFI_NMEA_DATA);
             start = end + 1;
         }
         client.data.erase(0, start);

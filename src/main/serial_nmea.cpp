@@ -19,7 +19,7 @@ bool serial_receive_nmea(const char *buf, SerialNmeaPort origin)
 
     // Parsing may reject an unknown sentence type. Forward the original text
     // anyway; parsing must never turn a bridge into a sentence-type filter.
-    nmea_parse_line(buf, USB_DATA);
+    nmea_parse_line(buf, USB_NMEA_DATA);
     std::string line(buf);
     while (!line.empty() && (line.back() == '\r' || line.back() == '\n')) line.pop_back();
     line += "\r\n";

@@ -16,7 +16,12 @@ int pypilot_discovered;
 static int64_t clock_us = 10000000;
 extern "C" int64_t esp_timer_get_time() { return clock_us; }
 bool wireless_network_available() { return true; }
-void display_data_update(display_item_e, float, data_source_e) {}
+static std::map<display_item_e, float> instruments_received;
+void display_data_update(display_item_e item, float value, data_source_e source)
+{
+    assert(source == PYPILOT_DATA);
+    instruments_received[item] = value;
+}
 std::string float_to_str(float value, int) { return std::to_string(value); }
 
 static void until(const std::function<bool()> &ready)
@@ -27,6 +32,33 @@ static void until(const std::function<bool()> &ready)
         usleep(1000);
     }
     assert(false && "socket operation did not complete");
+}
+
+static void instruments_and_settings()
+{
+    pypilotClient client;
+    auto receive = [&](const char *key, const char *json) {
+        rapidjson::Document value;
+        assert(!value.Parse(json).HasParseError());
+        client.instrument(key, value);
+    };
+    settings.input_pypilot = true;
+    receive("imu.pitch", "12.5");
+    receive("imu.roll", "-7.5");
+    receive("rudder.angle", "15");
+    receive("gps.fix", R"({"timestamp":100,"lat":0,"lon":0,"speed":4,"track":90})");
+    assert(instruments_received[PITCH] == 12.5 && instruments_received[HEEL] == -7.5);
+    assert(instruments_received[RUDDER_ANGLE] == -15);
+    assert(instruments_received[LATITUDE] == 0 && instruments_received[LONGITUDE] == 0);
+    assert(instruments_received[GPS_SPEED] == 4 && instruments_received[GPS_HEADING] == 90);
+    receive("gps.fix", R"({"timestamp":100,"speed":99})");
+    assert(instruments_received[GPS_SPEED] == 4);
+    settings.input_pypilot = false;
+    receive("imu.pitch", "20");
+    assert(instruments_received[PITCH] == 12.5);
+    settings.input_pypilot = true;
+    receive("imu.pitch", "false");
+    assert(instruments_received[PITCH] == 12.5);
 }
 
 static void parser_and_eof()
@@ -131,6 +163,7 @@ static void backpressure()
 
 int main()
 {
+    instruments_and_settings();
     alarm(20); // Regressions must fail instead of hanging the test runner.
     parser_and_eof();
     connect_and_reconnect();

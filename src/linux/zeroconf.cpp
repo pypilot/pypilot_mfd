@@ -91,6 +91,7 @@ static void client_state(AvahiClient *c, AvahiClientState state, void *)
     const char *types[] = {"_pypilot._tcp", "_http._tcp"};
     for(int i = 0; i < 2; i++) {
         if(i == 0 && (!host_options.pypilot_host.empty() && host_options.pypilot_host != "auto")) continue;
+        if(i == 1 && (!host_options.signalk_host.empty() && host_options.signalk_host != "auto")) continue;
         if(!browsers[i])
             browsers[i] = avahi_service_browser_new(c, AVAHI_IF_UNSPEC, AVAHI_PROTO_INET,
                 types[i], nullptr, AvahiLookupFlags(0), browse, c);
@@ -157,6 +158,7 @@ void mdns_poll()
     if(!have_signalk) signalk_discovered = 0;
     for(auto &result : results) {
         if(result.service == MdnsService::pypilot && (!host_options.pypilot_host.empty() && host_options.pypilot_host != "auto")) continue;
+        if(result.service == MdnsService::signalk && (!host_options.signalk_host.empty() && host_options.signalk_host != "auto")) continue;
         mdns_apply_result(result);
     }
 }

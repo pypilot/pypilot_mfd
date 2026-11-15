@@ -334,6 +334,14 @@ void linux_settings_loaded()
         if (host_options.pypilot_host != "auto")
             settings.pypilot_addr = resolve_ipv4(host_options.pypilot_host);
         settings.input_nmea_pypilot = true;
+        settings.input_pypilot = true;
+    }
+    if (host_options.network && !host_options.signalk_host.empty()) {
+        if (host_options.signalk_host != "auto") {
+            settings.signalk_addr = resolve_ipv4(host_options.signalk_host);
+            settings.signalk_port = host_options.signalk_port;
+        }
+        settings.input_signalk = true;
     }
     if (host_options.network && !host_options.nmea_host.empty()) {
         settings.nmea_tcp_client_addr = resolve_ipv4(host_options.nmea_host);
@@ -358,20 +366,20 @@ static void demo_data()
     if (now - last < 200000) return;
     last = now;
     double t = now / 1000000.0;
-    display_data_update(WIND_SPEED, 12 + 3 * std::sin(t / 5), USB_DATA);
-    display_data_update(WIND_ANGLE, 35 + 15 * std::sin(t / 8), USB_DATA);
-    display_data_update(GPS_SPEED, 5.5 + .5 * std::sin(t / 9), USB_DATA);
-    display_data_update(GPS_HEADING, 125 + 5 * std::sin(t / 12), USB_DATA);
-    display_data_update(BAROMETRIC_PRESSURE, (1013 + std::sin(t / 30)) / 1000, USB_DATA);
-    display_data_update(AIR_TEMPERATURE, 22, USB_DATA);
-    display_data_update(RELATIVE_HUMIDITY, 65, USB_DATA);
-    display_data_update(BATTERY_VOLTAGE, 12.7, USB_DATA);
-    display_data_update(WATER_SPEED, 5.2, USB_DATA);
-    display_data_update(WATER_TEMPERATURE, 18, USB_DATA);
-    display_data_update(DEPTH, 12 + 2 * std::sin(t / 15), USB_DATA);
-    display_data_update(COMPASS_HEADING, 125, USB_DATA);
-    display_data_update(LATITUDE, 37.8, USB_DATA);
-    display_data_update(LONGITUDE, -122.4, USB_DATA);
+    display_data_update(WIND_SPEED, 12 + 3 * std::sin(t / 5), USB_NMEA_DATA);
+    display_data_update(WIND_ANGLE, 35 + 15 * std::sin(t / 8), USB_NMEA_DATA);
+    display_data_update(GPS_SPEED, 5.5 + .5 * std::sin(t / 9), USB_NMEA_DATA);
+    display_data_update(GPS_HEADING, 125 + 5 * std::sin(t / 12), USB_NMEA_DATA);
+    display_data_update(BAROMETRIC_PRESSURE, (1013 + std::sin(t / 30)) / 1000, USB_NMEA_DATA);
+    display_data_update(AIR_TEMPERATURE, 22, USB_NMEA_DATA);
+    display_data_update(RELATIVE_HUMIDITY, 65, USB_NMEA_DATA);
+    display_data_update(BATTERY_VOLTAGE, 12.7, USB_NMEA_DATA);
+    display_data_update(WATER_SPEED, 5.2, USB_NMEA_DATA);
+    display_data_update(WATER_TEMPERATURE, 18, USB_NMEA_DATA);
+    display_data_update(DEPTH, 12 + 2 * std::sin(t / 15), USB_NMEA_DATA);
+    display_data_update(COMPASS_HEADING, 125, USB_NMEA_DATA);
+    display_data_update(LATITUDE, 37.8, USB_NMEA_DATA);
+    display_data_update(LONGITUDE, -122.4, USB_NMEA_DATA);
 }
 
 bool linux_poll()
@@ -403,6 +411,7 @@ void linux_write_screenshot(const std::string &path)
 
 void linux_shutdown()
 {
+    linux_signalk_shutdown();
     mdns_shutdown();
     linux_console_shutdown();
     linux_audio_shutdown();
@@ -412,4 +421,10 @@ void linux_shutdown()
         glutDestroyWindow(id);
     }
     if (eeprom_fd >= 0) { close(eeprom_fd); eeprom_fd = -1; }
+}
+
+void linux_trace_data(int item, float value, const char *source)
+{
+    if(host_options.trace_data)
+        fprintf(stderr, "DATA %lld %d %s %.9g\n", (long long)esp_timer_get_time(), item, source, double(value));
 }

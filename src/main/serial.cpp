@@ -628,10 +628,10 @@ struct SerialLinebuffer {
     bool linenoiseinit, linenoiserestart;
 };
 
-SerialLinebuffer Serial0Buffer(UART_NUM_0, USB_DATA);
+SerialLinebuffer Serial0Buffer(UART_NUM_0, USB_NMEA_DATA);
 #ifdef CONFIG_IDF_TARGET_ESP32S3
-SerialLinebuffer Serial1Buffer(UART_NUM_1, RS422_DATA);
-//SerialLinebuffer Serial2Buffer(UART_NUM2, RS422_DATA);
+SerialLinebuffer Serial1Buffer(UART_NUM_1, RS422_NMEA_DATA);
+//SerialLinebuffer Serial2Buffer(UART_NUM2, RS422_NMEA_DATA);
 #endif
 
 void serial_setup()

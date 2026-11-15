@@ -1387,15 +1387,18 @@ void history_set_time(uint32_t date, int hour, int minute, float second)
 }
 
 std::list<history_element> *history_find(display_item_e item, int range,
-                                        int &total_seconds, float &high, float &low)
+                                        int &total_seconds, float &high, float &low, int64_t *now)
 {
     std::lock_guard<std::mutex> guard(history_mutex);
     total_seconds = 0;
+    if(now) *now = 0;
     high = low = 0;
     int index = item_index(item);
     if (!history || index < 0 || range < MINUTE_5 || range > YEAR) return nullptr;
     total_seconds = static_cast<int>(durations[range]);
-    return history->find(static_cast<unsigned>(index), range, high, low);
+    auto *result = history->find(static_cast<unsigned>(index), range, high, low);
+    if(now) *now = history->now;
+    return result;
 }
 
 std::string history_get_label(history_range_e range)

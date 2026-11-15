@@ -20,6 +20,7 @@ struct linux_options {
     bool rgb = true;
     bool sound = true;
     bool trace_io = false;
+    bool trace_data = false;
     bool demo = false;
     bool headless = false;
     bool start_menu = false;
@@ -31,6 +32,8 @@ struct linux_options {
     std::string data_dir;
     std::string screenshot;
     std::string pypilot_host;
+    std::string signalk_host;
+    int signalk_port = 3000;
     std::string nmea_host;
     int nmea_port = 10110;
 };
@@ -38,6 +41,7 @@ extern linux_options host_options;
 
 void linux_initialize(int argc, char **argv);
 void linux_shutdown();
+void linux_signalk_shutdown();
 void linux_request_quit();
 bool linux_running();
 bool linux_poll();
@@ -48,6 +52,7 @@ void linux_display_power(bool on);
 void linux_set_button(int index, bool down);
 void linux_write_screenshot(const std::string &path);
 void linux_trace(const char *format, ...);
+void linux_trace_data(int item, float value, const char *source);
 
 void linux_console_setup(completion_callback);
 void linux_console_poll();

@@ -20,7 +20,7 @@ static std::string parsed, forwarded, wireless;
 static SerialNmeaPort forwarded_origin;
 bool nmea_parse_line(const char *s, data_source_e source)
 {
-    assert(source == USB_DATA);
+    assert(source == USB_NMEA_DATA);
     parsed = s;
     return false; // Deliberately unknown to the application parser.
 }

@@ -6,6 +6,7 @@
  * version 3 of the License, or (at your option) any later version.
  */
 
+#include <cstdint>
 #include <string>
 #include <vector>
 #include <algorithm>
@@ -17,7 +18,7 @@
 
 
 #define VERSION 0.20
-enum data_source_e {ESP_DATA, USB_DATA, RS422_DATA, COMPUTED_DATA, WIFI_DATA, DATA_SOURCE_COUNT};
+enum data_source_e {ESP_DATA, USB_NMEA_DATA, RS422_NMEA_DATA, COMPUTED_DATA, WIFI_NMEA_DATA, PYPILOT_DATA, SIGNALK_DATA, DATA_SOURCE_COUNT};
 
 struct SettingsChoice {
     SettingsChoice(std::vector<std::string> c, const char *s)
@@ -74,6 +75,7 @@ struct ChoiceLogLevel : SettingsChoice { ChoiceLogLevel(const char *s) :
     X(bool, output_usb, true)                   \
     X(int, usb_baud_rate, 115200)               \
     \
+    X(bool, input_pypilot, true)                       \
     X(bool, input_nmea_pypilot, false)                  \
     X(bool, output_nmea_pypilot, false)                 \
     X(bool, input_nmea_signalk, false)                  \
