@@ -21,6 +21,8 @@
 #include <stdexcept>
 #include <thread>
 #include <unistd.h>
+#include <netdb.h>
+#include <arpa/inet.h>
 #include <vector>
 #include "platform.h"
 #include "settings.h"
@@ -28,6 +30,7 @@
 #include "display.h"
 #include "history.h"
 #include "menu.h"
+#include "zeroconf.h"
 
 linux_options host_options;
 extern uint8_t *framebuffer;
@@ -308,10 +311,35 @@ void linux_initialize(int, char **argv)
     linux_audio_setup();
 }
 
+static std::string resolve_ipv4(const std::string &host)
+{
+    addrinfo hints{}, *result = nullptr;
+    hints.ai_family = AF_INET;
+    hints.ai_socktype = SOCK_STREAM;
+    int error = getaddrinfo(host.c_str(), nullptr, &hints, &result);
+    if(error) throw std::runtime_error("Cannot resolve " + host + ": " + gai_strerror(error));
+    char address[INET_ADDRSTRLEN];
+    inet_ntop(AF_INET, &reinterpret_cast<sockaddr_in *>(result->ai_addr)->sin_addr,
+              address, sizeof address);
+    freeaddrinfo(result);
+    return address;
+}
+
 void linux_settings_loaded()
 {
     if (host_options.rotation >= 0) settings.rotation = host_options.rotation;
     if (settings.rotation < 0 || settings.rotation > 4) settings.rotation = 0;
+    // Explicit hostnames are resolved once during startup, before the UI loop.
+    if (host_options.network && !host_options.pypilot_host.empty()) {
+        if (host_options.pypilot_host != "auto")
+            settings.pypilot_addr = resolve_ipv4(host_options.pypilot_host);
+        settings.input_nmea_pypilot = true;
+    }
+    if (host_options.network && !host_options.nmea_host.empty()) {
+        settings.nmea_tcp_client_addr = resolve_ipv4(host_options.nmea_host);
+        settings.nmea_tcp_client_port = host_options.nmea_port;
+        settings.input_nmea_tcp_client = true;
+    }
 }
 void linux_ui_ready()
 {
@@ -375,6 +403,7 @@ void linux_write_screenshot(const std::string &path)
 
 void linux_shutdown()
 {
+    mdns_shutdown();
     linux_console_shutdown();
     linux_audio_shutdown();
     if (window) {

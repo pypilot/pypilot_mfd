@@ -104,8 +104,10 @@ and runs the actual instrument pages, menus and console in a GLUT window:
     linux/pypilot_mfd --display rgb --demo
     linux/pypilot_mfd --display mono --demo --trace-io
 
-See linux/README for keyboard controls, sound, piped NMEA, settings storage
-and automated checks. Networking and the web interface are deferred.
+Use --pypilot auto for mDNS discovery and pypilot/NMEA input, or
+--pypilot openplotter.local to select a server. See linux/README for networking,
+keyboard controls, sound, piped NMEA, settings storage and automated checks.
+The web interface and Signal K JSON/WebSocket transport remain deferred.
 
 USB host serial (ESP32-S3)
 -------------------------

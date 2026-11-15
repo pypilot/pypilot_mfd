@@ -29,7 +29,7 @@ def sentence(body):
     return "$" + f"{body}*{checksum:02X}\r\n"
 
 def run(state, *options, data=""):
-    command = [binary, "--headless", "--no-sound", "--run-for", ".65",
+    command = [binary, "--headless", "--no-sound", "--no-network", "--run-for", ".65",
                "--data-dir", str(state), *options]
     result = subprocess.run(command, input=data, capture_output=True, text=True, timeout=8)
     require(result.returncode == 0, result.stdout + result.stderr)
@@ -96,7 +96,7 @@ with tempfile.TemporaryDirectory(prefix="pypilot-linux-check.") as directory:
     print("PASS serial routing: unknown sentences accepted, origin excluded, USB remains stubbed")
 
     # Keep stdin open with half a line; rendering and the exit timer must continue.
-    with subprocess.Popen([binary, "--headless", "--no-sound", "--run-for", ".35",
+    with subprocess.Popen([binary, "--headless", "--no-sound", "--no-network", "--run-for", ".35",
             "--data-dir", str(root / "partial"), "--screenshot", str(root / "partial.ppm")],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process:
         process.stdin.write(b"get wifi_")
@@ -109,7 +109,7 @@ with tempfile.TemporaryDirectory(prefix="pypilot-linux-check.") as directory:
     master, slave = pty.openpty()
     original = termios.tcgetattr(slave)
     transcript = bytearray()
-    with subprocess.Popen([binary, "--headless", "--no-sound", "--run-for", "8",
+    with subprocess.Popen([binary, "--headless", "--no-sound", "--no-network", "--run-for", "8",
             "--data-dir", str(root / "tty")], stdin=slave, stdout=slave,
             stderr=subprocess.PIPE) as process:
         def wait_for(condition):

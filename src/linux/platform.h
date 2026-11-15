@@ -23,11 +23,16 @@ struct linux_options {
     bool demo = false;
     bool headless = false;
     bool start_menu = false;
+    bool network = true;
+    bool mdns = true;
     double scale = 0;
     double run_for = 0;
     int rotation = -1;
     std::string data_dir;
     std::string screenshot;
+    std::string pypilot_host;
+    std::string nmea_host;
+    int nmea_port = 10110;
 };
 extern linux_options host_options;
 

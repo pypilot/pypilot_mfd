@@ -7,7 +7,8 @@
  */
 
 #include "Arduino.h"
-#include <lwip/sockets.h>
+#include "net_socket.h"
+#include "wireless.h"
 
 #include "rapidjson/document.h"
 #include "rapidjson/writer.h"
@@ -28,7 +29,7 @@ struct pypilotClient
 
     bool connect(std::string, int port=23322);
     void disconnect();
-    bool connected() { return !!sock; }
+    bool connected() { return sock >= 0 && !connecting; }
     //bool receive(std::string &name, JSONVar &value);
 
     void set(const std::string name, const std::string value);
@@ -41,66 +42,54 @@ struct pypilotClient
 
     std::string host;
 
-    int      sock;
+    int      sock = -1;
     std::string   sock_buffer;
+    std::string pending;
 
     std::map<std::string, rapidjson::Document> map;
     std::map<std::string, float> watchlist;
-    bool connecting;
-    uint64_t connect_time;
+    bool connecting = false;
+    int64_t connect_time = -3000000;
 };
 
 pypilotClient::pypilotClient()
 {
-    sock = 0;
 }
 
 bool pypilotClient::connect(std::string h, int port)
 {
-    uint64_t t0 = esp_timer_get_time();
-    if(t0 - connect_time < 3000000ULL)
-        return false;
-    connect_time = t0;
-
-    printf("pypilot conn %s %d\n", h.c_str(), port);
+    int64_t now = esp_timer_get_time();
+    if(now - connect_time < 3000000 || h.empty()) return false;
+    connect_time = now;
     host = h;
-    const char *addr = host.c_str();
+    sockaddr_in address{};
+    address.sin_family = AF_INET;
+    address.sin_port = htons(port);
+    if(inet_pton(AF_INET, host.c_str(), &address.sin_addr) != 1) return false;
 
-    sockaddr_in dest_addr;
-    dest_addr.sin_addr.s_addr = inet_addr(addr);
-    dest_addr.sin_family = AF_INET;
-    dest_addr.sin_port = htons(port);
-    //inet_ntoa_r(dest_addr.sin_addr, addr, sizeof(addr) - 1);
-                
-    sock = socket(AF_INET, SOCK_STREAM, IPPROTO_IP);
-    if (sock < 0) {
-        printf("Unable to create socket: errno %d", errno);
-        sock = 0;
-        return false;
-    }
-
-    // Set socket to non-blocking mode
-    fcntl(sock, F_SETFL, fcntl(sock, F_GETFL, 0) | O_NONBLOCK);
-                
-    int err = ::connect(sock, (struct sockaddr *)&dest_addr, sizeof(struct sockaddr_in));
-    if (err != 0 && errno != EINPROGRESS) {
-        printf("pypilot socket unable to connect: %d errno %d\n", sock, errno);
+    sock = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    if(sock < 0) return false;
+    if(!net_nonblocking(sock)) { disconnect(); return false; }
+    int result = ::connect(sock, (sockaddr *)&address, sizeof address);
+    if(result < 0 && errno != EINPROGRESS) {
         disconnect();
         return false;
     }
-
-    printf("pypilot client connected to %s:%d %d %d\n", addr, port, err, errno);
     connecting = true;
     return true;
 }
 
 void pypilotClient::disconnect()
 {
-    printf("pypilot client disconnect\n");
-    close(sock);
-    sock = 0;
+    if(sock >= 0) {
+        printf("pypilot client disconnect\n");
+        close(sock);
+    }
+    sock = -1;
+    connecting = false;
     map.clear();
-    sock_buffer = "";
+    sock_buffer.clear();
+    pending.clear();
 }
 
 /*
@@ -118,21 +107,9 @@ bool pypilotClient::receive(std::string &name, Json::Value &value)
 
 void pypilotClient::set(const std::string name, const std::string json)
 {
-    if(!connected())
-        return;
-
-    std::string str = name + "=" + json + "\n";
-    int ret = send(sock, str.c_str(), str.length(), 0);
-    printf("send %s %d %d\n", str.c_str(), str.length(), ret);
-    if(ret < 0) {
-        if(errno == EAGAIN)
-            printf("pypilot socket couldnt take data\n");
-        else {
-            printf("Set error errno %d\n", errno);
-            disconnect();
-
-        }
-    }
+    if(!connected()) return;
+    if(!net_queue(pending, name + "=" + json + "\n") || !net_flush(sock, pending))
+        disconnect();
 }
 
 /*
@@ -163,104 +140,69 @@ void pypilotClient::update_watchlist(std::map<std::string, float> &watchlist_)
 
 void pypilotClient::poll()
 {
-    if(!sock)
-        return;
-
+    if(sock < 0) return;
     if(connecting) {
-        int ret = send(sock, 0, 0, 0);
-        printf("pypilot client poll send0 %d\n", ret);
-        if(ret < 0) {
-            if(errno == EAGAIN)
-                return;
-            printf("pypilot client closed on receive %d\n", errno);
+        int status = net_connect_status(sock);
+        if(status < 0 || esp_timer_get_time() - connect_time >= 10000000) {
             disconnect();
             return;
         }
-        printf("pypilot client ready\n");
-        // return 0 means ready
-        map.clear();
-        sock_buffer = "";
-
-        //watch("values");
-        if(watchlist.size()) {
+        if(!status) return;
+        connecting = false;
+        printf("pypilot client connected to %s\n", host.c_str());
+        if(!watchlist.empty()) {
             rapidjson::StringBuffer s;
             rapidjson::Writer<rapidjson::StringBuffer> writer(s);
             writer.SetMaxDecimalPlaces(6);
             writer.StartObject();
-            for(std::map<std::string, float>::iterator it = watchlist.begin();
-                it != watchlist.end(); it++) {
-                writer.Key(it->first.c_str());
-                writer.Double(it->second);
+            for(auto &watch : watchlist) {
+                writer.Key(watch.first.c_str());
+                writer.Double(watch.second);
             }
             writer.EndObject();
             set("watch", s.GetString());
         }
-        connecting = false;
+        if(sock < 0) return;
     }
+    if(!net_flush(sock, pending)) { disconnect(); return; }
 
-    for(;;) {
+    // Limit each poll so a busy peer cannot monopolize the display loop.
+    for(int reads = 0; reads < 16; reads++) {
         char buf[1024];
-        int ret = recv(sock, buf, sizeof buf-1, 0);
-        //printf("pypilot client recv %d %d\n", ret, errno);
+        int ret = recv(sock, buf, sizeof buf, 0);
         if(ret < 0) {
-            if(errno == EAGAIN)
-                return;
-            printf("pypilot client socket recv failed %d\n", errno);
-            disconnect();
-            if(errno == EBADF) {
-                printf("EBADF received: resetting esp\n");
-                //ESP.restart();
-            }
+            if(!net_would_block()) disconnect();
             return;
         }
-
-        if(ret >= sizeof buf) {
-            printf("AHAH!!!  ret too big %d\n", ret);
-            return;
-        }
-        
-        buf[ret] = 0;
-        sock_buffer += buf;
-        // overflow and reset connection at 64k in buffer
-        if(sock_buffer.length() >= 1024*64) {
-            printf("pypilot client input buffer overflow!\n");
+        if(ret == 0) {
             disconnect();
             return;
         }
-        
-        int start = 0, line_end;
-        for(;;) {
-            line_end = sock_buffer.find("\n", start);
-            if(line_end <= 0)
-                break;
+        sock_buffer.append(buf, ret);
+        if(sock_buffer.length() >= 64*1024) {
+            printf("pypilot client input buffer overflow\n");
+            disconnect();
+            return;
+        }
 
-            int c = sock_buffer.find('=', start);
-            if(c < 0) {
-                printf("pypilot client: Error parsing - %s\n", sock_buffer.c_str());
+        size_t start = 0, line_end;
+        while((line_end = sock_buffer.find('\n', start)) != std::string::npos) {
+            size_t c = sock_buffer.find('=', start);
+            if(c == std::string::npos || c >= line_end) {
+                printf("pypilot client: Error parsing - %.*s\n", int(line_end-start), sock_buffer.c_str()+start);
+                start = line_end + 1;
                 continue;
             }
-            
             std::string key = sock_buffer.substr(start, c-start);
             std::string value = sock_buffer.substr(c+1, line_end-c-1);
             start = line_end + 1;
-
-            //printf("pypilot client %s = %s\n", key.c_str(), json_line.c_str());
             rapidjson::Document &d = map[key];
             if(d.Parse(value.c_str()).HasParseError()) {
-                printf("pypilot client: Error parsing message - %s=%s", key.c_str(), value.c_str());
+                printf("pypilot client: Error parsing message - %s=%s\n", key.c_str(), value.c_str());
                 map.erase(key);
-                continue;
-            }
-
-            if(key == "values") {
-                // for now do not parse values
             }
         }
-
-          //      printf("RECV0 %s %d\n", sock_buffer.c_str(),start);
-
-        sock_buffer = sock_buffer.substr(start);
-        //printf("RECV1 %s\n", sock_buffer.c_str());
+        sock_buffer.erase(0, start);
     }
 }
 
@@ -272,16 +214,24 @@ void pypilot_client_strobe() {
 }
 
 void pypilot_client_poll() {
-    if(esp_timer_get_time() - strobe_time > 5000000ULL ||
-       settings.pypilot_addr != pypilot_client.host) {
-        if(pypilot_client.connected())
-            pypilot_client.disconnect();
+    if(settings.pypilot_addr != pypilot_client.host) {
+        pypilot_client.disconnect();
         pypilot_client.host = settings.pypilot_addr;
-    } else if(pypilot_client.connected()) {
-        pypilot_client.poll();
-        display_data_update(PYPILOT, 0, WIFI_DATA);
-    } else
+        pypilot_client.connect_time = -3000000;
+    }
+    if(!wireless_network_available() || esp_timer_get_time() - strobe_time > 5000000ULL) {
+        if(pypilot_client.sock >= 0) pypilot_client.disconnect();
+        return;
+    }
+    if(pypilot_client.sock < 0)
         pypilot_client.connect(settings.pypilot_addr);
+    if(pypilot_client.sock >= 0) {
+        pypilot_client.poll();
+        if(pypilot_client.connected())
+            display_data_update(PYPILOT, 0, WIFI_DATA);
+        else if(pypilot_client.sock < 0)
+            pypilot_discovered = 0;
+    }
 }
 
 void pypilot_watch(std::string key)

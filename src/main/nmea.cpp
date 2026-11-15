@@ -14,9 +14,7 @@
 
 #include <esp_log.h>
 #include <esp_timer.h>
-#ifndef __linux__
-#include <lwip/sockets.h>
-#endif
+#include "net_socket.h"
 #include <errno.h>
 
 #include "settings.h"
@@ -362,333 +360,212 @@ bool nmea_parse_line(const char *line, data_source_e source)
 }
 #endif
 
-#ifndef __linux__
 struct ClientSock
 {
-    ClientSock() : sock(0) {}
+    int sock = -1;
+    bool connecting = false;
+    int64_t time = -10000000;
+    std::string data, pending, addr;
+    int port = 0;
 
     void close() {
-        if(!sock)
-            return;
-        ESP_LOGI(TAG, "nmea close client");
-        ::close(sock);
-        sock = 0;
-        data = "";
+        if(sock >= 0) {
+            ESP_LOGI(TAG, "nmea close client");
+            ::close(sock);
+        }
+        sock = -1;
+        connecting = false;
+        data.clear();
+        pending.clear();
     }
-    int sock;
-    uint64_t time;
-    std::string data;
-
-    std::string addr;
-    int port;
 };
 
-static int server_sock;
-static ClientSock nmea_tcp_client;
-static ClientSock nmea_pypilot_client;
-static ClientSock nmea_signalk_client;
+static int server_sock = -1;
+static ClientSock nmea_tcp_client, nmea_pypilot_client, nmea_signalk_client;
 static ClientSock clients[5];
 
-static void close_server() {
-    if(!server_sock)
-        return;
-
-    ESP_LOGI(TAG, "close nmea server %d", server_sock);
-    for(int i=0; i<(sizeof clients)/(sizeof *clients); i++)
-        clients[i].close();
-    shutdown(server_sock, SHUT_RDWR);
-    close(server_sock);
-    server_sock = 0;
+static void close_server()
+{
+    for(auto &client : clients) client.close();
+    if(server_sock >= 0) ::close(server_sock);
+    server_sock = -1;
 }
 
-static void connect_client(ClientSock &client, std::string addr, int port)
+static void connect_client(ClientSock &client, const std::string &addr, int port)
 {
-    if(client.addr != addr || client.port != port)
+    if(client.addr != addr || client.port != port) {
         client.close();
-
-    uint64_t t0 = esp_timer_get_time();
-    if(client.sock)
-        return;
-
-    if(t0 - client.time < 10000000ULL)
-        return;
-
-    if(addr.empty() || port == 0)
-        return;
-
-    sockaddr_in dest_addr;
-    ESP_LOGI(TAG, "try connect %d %s", port, addr.c_str());
-    dest_addr.sin_addr.s_addr = inet_addr(addr.c_str());
-    dest_addr.sin_family = AF_INET;
-    dest_addr.sin_port = htons(port);
-    //inet_ntoa_r(dest_addr.sin_addr, addr_str, sizeof(addr_str) - 1);
-                
-    client.sock = socket(AF_INET, SOCK_STREAM, IPPROTO_IP);
-    if (client.sock < 0) {
-        ESP_LOGW(TAG, "Unable to create socket: errno %d", errno);
-        client.sock = 0;
-        return;
+        client.addr = addr;
+        client.port = port;
+        client.time = -10000000;
     }
-
-    // Set socket to non-blocking mode
-    fcntl(client.sock, F_SETFL, fcntl(client.sock, F_GETFL, 0) | O_NONBLOCK);
-                
-    int err = connect(client.sock, (struct sockaddr *)&dest_addr, sizeof(struct sockaddr_in));
-    if (err != 0 && errno != EINPROGRESS) {
-        ESP_LOGE(TAG, "Socket unable to connect: errno %d\n", errno);
-        client.close();
-    }
-
-    ESP_LOGI(TAG, "nmea client connected to %s:%d %d %d", addr.c_str(), port, err, errno);
-    client.addr = addr;
-    client.port = port;
-    client.time = t0;
+    int64_t now = esp_timer_get_time();
+    if(client.sock >= 0 || now - client.time < 10000000) return;
+    if(addr.empty() || port <= 0 || port > 65535) return;
+    client.time = now;
+    sockaddr_in address{};
+    address.sin_family = AF_INET;
+    address.sin_port = htons(port);
+    if(inet_pton(AF_INET, addr.c_str(), &address.sin_addr) != 1) return;
+    client.sock = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    if(client.sock < 0) return;
+    if(!net_nonblocking(client.sock)) { client.close(); return; }
+    int result = connect(client.sock, (sockaddr *)&address, sizeof address);
+    if(result < 0 && errno != EINPROGRESS) { client.close(); return; }
+    client.connecting = true;
 }
 
 static void connect_server()
 {
     static int server_port;
-    if(settings.nmea_tcp_server_port != server_port)
+    static int64_t last_attempt = -10000000;
+    if(settings.nmea_tcp_server_port != server_port) {
         close_server();
-
-    if(server_sock)
-        return;
-
-    ESP_LOGI(TAG, "nmea connect server");
-    int addr_family = AF_INET;
-    int ip_protocol = 0;
-
-    struct sockaddr_storage dest_addr;
-
-    struct sockaddr_in *dest_addr_ip4 = (struct sockaddr_in *)&dest_addr;
-    dest_addr_ip4->sin_addr.s_addr = htonl(INADDR_ANY);
-    dest_addr_ip4->sin_family = AF_INET;
-    dest_addr_ip4->sin_port = htons(settings.nmea_tcp_server_port);
-    ip_protocol = IPPROTO_IP;
-
-    server_sock = socket(addr_family, SOCK_STREAM, ip_protocol);
-    if (server_sock < 0) {
-        ESP_LOGE(TAG, "unable to create server socket");
-        server_sock = 0;
-        return;
+        server_port = settings.nmea_tcp_server_port;
+        last_attempt = -10000000;
     }
+    if(server_sock >= 0 || server_port <= 0 || server_port > 65535) return;
+    int64_t now = esp_timer_get_time();
+    if(now - last_attempt < 10000000) return;
+    last_attempt = now;
+    sockaddr_in address{};
+    address.sin_family = AF_INET;
+    address.sin_addr.s_addr = htonl(INADDR_ANY);
+    address.sin_port = htons(server_port);
+    server_sock = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    if(server_sock < 0) return;
     int opt = 1;
-    setsockopt(server_sock, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
-
-    int err = bind(server_sock, (struct sockaddr *)&dest_addr, sizeof(dest_addr));
-    if (err != 0) {
-        ESP_LOGE(TAG, "Socket unable to bind: errno %d", errno);
+    setsockopt(server_sock, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof opt);
+    if(!net_nonblocking(server_sock) ||
+       bind(server_sock, (sockaddr *)&address, sizeof address) < 0 ||
+       listen(server_sock, 5) < 0) {
+        ESP_LOGE(TAG, "NMEA server setup failed: errno %d", errno);
         close_server();
         return;
     }
-
-    err = listen(server_sock, 1);
-    if (err != 0) {
-        ESP_LOGE(TAG, "Error occurred during listen: errno %d", errno);
-        close_server();
-        return;
-    }
-    server_port = settings.nmea_tcp_server_port;
-
-    fcntl(server_sock, F_SETFL, fcntl(server_sock, F_GETFL, 0) | O_NONBLOCK);
-
-    ESP_LOGI(TAG, "nmea server setup %d", server_sock);
+    ESP_LOGI(TAG, "NMEA server listening on %d", server_port);
 }
 
-static bool poll_client(ClientSock &c, bool input)
+static bool poll_client(ClientSock &client, bool input, bool output)
 {
+    if(client.sock < 0) return true;
+    if(client.connecting) {
+        int status = net_connect_status(client.sock);
+        if(status < 0 || esp_timer_get_time() - client.time >= 10000000) {
+            client.close();
+            return false;
+        }
+        if(!status) return true;
+        client.connecting = false;
+        ESP_LOGI(TAG, "NMEA connected to %s:%d", client.addr.c_str(), client.port);
+    }
+    if(!output) client.pending.clear();
+    if(!net_flush(client.sock, client.pending)) { client.close(); return false; }
+    if(!input) client.data.clear();
+    for(int reads = 0; reads < 16; reads++) {
+        char buf[512];
+        int count = recv(client.sock, buf, sizeof buf, 0);
+        if(count < 0) {
+            if(net_would_block()) return true;
+            client.close();
+            return false;
+        }
+        if(!count) { client.close(); return false; }
 #ifdef CONFIG_IDF_TARGET_ESP32S3
-    // read any data from client
-    while(c.sock) {
-        char buf[128];
-        int ret = recv(c.sock, buf, sizeof buf - 1, 0);
-        if(ret < 0) {
-            if(errno != EAGAIN) {
-                ESP_LOGE(TAG, "client recv error %d %d", c.sock, errno);
-                if(errno == 113) {
-                    ESP_LOGE(TAG, "ERROR 113, restart??");
-                    //ESP.restart();
-                }
-                c.close();
-                return false;
-            } break;
-        } else if(ret > 0) {
-            buf[ret] = '\0';
-            if(input) {
-                if(c.data.length() > 4096) {
-                    ESP_LOGE(TAG, "client socket overflow!!!!!!!!");
-                    c.data = "";
-                }
-                c.data += std::string(buf);
-            }
-        } else
-            break;
-        for(;;) {
-            int ind = c.data.find('$', 1);
-            if(ind < 0) {
-                ind = c.data.find('\n');
-                if(ind < 0)
-                    break;
-            } else
-                ind --;
-            std::string line = c.data.substr(0, ind);
+        if(!input) continue;
+        client.data.append(buf, count);
+        size_t start = 0, end;
+        while((end = client.data.find('\n', start)) != std::string::npos) {
+            std::string line = client.data.substr(start, end-start);
+            if(!line.empty() && line.back() == '\r') line.pop_back();
             nmea_parse_line(line.c_str(), WIFI_DATA);
-            c.data = c.data.substr(ind+1);
+            start = end + 1;
         }
-    }
+        client.data.erase(0, start);
+        if(client.data.size() > 4096) { client.close(); return false; }
 #endif
+    }
     return true;
-}
-
-static void accept_server()
-{
-    int keepAlive = 1;
-    //int keepIdle = 1000;
-    //int keepInterval = 10000;
-    //int keepCount = 1;
-
-    struct sockaddr_storage source_addr; // Large enough for both IPv4 or IPv6
-    socklen_t addr_len = sizeof(source_addr);
-    int sock = accept(server_sock, (struct sockaddr *)&source_addr, &addr_len);
-    if (sock < 0) {
-        if(errno == EAGAIN)
-            return;
-        ESP_LOGW(TAG, "Unable to accept connection: errno %d", errno);
-        close_server();
-        return;
-    }
-
-    // find empty slot
-    int i = 0;
-    for(;;) {
-        if(clients[i].sock == 0)
-            break;
-        i++;
-        if(i >= (sizeof clients) / (sizeof *clients)) {
-            ESP_LOGW(TAG, "too many tcp clients");
-            close(sock);
-            return;
-        }
-    }
-
-    // Set tcp keepalive option
-    setsockopt(sock, SOL_SOCKET, SO_KEEPALIVE, &keepAlive, sizeof(int));
-    /*
-    setsockopt(sock, IPPROTO_TCP, TCP_KEEPIDLE, &keepIdle, sizeof(int));
-    setsockopt(sock, IPPROTO_TCP, TCP_KEEPINTVL, &keepInterval, sizeof(int));
-    setsockopt(sock, IPPROTO_TCP, TCP_KEEPCNT, &keepCount, sizeof(int));*/
-
-    fcntl(sock, F_SETFL, fcntl(sock, F_GETFL, 0) | O_NONBLOCK);
-    // Convert ip address to string
-    char addr_str[64];
-    if (source_addr.ss_family == PF_INET)
-        inet_ntoa_r(((struct sockaddr_in *)&source_addr)->sin_addr, addr_str, sizeof(addr_str) - 1);
-
-    ESP_LOGI(TAG, "nmea socket accepted %d %d ip address: %s", i, sock, addr_str);
-
-    clients[i].sock = sock;
-    clients[i].time = esp_timer_get_time();
 }
 
 static void poll_server()
 {
-    if(!server_sock)
+    if(server_sock < 0) return;
+    sockaddr_in address{};
+    socklen_t length = sizeof address;
+    int sock = accept(server_sock, (sockaddr *)&address, &length);
+    if(sock >= 0) {
+        ClientSock *slot = nullptr;
+        for(auto &client : clients)
+            if(client.sock < 0) { slot = &client; break; }
+        if(!slot || !net_nonblocking(sock)) ::close(sock);
+        else {
+            int keepalive = 1;
+            setsockopt(sock, SOL_SOCKET, SO_KEEPALIVE, &keepalive, sizeof keepalive);
+            slot->sock = sock;
+            char addr[INET_ADDRSTRLEN];
+            inet_ntop(AF_INET, &address.sin_addr, addr, sizeof addr);
+            ESP_LOGI(TAG, "NMEA accepted %s", addr);
+        }
+    } else if(!net_would_block()) {
+        ESP_LOGE(TAG, "NMEA accept failed: errno %d", errno);
+        close_server();
         return;
-
-    accept_server();
-    for(int i=0; i<(sizeof clients) / (sizeof *clients); i++)
-        poll_client(clients[i], settings.input_nmea_tcp_server);
+    }
+    for(auto &client : clients)
+        poll_client(client, settings.input_nmea_tcp_server, settings.output_nmea_tcp_server);
 }
 
 void nmea_poll()
 {
-    if(!force_wifi_ap_mode && // wifi changed, disconnect everything
-       settings.wifi_mode != "ap" &&
-       !wifi_connected) {
-        //ESP_LOGI(TAG, "not conn %d", server_sock);
+    if(!wireless_network_available()) {
         close_server();
         nmea_tcp_client.close();
         nmea_pypilot_client.close();
         nmea_signalk_client.close();
         return;
     }
-
-    uint64_t t0 = esp_timer_get_time();
-    static uint64_t last_poll_time;
-
-    if(t0-last_poll_time < 1000)
-        return;
-    last_poll_time = t0;
+    int64_t now = esp_timer_get_time();
+    static int64_t last_poll_time = -1000;
+    if(now - last_poll_time < 1000) return;
+    last_poll_time = now;
 
     if(settings.input_nmea_pypilot || settings.output_nmea_pypilot) {
         connect_client(nmea_pypilot_client, settings.pypilot_addr, 20220);
-        if(!poll_client(nmea_pypilot_client, settings.input_nmea_pypilot))
-            // find pypilot address again with mdns                
-            pypilot_discovered=0;
-    }
-
+        if(!poll_client(nmea_pypilot_client, settings.input_nmea_pypilot, settings.output_nmea_pypilot))
+            pypilot_discovered = 0;
+    } else nmea_pypilot_client.close();
     if(settings.input_nmea_signalk || settings.output_nmea_signalk) {
         connect_client(nmea_signalk_client, settings.signalk_addr, 10110);
-        if(!poll_client(nmea_signalk_client, settings.input_nmea_signalk))
-            // find address again with mdns                
-            signalk_discovered=0;
-    }
-
+        if(!poll_client(nmea_signalk_client, settings.input_nmea_signalk, settings.output_nmea_signalk))
+            signalk_discovered = 0;
+    } else nmea_signalk_client.close();
     if(settings.input_nmea_tcp_client || settings.output_nmea_tcp_client) {
         connect_client(nmea_tcp_client, settings.nmea_tcp_client_addr, settings.nmea_tcp_client_port);
-        poll_client(nmea_tcp_client, settings.input_nmea_tcp_client);
-    }
-    
+        poll_client(nmea_tcp_client, settings.input_nmea_tcp_client, settings.output_nmea_tcp_client);
+    } else nmea_tcp_client.close();
     if(settings.input_nmea_tcp_server || settings.output_nmea_tcp_server) {
         connect_server();
         poll_server();
-    }
+    } else close_server();
 }
 
-static void write_nmea_client(ClientSock &c, const char *buf)
+static void write_nmea_client(ClientSock &client, const char *buf)
 {
-    if(!c.sock)
-        return;
-
-    int ret = send(c.sock, buf, strlen(buf), 0);
-    if(ret < 0) {
-        ESP_LOGE(TAG, "write_nmea_client errno %d", errno);
-
-        if(errno == EAGAIN) {
-            // timeout
-            if(esp_timer_get_time() - c.time < 10000000ULL)
-                return;
-        }
-    } if(ret > 0) // for now dont worry about "short" writes
-        return;
-        
-    ESP_LOGI(TAG, "nmea socket closed %dn", ret);
-    c.close();
-}
-
-static void write_nmea_tcp_server(const char *buf)
-{
-    for(int i=0; i<(sizeof clients) / (sizeof *clients); i++)
-        write_nmea_client(clients[i], buf);
+    if(client.sock < 0 || client.connecting) return;
+    if(!net_queue(client.pending, buf) || !net_flush(client.sock, client.pending))
+        client.close();
 }
 
 void nmea_write_wifi(const char *buf)
 {
-    if(settings.output_nmea_pypilot)
-        write_nmea_client(nmea_pypilot_client, buf);
-    if(settings.output_nmea_signalk)
-        write_nmea_client(nmea_signalk_client, buf);
-    if(settings.output_nmea_tcp_client)
-        write_nmea_client(nmea_tcp_client, buf);
+    if(!wireless_network_available()) return;
+    if(settings.output_nmea_pypilot) write_nmea_client(nmea_pypilot_client, buf);
+    if(settings.output_nmea_signalk) write_nmea_client(nmea_signalk_client, buf);
+    if(settings.output_nmea_tcp_client) write_nmea_client(nmea_tcp_client, buf);
     if(settings.output_nmea_tcp_server)
-        write_nmea_tcp_server(buf);
+        for(auto &client : clients) write_nmea_client(client, buf);
 }
-
-#else
-// Linux currently accepts NMEA only through its stdin console.
-void nmea_poll() {}
-void nmea_write_wifi(const char *) {}
-#endif
 
 void nmea_send(const char *buf)
 {

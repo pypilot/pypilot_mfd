@@ -29,6 +29,10 @@
 static void setup_wifi(void);
 
 bool wifi_connected;
+bool wireless_network_available()
+{
+    return wifi_connected || force_wifi_ap_mode || settings.wifi_mode == "ap";
+}
 uint64_t espnow_message_count, espnow_message_bytes;
 
 #define MAX_DATA_LEN 16
@@ -565,6 +569,7 @@ bool wireless_unlock_channel(const std::string &mac) {
 }
 
 void wireless_poll() {
+    mdns_poll();
     receive_esp_now();
 
     static uint64_t last_wifi_update;

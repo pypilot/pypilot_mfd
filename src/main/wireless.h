@@ -1,4 +1,4 @@
-/* Copyright (C) 2024 Sean D'Epagnier <seandepagnier@gmail.com>
+/* Copyright (C) 2026 Sean D'Epagnier <seandepagnier@gmail.com>
  *
  * This Program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public
@@ -13,6 +13,7 @@ bool wireless_unlock_channel(const std::string &mac);
 void wireless_toggle_mode();
 void wireless_setup();
 void wireless_poll();
+bool wireless_network_available();
 
 extern bool wifi_connected;
 extern uint64_t espnow_message_count, espnow_message_bytes;

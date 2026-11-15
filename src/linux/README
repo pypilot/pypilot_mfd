@@ -1,7 +1,8 @@
 Native Linux pypilot_mfd
 
 This build calls the real app_main(). It uses the shared display pages, menus,
-drawing, key processing, settings, history, console commands and NMEA/AIS parser.
+drawing, key processing, settings, history, console commands, NMEA/AIS parser,
+NMEA TCP client/server and pypilot client.
 Linux-specific code supplies the window, stdin/stdout, clock, sound and virtual
 I/O. ESP32 rendering loops are unchanged by the Linux platform support.
 
@@ -16,6 +17,9 @@ Python 3 and Pillow. The existing src/font.ttf must be available; fonts.h is
 generated automatically. SDL2 development libraries enable optional audio.
 If SDL2 is absent, the client builds without sound. To explicitly disable it
 at build time, use make -C linux clean followed by make -C linux AUDIO=0.
+Avahi development libraries (libavahi-client-dev on Debian/Ubuntu) enable
+background mDNS discovery through the system avahi-daemon. If absent, explicit
+connections still work. Use a clean build with MDNS=0 to omit Avahi explicitly.
 
 The normal ESP-IDF build and the Linux build use separate object directories.
 Both use the same generated font data.
@@ -50,6 +54,11 @@ Useful options:
     --scale 2              Scale the window (default RGB 1, mono 3)
     --rotation 1           Set the initial UI rotation, 0 through 3
     --data-dir /tmp/mfd     Choose the settings/history directory
+    --pypilot auto         Discover pypilot and receive its NMEA stream
+    --pypilot HOST         Use a particular pypilot, including its NMEA stream
+    --nmea HOST:PORT       Receive another TCP NMEA stream (default port 10110)
+    --no-mdns             Disable discovery; use configured addresses
+    --no-network          Disable all networking, including discovery
     --help                 List all options
 
 Audio plays the requested frequencies, durations and alarm patterns through
@@ -72,6 +81,50 @@ beginning with $ or ! use the real NMEA/AIS parser and checksum validation.
 EOF stops input but leaves the window running. --demo generates readings
 continually; omit it when testing an incoming data stream.
 
+Networking uses the operating system's existing connection; it works over
+Ethernet, Wi-Fi and localhost. The shared wifi_connected flag and WIFI status
+label mean networking is enabled here, not that a remote server is reachable.
+The firmware's AP/SSID/channel controls do not configure Linux networking.
+
+For example:
+
+    linux/pypilot_mfd --display rgb --pypilot auto
+    linux/pypilot_mfd --display mono --pypilot openplotter.local
+    linux/pypilot_mfd --nmea openplotter.local:20220 --no-mdns
+
+The pypilot protocol uses TCP 23322; its NMEA stream uses TCP 20220. The native
+pypilot client requests data when the pypilot statistics page (W) or pypilot
+alarms need it, as on the device. To view page W immediately, enter this in
+the console:
+
+    set cur_page 22
+
+To include W when cycling through pages, set enabled_pages to ABCDW (or your
+preferred page letters) and restart the application.
+The same network input/output settings work through the console. For a TCP
+NMEA server, for example:
+
+    set nmea_tcp_server_port 7114
+    set input_nmea_tcp_server true
+    set output_nmea_tcp_server true
+
+The server listens on all IPv4 interfaces and accepts up to five clients.
+Serial/stdin forwarding to network outputs uses forward_nmea_serial_to_wifi.
+As on the device, receiving TCP sentences parses instrument data; it does not
+automatically relay those sentences to other sockets or back to their sender.
+
+Command-line hostnames are resolved at startup. Addresses entered directly
+into settings currently need to be IPv4 addresses. --pypilot HOST pins the
+pypilot address for that run; --pypilot auto permits mDNS to select it.
+CLI connection settings and discovered addresses are saved with normal
+settings; --no-network and --no-mdns are runtime switches. Without connection
+options, existing input/output settings determine which TCP ports are used.
+
+Avahi runs in a background thread. Discovery results are applied by the main
+application thread. If Avahi is unavailable, manually configured connections
+continue working and discovery retries. Socket polling is nonblocking, with
+bounded receive work and output queues; dropped connections reconnect.
+
 Settings, command history and a 64 KiB history.eeprom file live under:
 
     $XDG_STATE_HOME/pypilot_mfd/rgb
@@ -82,9 +135,10 @@ this location. The EEPROM file provides persistent history through the same
 history backend interface as the device. It does not simulate flash timing
 or electrical failures.
 
-Networking, HTTP/WebSocket service, pypilot, Signal K, mDNS, ESP-NOW and real
-serial-port access are not implemented in this build. Their setup/poll calls
-are inert. There is no accelerometer; automatic rotation defaults to zero.
+HTTP/WebSocket service, Signal K's JSON/WebSocket protocol, ESP-NOW and real
+serial-port access are not implemented in this build. Signal K's NMEA TCP
+stream can use the shared NMEA settings. There is no accelerometer; automatic
+rotation defaults to zero.
 initArduino is inert. The ESP identity/flash summary is simulated as an
 ESP32-S3 with 8 MiB flash. ESP heap/task diagnostics are not host measurements.
 The timer uses monotonic elapsed time, independent of wall-clock adjustments.
@@ -95,6 +149,14 @@ Automated checks need neither a display server nor an audio device:
 
 These exercise both real UIs, output tracing, piped NMEA, settings persistence,
 partial/burst console input, terminal completion/history and terminal cleanup.
+Networking checks use local TCP sockets to exercise fragmented NMEA, output
+forwarding, reconnection and server-client cleanup. The ordinary UI checks
+use --no-network so they do not contact real equipment. The shared pypilot
+parser/socket regression test is built and run with:
+
+    make -C tests testpypilot
+    tests/testpypilot
+
 For a repeatable rendering run and a portable pixmap screenshot:
 
     linux/pypilot_mfd --headless --no-sound --display mono --menu \

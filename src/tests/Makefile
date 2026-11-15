@@ -11,7 +11,7 @@ CPPFLAGS += -I../main -DCONFIG_IDF_TARGET_ESP32S3
 CXXFLAGS ?= -O2 -g
 CXXFLAGS += -std=c++17 -Wall -Wextra -Wno-unused-parameter -Wno-sign-compare -MMD -MP
 
-PROGRAMS := testjson testdraw testhistory testsettings testhardware testextio testjlx testusbserial testusbhost
+PROGRAMS := testjson testdraw testhistory testsettings testhardware testextio testjlx testusbserial testusbhost testpypilot
 COMMON := ../main
 
 .PHONY: all check check-hardware check-full clean
@@ -43,6 +43,12 @@ testusbserial: testusbserial.o usb_serial_protocol.o serial_nmea.o
 
 testusbhost: testusbhost.o usb_serial_protocol.o
 	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -o $@
+
+testpypilot: testpypilot.o
+	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -o $@
+
+testpypilot.o: testpypilot.cpp
+	$(CXX) $(CPPFLAGS) -I../linux/include -I../linux $(CXXFLAGS) -c $< -o $@
 
 testusbhost.o: testusbhost.cpp
 	$(CXX) $(CPPFLAGS) -I. $(CXXFLAGS) -c $< -o $@
@@ -90,6 +96,7 @@ check: all check-hardware
 	./testsettings
 	./testusbserial
 	./testusbhost
+	./testpypilot
 	./testhistory --quick
 
 check-full: check

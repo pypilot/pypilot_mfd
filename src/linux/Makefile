@@ -25,8 +25,15 @@ CPPFLAGS += -DLINUX_AUDIO_SDL2 $(shell $(PKG_CONFIG) --cflags sdl2)
 LDLIBS += $(shell $(PKG_CONFIG) --libs sdl2)
 endif
 
-SHARED := main draw hardware display menu keys settings history alarm ais utils sensors nmea serial serial_nmea usb_serial_protocol usb_host_serial
-HOST := main platform console audio extio services
+# Discovery is optional; explicit IP/hostname connections also work without it.
+MDNS ?= $(shell $(PKG_CONFIG) --exists avahi-client && echo 1 || echo 0)
+ifeq ($(MDNS),1)
+CPPFLAGS += -DLINUX_MDNS_AVAHI $(shell $(PKG_CONFIG) --cflags avahi-client)
+LDLIBS += $(shell $(PKG_CONFIG) --libs avahi-client)
+endif
+
+SHARED := main draw hardware display menu keys settings history alarm ais utils sensors nmea serial serial_nmea usb_serial_protocol usb_host_serial pypilot_client zeroconf
+HOST := main platform console audio extio services zeroconf
 OBJECTS := $(addprefix build/shared/,$(addsuffix .o,$(SHARED))) \
            $(addprefix build/linux/,$(addsuffix .o,$(HOST))) build/linenoise.o
 
@@ -57,6 +64,7 @@ build/shared/draw.o: ../main/fonts.h
 
 check: pypilot_mfd
 	$(PYTHON) check.py
+	$(PYTHON) check_network.py
 
 clean:
 	$(RM) pypilot_mfd
