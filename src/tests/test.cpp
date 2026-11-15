@@ -6,6 +6,8 @@
  * version 3 of the License, or (at your option) any later version.
  */
 
+#include <cstdio>
+#include <string>
 #include "rapidjson/document.h"
 #include "rapidjson/writer.h"
 #include "rapidjson/stringbuffer.h"

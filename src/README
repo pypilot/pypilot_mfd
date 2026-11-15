@@ -4,3 +4,14 @@ Some components must be installed with add_arduino_component.sh
 idf.py add-dependency "espressif/esp_websocket_client^1.2.3"
 
 to build use the normal idf interface, eg: idf.py build
+
+All Linux test sources and their Makefile are in tests/. A C++17 compiler and
+OpenGL/GLU/GLUT development libraries are needed to build every program.
+
+    make -C tests all          # build all four Linux test programs
+    make -C tests check        # run noninteractive tests (quick history suite)
+    make -C tests check-full   # also run the full history simulation
+    tests/testdraw            # interactive drawing preview
+    make -C tests clean
+
+The settings test uses a temporary directory and does not access device settings.

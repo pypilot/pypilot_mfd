@@ -18,7 +18,7 @@
 
 #include "draw.h"
 
-// g++ -g -o testdraw testdraw.cpp draw.cpp -lGL -lGLU -lglut && ./testdraw
+// make -C tests testdraw; tests/testdraw
 
 extern uint8_t *framebuffer;
 
@@ -90,7 +90,7 @@ void display() {
     gettimeofday(&tv, 0);
     draw_text(20, 20, "Hello World!");
     gettimeofday(&tv2, 0);
-    printf("text time %d\n", 1000000*(tv2.tv_sec - tv.tv_sec) + (tv2.tv_usec - tv.tv_usec));
+    printf("text time %ld\n", 1000000*(tv2.tv_sec - tv.tv_sec) + (tv2.tv_usec - tv.tv_usec));
 
     draw_box(0, 20, 200, 30, true);
 

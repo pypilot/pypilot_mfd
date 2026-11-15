@@ -7,10 +7,16 @@
  */
 
 #include <vector>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
 
 #include <esp_log.h>
+#ifndef __linux__
 #include <esp_littlefs.h>
 #include <esp_wifi_types_generic.h>
+#endif
 
 #include <rapidjson/document.h>
 #include <rapidjson/prettywriter.h>
@@ -30,7 +36,11 @@ void sensors_read_transmitters(const rapidjson::Value &t);
 
 settings_t settings;
 
+#ifdef __linux__
+static std::string settings_filename = "settings.json";
+#else
 static std::string settings_filename = "/storage/settings.json";
+#endif
 bool force_wifi_ap_mode = false;
 uint8_t hw_version;
 
@@ -282,6 +292,7 @@ static bool settings_load_suffix(std::string suffix="")
     return ret;
 }
 
+#ifndef __linux__
 static esp_err_t littlefs_mount_format_on_fail(void) {
     esp_vfs_littlefs_conf_t conf = {
         .base_path = "/storage",
@@ -297,6 +308,8 @@ static esp_err_t littlefs_mount_format_on_fail(void) {
     ESP_LOGW(TAG, "register returned: %s", esp_err_to_name(err));
     return err;
 }
+
+#endif
 
 // delete settings files (they will be replaced by defaults
 void settings_reset() {

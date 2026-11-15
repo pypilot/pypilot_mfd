@@ -8,11 +8,10 @@
 
 /* Simulated, destructive history recovery tests. No wall-clock sleeps or files.
  *
- * Build from src:
- *   g++ -std=c++17 -O2 -g -Wall -Wextra -Wformat=2 -pthread \
- *       main/history.cpp main/testhistory.cpp -o /tmp/testhistory
- *   /tmp/testhistory --quick
- *   /tmp/testhistory --full
+ * Build/run from src:
+ *   make -C tests testhistory
+ *   tests/testhistory --quick
+ *   tests/testhistory --full
  *
  * --full includes two 400-day streams (dated and relative), every second.
  * --filter TEXT
