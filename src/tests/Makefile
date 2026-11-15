@@ -6,20 +6,20 @@
 # version 3 of the License, or (at your option) any later version.
 
 CXX ?= c++
-CPPFLAGS += -I../main
+CPPFLAGS += -I../main -DCONFIG_IDF_TARGET_ESP32S3
 CXXFLAGS ?= -O2 -g
 CXXFLAGS += -std=c++17 -Wall -Wextra -Wno-unused-parameter -Wno-sign-compare -MMD -MP
 
-PROGRAMS := test testdraw testhistory testsettings
+PROGRAMS := test testdraw testhistory testsettings testhardware testextio testjlx
 COMMON := ../main
 
-.PHONY: all check check-full clean
+.PHONY: all check check-hardware check-full clean
 all: $(PROGRAMS)
 
 test: test.o
 	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -o $@
 
-testdraw: testdraw.o draw.o
+testdraw: testdraw.o draw.o hardware.o
 	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -lGL -lGLU -lglut -o $@
 
 testhistory: testhistory.o history.o
@@ -28,7 +28,25 @@ testhistory: testhistory.o history.o
 testsettings: testsettings.o settings.o
 	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -o $@
 
+testhardware: testhardware.o draw.o hardware.o
+	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -o $@
+
+testextio: testextio.o extio.o hardware.o
+	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -o $@
+
+testjlx: jlx.o
+	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -o $@
+
+testhardware.o: hardware.cpp
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -c $< -o $@
+
+testextio.o: extio.cpp
+	$(CXX) $(CPPFLAGS) -Istubs $(CXXFLAGS) -c $< -o $@
+
 draw.o: $(COMMON)/draw.cpp
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -c $< -o $@
+
+hardware.o: $(COMMON)/hardware.cpp
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -c $< -o $@
 
 history.o: $(COMMON)/history.cpp
@@ -37,7 +55,16 @@ history.o: $(COMMON)/history.cpp
 settings.o: $(COMMON)/settings.cpp
 	$(CXX) $(CPPFLAGS) -Istubs $(CXXFLAGS) -c $< -o $@
 
-check: all
+extio.o: $(COMMON)/extio.cpp
+	$(CXX) $(CPPFLAGS) -Istubs $(CXXFLAGS) -c $< -o $@
+
+check-hardware: testhardware testextio testjlx
+	./testhardware mono
+	./testhardware rgb
+	./testextio
+	./testjlx
+
+check: all check-hardware
 	./test
 	./testsettings
 	./testhistory --quick

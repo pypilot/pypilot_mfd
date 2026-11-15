@@ -3,15 +3,92 @@ The source code for pypilot_mfd is located in this directory.
 Some components must be installed with add_arduino_component.sh
 idf.py add-dependency "espressif/esp_websocket_client^1.2.3"
 
-to build use the normal idf interface, eg: idf.py build
+The default target is ESP32-S3. After loading the ESP-IDF environment, build
+with:
+
+    idf.py build
+
+The current configuration is in sdkconfig: 8 MiB octal PSRAM for the RGB board.
+The output is build/pypilot_mfd.bin. The idf and idfs3 helper scripts remain as
+compatibility wrappers; both now forward all arguments to the normal idf.py
+command. The receiver has its own build in ../receiver.
+
+To enable compiler caching for plain idf.py commands, set:
+
+    export IDF_CCACHE_ENABLE=1
+
+Keep that export in ~/.bashrc for future Bash terminals, and run it once in
+any terminal that is already open. ccache must be installed. Keep this setting
+consistent: switching ccache on or off changes compiler commands and causes
+Ninja to revisit compiled objects, even when source files have not changed.
+
+There are two MFD designs and both target ESP32-S3. Both display drivers are compiled into
+the application. extio_setup() selects the default pin map in main/hardware.cpp
+before initializing peripherals: 8 MiB PSRAM selects the RGB332 prototype;
+other capacities select JLX256160 (2 MiB is expected). I2C is SDA40/SCL41 on
+both. The RGB profile requires a TCA9535 at 0x24: missing/failed hardware is
+logged and expander output calls fail, without using unrelated GPIO pins.
+The monochrome profile uses direct GPIOs for its power LED and RS422 power.
+
+PSRAM mode still needs to be selected at build time. ESP32-S3-WROOM-1U-N8R2
+uses quad PSRAM; the current 8 MiB RGB board uses octal PSRAM. In menuconfig,
+select the appropriate mode under Component config / ESP PSRAM. This setting
+is used before app_main, so capacity detection cannot rescue the wrong mode.
+Use the same configuration for either board; for now the only board-specific
+build setting to change is quad versus octal PSRAM:
+
+    idf.py menuconfig
+    idf.py build
+
+Select octal for the current 8 MiB RGB board, or quad for the 2 MiB N8R2 board.
+Both display drivers remain in either image; there are no separate MFD target
+profiles to maintain.
+Runtime quad/octal PSRAM initialization is deferred; neither MFD image is
+currently interchangeable between these two PSRAM interfaces.
+
+The esp32-softap-ota sibling project builds the shared S3 recovery bootloader
+and factory updater with PSRAM disabled. Hold MODE (GPIO6) while powering up
+to enter recovery; the web updater stays active after MODE is released.
+GPIO0 remains the ROM download button. Accelerometer inversion recovery is
+only used on classic ESP32, not either S3 MFD. The receiver remains a separate
+classic ESP32 project.
+
+partitions.csv is the production layout shared with the recovery updater.
+Upload build/pypilot_mfd.bin through OTA to use an application slot.
+Do not use the MFD project's normal 'idf.py flash' with this layout: IDF
+targets the small factory partition and would overwrite the recovery image.
+The updater writes the inactive slot and selects it only after validation;
+no application-health rollback protocol is enabled.
+
+For direct USB development without the factory updater, select
+partitions-debug.csv as the custom partition table in menuconfig,
+then use idf.py flash. Its factory partition is as large as
+an OTA slot, and data partitions retain their production offsets. This layout
+has no OTA slots or factory recovery updater. Restore the production updater,
+partition table and an MFD OTA image when returning to the recovery layout.
+
+Both tables reserve 8 KiB of read-only NVS named hwinfo at 0x17000. The normal
+NVS and LittleFS offsets have not moved. Hardware hints are not read or written
+yet: main/hardware.h is the common configuration structure for a future
+validated override layer, including a possible STM32L4 I/O backend. The present
+implementation uses the two built-in profiles and probes the required RGB
+expander. Whole-chip erasure also erases hwinfo; read-only is an application
+write restriction, not protection against reflashing.
 
 All Linux test sources and their Makefile are in tests/. A C++17 compiler and
 OpenGL/GLU/GLUT development libraries are needed to build every program.
 
-    make -C tests all          # build all four Linux test programs
-    make -C tests check        # run noninteractive tests (quick history suite)
+    make -C tests all          # build all seven Linux test programs
+    make -C tests check        # run the noninteractive tests (quick history suite)
     make -C tests check-full   # also run the full history simulation
-    tests/testdraw            # interactive drawing preview
+    tests/testdraw            # interactive RGB preview
+    tests/testdraw --mono     # interactive JLX preview
     make -C tests clean
 
 The settings test uses a temporary directory and does not access device settings.
+The old tests/run-hardware.sh entry point forwards to make check-hardware.
+
+Graphics select the display implementation once per drawing operation. The
+pixel/scanline loops use compile-time framebuffer dimensions for each driver.
+JLX inversion selects a normal or inverted packing loop once per frame; drawing
+still starts from a zeroed buffer so OR-based pixel blending works in both modes.

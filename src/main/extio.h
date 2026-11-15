@@ -6,6 +6,9 @@
  * version 3 of the License, or (at your option) any later version.
  */
 
+#pragma once
+#include <cstdint>
+
 #define EXTIO_LED     1
 #define EXTIO_DISP        2
 #define EXTIO_BL      4
@@ -15,21 +18,9 @@
 #define EXTIO_ENA_NMEA2      64
 #define EXTIO_ENA_NMEA  128
 
-#ifdef CONFIG_IDF_TARGET_ESP32S3
-#define EXTIO_LED_num -1
-#else
-#define EXTIO_LED_num 26
-#endif
-
-#ifdef CONFIG_IDF_TARGET_ESP32S3
-#define EXTIO_NMEA_num -1
-#else
-#define EXTIO_NMEA_num 14
-#endif
-
-
-void extio_set(uint8_t val, bool on=true);
-void extio_clr(uint8_t val);
+bool extio_set(uint8_t val, bool on=true);
+bool extio_clr(uint8_t val);
+void extio_hold(uint8_t val);
 void extio_poll();
 void extio_setup();
 

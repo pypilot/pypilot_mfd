@@ -1,3 +1,4 @@
+#!/bin/sh
 # Copyright (C) 2026 Sean D'Epagnier <seandepagnier@gmail.com>
 #
 # This Program is free software; you can redistribute it and/or
@@ -5,4 +6,4 @@
 # License as published by the Free Software Foundation; either
 # version 3 of the License, or (at your option) any later version.
 
-idf.py -B build-esp32s3 -DSDKCONFIG=sdkconfig.esp32s3 $1
+exec idf.py "$@"

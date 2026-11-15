@@ -29,9 +29,6 @@
 #include "draw.h"
 #include "extio.h"
 
-#ifdef USE_U8G2
-#include "u8g2drv.h"
-#else
 
 #include "fonts.h"
 
@@ -44,29 +41,88 @@ static uint8_t color;
 uint8_t *framebuffer;
 static int rotation;
 
-#ifdef USE_JLX256160
 #include "jlx256160.h"
-#else
 #include "rgb_lcd.h"
-#endif
+
+void draw_setup(int r)
+{
+    rotation = r;
+    // Display settings rebuild the layout, but the selected hardware is fixed
+    // for this boot. Keep its panel and framebuffers across those rebuilds.
+    static bool initialized;
+    if (initialized) return;
+    if (hardware_is_rgb()) rgb_draw_setup(r);
+    else jlx_draw_setup(r);
+    initialized = true;
+}
+
+// Select a renderer once per public drawing operation. The template removes
+// display tests from pixel/scanline loops and preserves constant strides.
+template<bool RGB>
+struct renderer {
+    static constexpr int width = RGB ? RGB_LCD_WIDTH : JLX_LCD_WIDTH;
+    static constexpr int height = RGB ? RGB_LCD_HEIGHT : JLX_LCD_HEIGHT;
+
+    static inline void putpixel(int x, int y, uint8_t c) {
+        if constexpr (RGB) rgb_putpixel(x, y, c);
+        else jlx_putpixel(x, y, c);
+    }
+    static inline void draw_scanline(int x, int y, int value, int count) {
+        if (y < 0 || y >= height || count <= 0) return;
+        if (x < 0) { count += x; x = 0; }
+        count = std::min(count, width - x);
+        if (count <= 0) return;
+        if constexpr (RGB) rgb_draw_scanline(x, y, value, count);
+        else jlx_draw_scanline(x, y, value, count);
+    }
+    static inline void invert_scanline(int x, int y, int count) {
+        if constexpr (RGB) rgb_invert_scanline(x, y, count);
+        else jlx_invert_scanline(x, y, count);
+    }
+    static void convert_coords(int &x, int &y);
+    static void draw_line(int x0, int y0, int x1, int y1, bool convert = true);
+    static void draw_thick_line(int x0, int y0, int x1, int y1, int wd);
+    static void draw_circle_thin(int xm, int ym, int r);
+    static void draw_circle_orig(int xm, int ym, int r, int th);
+    static void draw_circle(int xm, int ym, int r, int th);
+    static void draw_flat_tri(int x1, int y1, int x2, int x3, int y2);
+    static void draw_tri(int x1, int y1, int x2, int y2, int x3, int y3);
+    static void draw_triangle(int x1, int y1, int x2, int y2, int x3, int y3);
+    static void draw_box(int x0, int y0, int w, int h, bool invert);
+    static int render_glyph(char c, int x, int y);
+    static void draw_text(int x, int y, const std::string &str);
+};
+
+void draw_clear(bool on)
+{
+    if (hardware_is_rgb()) rgb_draw_clear(on);
+    else jlx_draw_clear(on);
+}
+
+void draw_send_buffer()
+{
+    if (hardware_is_rgb()) rgb_draw_send_buffer();
+    else jlx_draw_send_buffer();
+}
 
 #define putpixeli(x, y, c) putpixel(x, y, ((GRAYS-1)-(c)))
 
-static void convert_coords(int &x, int &y)
+template<bool RGB>
+void renderer<RGB>::convert_coords(int &x, int &y)
 {
     switch(rotation) {
     case 3: {
         int t = x;
         x = y;
-        y = DRAW_LCD_V_RES - t - 1;
+        y = height - t - 1;
     } break;
     case 2: // rotate 180
-        x = DRAW_LCD_H_RES - x - 1;
-        y = DRAW_LCD_V_RES - y - 1;
+        x = width - x - 1;
+        y = height - y - 1;
         break;
     case 1: {
         int t = x;
-        x = DRAW_LCD_H_RES - y - 1;
+        x = width - y - 1;
         y = t;
     } break;
     default: // no conversion
@@ -74,7 +130,8 @@ static void convert_coords(int &x, int &y)
     }
 }
 
-void draw_line(int x0, int y0, int x1, int y1, bool convert)
+template<bool RGB>
+void renderer<RGB>::draw_line(int x0, int y0, int x1, int y1, bool convert)
 {
     if(convert) {
         convert_coords(x0, y0);
@@ -106,7 +163,8 @@ void draw_line(int x0, int y0, int x1, int y1, bool convert)
 
 #define MAX(a, b) ((a>b) ? (a) : (b))
 #define MIN(a, b) ((a<b) ? (a) : (b))
-void draw_thick_line(int x0, int y0, int x1, int y1, int wd)
+template<bool RGB>
+void renderer<RGB>::draw_thick_line(int x0, int y0, int x1, int y1, int wd)
 {
     convert_coords(x0, y0);
     convert_coords(x1, y1);
@@ -176,7 +234,8 @@ void draw_thick_line(int x0, int y0, int x1, int y1, int wd)
 #endif
 }
 
-void draw_circle_thin(int xm, int ym, int r)
+template<bool RGB>
+void renderer<RGB>::draw_circle_thin(int xm, int ym, int r)
 {
    convert_coords(xm, ym);
                        /* draw a black anti-aliased circle on white background */
@@ -213,7 +272,8 @@ void draw_circle_thin(int xm, int ym, int r)
    } while (x < 0);
 }
 
-void draw_circle_orig(int xm, int ym, int r, int th)
+template<bool RGB>
+void renderer<RGB>::draw_circle_orig(int xm, int ym, int r, int th)
 {
     /* draw anti-aliased ellipse inside rectangle with thick line... could be optimized considerably */
     //r--; // todo: is this correct??
@@ -323,18 +383,16 @@ static void putpixelb(uint8_t *buf, int r, int x, int y, uint8_t c)
     buf[(2*r+1)*y+x] = d;
 }
 
-void draw_circle(int xm, int ym, int r, int th)
+template<bool RGB>
+void renderer<RGB>::draw_circle(int xm, int ym, int r, int th)
 {
     //printf("draw circle %d %d %d %d\n", xm, ym, r, th);
 //    draw_circle_orig(xm, ym, r, th);
 //    return;
     
     if (th < 1.5) return draw_circle_thin(xm, ym, r);
-    if(r < 20
-#if defined(USE_JLX256160)
-       || 1  // TODO: fix below/profile for this driver the faster circle or not needed??  just need make memset to draw_scanline
-#endif
-        ) {
+    // The cached path below operates on byte-per-pixel RGB framebuffers.
+    if(r < 20 || !RGB) {
         draw_circle_orig(xm, ym, r, th);        
         return;
     }
@@ -367,8 +425,8 @@ void draw_circle(int xm, int ym, int r, int th)
                     len2 = len - len1;
                 }
 
-                int idx1 = DRAW_LCD_H_RES*(ym-r+y);
-                int idx2 = DRAW_LCD_H_RES*(ym+r-y);
+                int idx1 = width*(ym-r+y);
+                int idx2 = width*(ym+r-y);
                 int lenr = len1;
                 int xp = xm - r + x;
                 if(xp < 0) {
@@ -379,20 +437,20 @@ void draw_circle(int xm, int ym, int r, int th)
                     idx2 += xp;
                 }
                 
-                if(xp + lenr >= DRAW_LCD_H_RES)
-                    lenr = DRAW_LCD_H_RES - 1 - xp;
+                if(xp + lenr >= width)
+                    lenr = width - 1 - xp;
 
                 if(lenr > 0) {
                     if(c == GRAYS-1) {
-                        if(idx1 > 0 && idx1 + lenr < DRAW_LCD_H_RES*DRAW_LCD_V_RES)
+                        if(idx1 > 0 && idx1 + lenr < width*height)
                             memset(framebuffer + idx1, value, lenr);
-                        if(idx2 > 0 && idx2 + lenr < DRAW_LCD_H_RES*DRAW_LCD_V_RES)
+                        if(idx2 > 0 && idx2 + lenr < width*height)
                             memset(framebuffer + idx2, value, lenr);
                     } else {
-                        if(idx1 > 0 && idx1 + lenr < DRAW_LCD_H_RES*DRAW_LCD_V_RES)
+                        if(idx1 > 0 && idx1 + lenr < width*height)
                             for(int i=0; i<lenr; i++)
                                 framebuffer[idx1++] |= value;
-                        if(idx2 > 0 && idx2 + lenr < DRAW_LCD_H_RES*DRAW_LCD_V_RES)
+                        if(idx2 > 0 && idx2 + lenr < width*height)
                             for(int i=0; i<lenr; i++)
                                 framebuffer[idx2++] |= value;
                     }
@@ -405,8 +463,8 @@ void draw_circle(int xm, int ym, int r, int th)
                 
                 // len2
                 if(len2) {
-                    idx1 = DRAW_LCD_H_RES*(ym-r+y);
-                    idx2 = DRAW_LCD_H_RES*(ym+r-y);
+                    idx1 = width*(ym-r+y);
+                    idx2 = width*(ym+r-y);
 
                     int lenr = len2;
                     xp = xm - r + x;
@@ -418,20 +476,20 @@ void draw_circle(int xm, int ym, int r, int th)
                         idx2 += xp;
                     }
                 
-                    if(xp + lenr >= DRAW_LCD_H_RES)
-                        lenr = DRAW_LCD_H_RES - 1 - xp;
+                    if(xp + lenr >= width)
+                        lenr = width - 1 - xp;
 
                     if(lenr > 0) {
                         if(c == GRAYS-1) {
-                            if(idx1 > 0 && idx1 + lenr < DRAW_LCD_H_RES*DRAW_LCD_V_RES)
+                            if(idx1 > 0 && idx1 + lenr < width*height)
                                 memset(framebuffer + idx1, value, lenr);
-                            if(idx2 > 0 && idx2 + lenr < DRAW_LCD_H_RES*DRAW_LCD_V_RES)
+                            if(idx2 > 0 && idx2 + lenr < width*height)
                                 memset(framebuffer + idx2, value, lenr);
                         } else {
-                            if(idx1 > 0 && idx1 + lenr < DRAW_LCD_H_RES*DRAW_LCD_V_RES)
+                            if(idx1 > 0 && idx1 + lenr < width*height)
                                 for(int i=0; i<lenr; i++)
                                     framebuffer[idx1++] |= value;
-                            if(idx2 > 0 && idx2 + lenr < DRAW_LCD_H_RES*DRAW_LCD_V_RES)
+                            if(idx2 > 0 && idx2 + lenr < width*height)
                                 for(int i=0; i<lenr; i++)
                                     framebuffer[idx2++] |= value;
                         }
@@ -549,7 +607,8 @@ void draw_circle(int xm, int ym, int r, int th)
 }
 
 // rasterize a flat triangle
-static void draw_flat_tri(int x1, int y1, int x2, int x3, int y2)
+template<bool RGB>
+void renderer<RGB>::draw_flat_tri(int x1, int y1, int x2, int x3, int y2)
 {
     if (x2 > x3) {
         int tx = x3;
@@ -601,7 +660,8 @@ static void draw_flat_tri(int x1, int y1, int x2, int x3, int y2)
 }
 
 // draw a triangle with the verticies in order from top to bottom
-static void draw_tri(int x1, int y1, int x2, int y2, int x3, int y3)
+template<bool RGB>
+void renderer<RGB>::draw_tri(int x1, int y1, int x2, int y2, int x3, int y3)
 {
     if (y2 == y3)
         draw_flat_tri(x1, y1, x2, x3, y2);
@@ -616,16 +676,17 @@ static void draw_tri(int x1, int y1, int x2, int y2, int x3, int y3)
     }
 }
 
-void draw_triangle(int x1, int y1, int x2, int y2, int x3, int y3)
+template<bool RGB>
+void renderer<RGB>::draw_triangle(int x1, int y1, int x2, int y2, int x3, int y3)
 {
     convert_coords(x1, y1);
     convert_coords(x2, y2);
     convert_coords(x3, y3);
 
     if(x1 < 0 || x2 < 0 || x3 < 0 ||
-       x1 > DRAW_LCD_H_RES || x2 > DRAW_LCD_H_RES || x3 > DRAW_LCD_H_RES ||
+       x1 > width || x2 > width || x3 > width ||
        y1 < 0 || y2 < 0 || y3 < 0 ||
-       y1 > DRAW_LCD_V_RES || y2 > DRAW_LCD_V_RES || y3 > DRAW_LCD_V_RES) {
+       y1 > height || y2 > height || y3 > height) {
         printf("triangle out of screen\n");
         return;
     }
@@ -649,22 +710,23 @@ void draw_triangle(int x1, int y1, int x2, int y2, int x3, int y3)
     }
 }
 
-void draw_box(int x0, int y0, int w, int h, bool invert)
+template<bool RGB>
+void renderer<RGB>::draw_box(int x0, int y0, int w, int h, bool invert)
 {
     switch(rotation) {
     case 3: {
         int t = x0;
         x0 = y0;
-        y0 = DRAW_LCD_V_RES - t - w-1;
+        y0 = height - t - w-1;
         t = w, w = h, h = t;
     } break;
     case 2: // rotate 180
-        x0 = DRAW_LCD_H_RES - x0 - w-1;
-        y0 = DRAW_LCD_V_RES - y0 - h-1;
+        x0 = width - x0 - w-1;
+        y0 = height - y0 - h-1;
         break;
     case 1: {
         int t = x0;
-        x0 = DRAW_LCD_H_RES - y0 - h-1;
+        x0 = width - y0 - h-1;
         y0 = t;
         t = w, w = h, h = t;
     } break;
@@ -672,7 +734,7 @@ void draw_box(int x0, int y0, int w, int h, bool invert)
         break;
     }
 
-    if(x0 < 0 || y0 < 0 || (x0+w) > DRAW_LCD_H_RES || (y0+h) > DRAW_LCD_V_RES) {
+    if(x0 < 0 || y0 < 0 || (x0+w) > width || (y0+h) > height) {
         printf("draw box out of range %d %d %d %d\n", x0, y0, w, h);
         return;
     }
@@ -711,7 +773,8 @@ struct rglyph_t {
 };
 
 static std::map<std::pair<int, char>, rglyph_t> r_glyphs;
-static int render_glyph(char c, int x, int y)
+template<bool RGB>
+int renderer<RGB>::render_glyph(char c, int x, int y)
 {
     if(c < FONT_MIN || c > FONT_MAX)
         return 0;
@@ -741,7 +804,7 @@ static int render_glyph(char c, int x, int y)
         // no conversion
         break;
     }
-    if(x < 0 || x + w > DRAW_LCD_H_RES) { // off screen no partial render
+    if(x < 0 || x + w > width) { // off screen no partial render
       printf("off screen %d %d %d %d\n", x, y, w, c);
         return ch.w;
     }
@@ -830,7 +893,7 @@ static int render_glyph(char c, int x, int y)
         if(g && y >= 0) {
             for(int j=0; j<cnt;) {
                 int len = MIN(cnt-j, w-xc);
-                if(y < DRAW_LCD_V_RES)
+                if(y < height)
                     draw_scanline(x+xc, y, value, len);
                 xc += len;
                 j += len;
@@ -864,7 +927,8 @@ int draw_text_width(const std::string &str)
     return w;
 }
 
-void draw_text(int x, int y, const std::string &str)
+template<bool RGB>
+void renderer<RGB>::draw_text(int x, int y, const std::string &str)
 {
     //printf("draw text %d %d %s\n", x, y, str.c_str());
     convert_coords(x, y);
@@ -890,4 +954,39 @@ void draw_color(color_e c)
 {
     color = c;
 }
-#endif
+
+void draw_line(int x0, int y0, int x1, int y1, bool convert)
+{
+    if (hardware_is_rgb()) renderer<true>::draw_line(x0, y0, x1, y1, convert);
+    else renderer<false>::draw_line(x0, y0, x1, y1, convert);
+}
+
+void draw_thick_line(int x0, int y0, int x1, int y1, int wd)
+{
+    if (hardware_is_rgb()) renderer<true>::draw_thick_line(x0, y0, x1, y1, wd);
+    else renderer<false>::draw_thick_line(x0, y0, x1, y1, wd);
+}
+
+void draw_circle(int xm, int ym, int r, int th)
+{
+    if (hardware_is_rgb()) renderer<true>::draw_circle(xm, ym, r, th);
+    else renderer<false>::draw_circle(xm, ym, r, th);
+}
+
+void draw_triangle(int x1, int y1, int x2, int y2, int x3, int y3)
+{
+    if (hardware_is_rgb()) renderer<true>::draw_triangle(x1, y1, x2, y2, x3, y3);
+    else renderer<false>::draw_triangle(x1, y1, x2, y2, x3, y3);
+}
+
+void draw_box(int x, int y, int w, int h, bool invert)
+{
+    if (hardware_is_rgb()) renderer<true>::draw_box(x, y, w, h, invert);
+    else renderer<false>::draw_box(x, y, w, h, invert);
+}
+
+void draw_text(int x, int y, const std::string &str)
+{
+    if (hardware_is_rgb()) renderer<true>::draw_text(x, y, str);
+    else renderer<false>::draw_text(x, y, str);
+}

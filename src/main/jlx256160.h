@@ -8,18 +8,18 @@
 
 
 
-#define DRAW_LCD_H_RES              256
-#define DRAW_LCD_V_RES              160
+#include "jlx256160_buffer.h"
 
-#ifdef CONFIG_IDF_TARGET_ESP32
+#ifndef __linux__
 #include <SPI.h>
 
 #define GRAYSCALE
 
-#define RS 12
-#define RESET 13
-#define CS 5
+#define RS hardware.lcd_rs
+#define RESET hardware.lcd_reset
+#define CS hardware.lcd_cs
 
+static uint8_t *pbuffer;
 static uint8_t spibuf[16], spibufpos, spirs_state;
 
 static void flush_lcdcmd() {
@@ -50,24 +50,27 @@ static void cmd(uint8_t d) { lcdcmd(LOW, d); }
 static void data(uint8_t d) { lcdcmd(HIGH, d); }
 #endif
 
-static uint8_t compute_color(color_e c, uint8_t b)
+static uint8_t jlx_compute_color(color_e c, uint8_t b)
 {
     return b;
 }
 
-void draw_setup(int r)
+void jlx_draw_setup(int r)
 {
     rotation = r;
 
     for(int i=0; i<COLOR_COUNT; i++)
         for(int j=0; j<GRAYS; j++)
-            palette[i][j] = compute_color((color_e)i, j);
+            palette[i][j] = jlx_compute_color((color_e)i, j);
     
-#ifdef CONFIG_IDF_TARGET_ESP32
+#ifndef __linux__
     // only a single framebuffer needed 2bpp,  spi ram or internal??
-    int size = DRAW_LCD_H_RES*DRAW_LCD_V_RES/4;
+    int size = JLX_LCD_WIDTH*JLX_LCD_HEIGHT/4;
 //    framebuffer = sp_malloc(size);
     framebuffer = (uint8_t*)heap_caps_malloc(size, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    pbuffer = (uint8_t*)heap_caps_malloc(size, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    if (!framebuffer || !pbuffer)
+        abort();
     printf("FRAMEBUFFER %p\n", framebuffer);
     
     pinMode(RS, OUTPUT);
@@ -81,7 +84,7 @@ void draw_setup(int r)
     digitalWrite(RESET, HIGH);
 //    pinMode(RESET, INPUT);
 
-    SPI.begin(18, 19, 23, CS);
+    SPI.begin(hardware.spi_sck, hardware.spi_miso, hardware.spi_mosi, CS);
     //SPI.setClockDivider( SPI_CLOCK_DIV2 );
     SPI.setFrequency(4000000);
     digitalWrite(CS, LOW);
@@ -198,16 +201,16 @@ void draw_setup(int r)
     //flush_lcdcmd();
 #else
     // emulation on linux
-    framebuffer = (uint8_t*)malloc(DRAW_LCD_H_RES*DRAW_LCD_V_RES/4);
+    framebuffer = (uint8_t*)malloc(JLX_LCD_WIDTH*JLX_LCD_HEIGHT/4);
 #endif
 }
 
-static void putpixel(int x, int y, uint8_t c)
+static void jlx_putpixel(int x, int y, uint8_t c)
 {
-    if(x < 0 || y < 0 || x >= DRAW_LCD_H_RES || y >= DRAW_LCD_V_RES)
+    if(x < 0 || y < 0 || x >= JLX_LCD_WIDTH || y >= JLX_LCD_HEIGHT)
         return;
     if(c >= GRAYS) {
-        printf("putpixel gradient out of range %d\n", c);
+        printf("jlx_putpixel gradient out of range %d\n", c);
         return;
     }
     if(c == 0) // nothing to do
@@ -216,23 +219,23 @@ static void putpixel(int x, int y, uint8_t c)
     // for now shift c from 3 to 2 bits until we can directly support 4 gray
     uint8_t value = c >> 1;
     uint8_t mask = value << ((x&0x3)<<1);
-    framebuffer[(DRAW_LCD_H_RES*y+x)>>2] |= mask;
+    framebuffer[(JLX_LCD_WIDTH*y+x)>>2] |= mask;
 }
 
 
 
 static uint8_t getpixel(int x, int y)
 {
-    return (framebuffer[(DRAW_LCD_H_RES*y+x)>>2] >> ((x&0x3)<<1)) & 0x3;
+    return (framebuffer[(JLX_LCD_WIDTH*y+x)>>2] >> ((x&0x3)<<1)) & 0x3;
 }
 
 
 // draw a scanline of 2bpp
-static inline void draw_scanline(int x, int y, int value, int count)
+static inline void jlx_draw_scanline(int x, int y, int value, int count)
 {
     if(count < 3) {  // logic below assumes minimum of 3 pixels
         for(int xi=x; xi<x+count; xi++)
-            putpixel(xi, y, value);
+            jlx_putpixel(xi, y, value);
         return;
     }
 
@@ -247,14 +250,14 @@ static inline void draw_scanline(int x, int y, int value, int count)
     int start_count = 4-(x&3);
     if(start_count<4) {
         const uint8_t start_masks[] = {0x00, 0xC0, 0xF0, 0xFC};
-        framebuffer[(DRAW_LCD_H_RES*y+x)>>2] |= mask & start_masks[start_count];
+        framebuffer[(JLX_LCD_WIDTH*y+x)>>2] |= mask & start_masks[start_count];
         x+=start_count;
         count-=start_count;
     }
 
     int cd = count>>2;
     if(cd) {
-        memset(framebuffer+((DRAW_LCD_H_RES*y+x)>>2), mask, cd);
+        memset(framebuffer+((JLX_LCD_WIDTH*y+x)>>2), mask, cd);
         cd <<= 2;
         x += cd;
         count -= cd;
@@ -263,28 +266,29 @@ static inline void draw_scanline(int x, int y, int value, int count)
     int end_count = count&3;
     if(end_count) {
         const uint8_t end_masks[] = {0x00, 0x03, 0x0F, 0x3F};
-        framebuffer[(DRAW_LCD_H_RES*y+x)>>2] |= mask & end_masks[end_count];
+        framebuffer[(JLX_LCD_WIDTH*y+x)>>2] |= mask & end_masks[end_count];
     }
 }
 
-static inline void invert_scanline(int x, int y, int count)
+static inline void jlx_invert_scanline(int x, int y, int count)
 {
-    if(count < 3)  // logic below assumes minimum of 3 pixel, dont invert narrower than that for now
+    if(count < 3) {
+        for (int xi = x; xi < x + count; ++xi)
+            framebuffer[(JLX_LCD_WIDTH*y+xi)>>2] ^= 3U << ((xi&3)*2);
         return;
-
-    const uint8_t masks[4] = {0x00, 0x55, 0xAA, 0xFF};
+    }
 
     int start_count = 4-(x&3);
     if(start_count<4) {
         const uint8_t start_masks[] = {0x00, 0xC0, 0xF0, 0xFC};
-        framebuffer[(DRAW_LCD_H_RES*y+x)>>2] ^= start_masks[start_count];
+        framebuffer[(JLX_LCD_WIDTH*y+x)>>2] ^= start_masks[start_count];
         x+=start_count;
         count-=start_count;
     }
 
     int cd = count>>2;
     if(cd) {
-        uint8_t *fb = framebuffer+((DRAW_LCD_H_RES*y+x)>>2);
+        uint8_t *fb = framebuffer+((JLX_LCD_WIDTH*y+x)>>2);
         for(int i = 0; i < cd; i++)
             fb[i] = ~fb[i];
         cd <<= 2;
@@ -295,38 +299,27 @@ static inline void invert_scanline(int x, int y, int count)
     int end_count = count&3;
     if(end_count) {
         const uint8_t end_masks[] = {0x00, 0x03, 0x0F, 0x3F};
-        framebuffer[(DRAW_LCD_H_RES*y+x)>>2] ^= end_masks[end_count];
+        framebuffer[(JLX_LCD_WIDTH*y+x)>>2] ^= end_masks[end_count];
     }
 }
 
-void draw_clear(bool display_on)
+void jlx_draw_clear(bool display_on)
 {
-    uint8_t c = 0;
-#ifdef CONFIG_IDF_TARGET_ESP32
-    if(settings.invert)
-        c = 0xff;
-#endif
-    memset(framebuffer, c, DRAW_LCD_H_RES*DRAW_LCD_V_RES/4);
+    // Rendering combines pixels with OR; invert only the transmitted pixels.
+    memset(framebuffer, 0, JLX_LCD_WIDTH*JLX_LCD_HEIGHT/4);
 }
 
 #ifndef __linux__
 
-uint8_t pbuffer[256*160/4];
 
-void draw_send_buffer()
+
+void jlx_draw_send_buffer()
 {
-    uint8_t *p = pbuffer;
 #ifdef GRAYSCALE
-    for(int x=0; x<256; x++)
-        for(int y=0; y<160; y+=4) {
-            uint8_t t = 0;
-            for(int b=0; b<4; b++) {
-                uint8_t v = getpixel(x, y+b);
-                t |= (v<<(2*b));
-            }
-            *(p++) = t;
-        }
+    if (settings.invert) jlx_pack_buffer<true>(framebuffer, pbuffer);
+    else jlx_pack_buffer<false>(framebuffer, pbuffer);
 #else
+    uint8_t *p = pbuffer;
     for(int x=0; x<256; x++)
         for(int y=0; y<160; y+=8) {
             uint8_t t = 0;
@@ -379,3 +372,12 @@ void draw_send_buffer()
     
 }
 #endif
+
+#ifdef __linux__
+void jlx_draw_send_buffer() {}
+#endif
+
+#undef RS
+#undef RESET
+#undef CS
+#undef GRAYSCALE

@@ -550,11 +550,10 @@ void menu_setup()
     menu *display = new menu("Display");
     display->add_item(new menu_item_int(display, "Backlight", settings.backlight, 0, 20, 1));
     display->add_item(new menu_item_int(display, "Contrast", settings.contrast, 0, 50, 1));
-#ifdef CONFIG_IDF_TARGET_ESP32
-    display->add_item(new menu_item_bool("Invert", settings.invert));
-#else
-    display->add_menu(new menu_choice("Color Scheme", settings.color_scheme));
-#endif
+    if (hardware_is_rgb())
+        display->add_menu(new menu_choice("Color Scheme", settings.color_scheme));
+    else
+        display->add_item(new menu_item_bool("Invert", settings.invert));
     display->add_item(new menu_item_int(display, "Buzzer Volume", settings.buzzer_volume, 0, 10, 1));
     //display->add_item(new menu_item_bool("Mirror", settings.mirror));
     display->add_item(new menu_item_bool("Show Status", settings.show_status));

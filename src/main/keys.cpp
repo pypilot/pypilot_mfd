@@ -23,12 +23,6 @@ enum keys { KEY_PAGE_UP,
             KEY_PWR,
             KEY_COUNT };
 
-#ifdef CONFIG_IDF_TARGET_ESP32S3
-int key_pin[KEY_COUNT] = { 5, 6, 7, 0 };
-#else
-int key_pin[KEY_COUNT] = { 33, 32, 35, 0 };
-#endif
-
 static uint32_t key_times[KEY_COUNT]; // in us/1000 (near ms)
 static uint32_t timeout = 500;
 static bool repeated;
@@ -52,8 +46,8 @@ static void IRAM_ATTR isr(void* arg)
 void keys_setup()
 {
     for (int i = 0; i < KEY_COUNT; i++) {
-        pinMode(key_pin[i], INPUT_PULLUP);
-        attachInterruptArg(key_pin[i], isr, (void*)i, FALLING);
+        pinMode(hardware.keys[i], INPUT_PULLUP);
+        attachInterruptArg(hardware.keys[i], isr, (void*)i, FALLING);
     }
 }
 
@@ -70,7 +64,7 @@ static bool keys[KEY_COUNT];
 static void readkeys()
 {
     for (int i = 0; i < KEY_COUNT; i++)
-        keys[i] = !digitalRead(key_pin[i]);
+        keys[i] = !digitalRead(hardware.keys[i]);
 //    printf("read keys %d %d %d %d\n", keys[0], keys[1] ,keys[2], keys[3]);
 //    printf("read key times %ld %ld %ld %ld\n", key_times[0], key_times[1] ,key_times[2], key_times[3]);
 }
@@ -150,33 +144,16 @@ void keys_poll()
             //printf("Settings power button is %s\n", settings.power_button.c_str());
             draw_clear(false);
             if(settings.power_button != "screenoff") {
-                while(!digitalRead(0)); // wait for button to release
-                esp_sleep_enable_ext0_wakeup(GPIO_NUM_0, LOW);
+                while(!digitalRead(hardware.keys[KEY_PWR])); // wait for button to release
+                esp_sleep_enable_ext0_wakeup(static_cast<gpio_num_t>(hardware.keys[KEY_PWR]), LOW);
                 // wake up in 60 seconds                
                 if(settings.power_button == "powersave")
                     esp_sleep_enable_timer_wakeup(60 * 1000 * 1000);
                 printf("going to sleep\n");
 
-                // led pin
-                //            gpio_hold_en((gpio_num_t)EXTIO_LED_num);
-                /*
-                gpio_hold_dis((gpio_num_t)26);
-                pinMode(26, OUTPUT);
-                digitalWrite(26, 1);*/
+                extio_clr(EXTIO_ENA_NMEA | EXTIO_LED);
+                extio_hold(EXTIO_ENA_NMEA | EXTIO_LED);
 
-                if(hw_version != 1) {
-                    // disable nmea power
-                    extio_clr(EXTIO_ENA_NMEA);
-#if EXTIO_NMEA_num >= 0
-                    gpio_hold_en((gpio_num_t)EXTIO_NMEA_num);
-#endif
-                    // disable power led
-                    extio_clr(EXTIO_LED);
-#if EXTIO_LED_num >= 0
-                    gpio_hold_en((gpio_num_t)EXTIO_LED_num);
-#endif
-                }
-                
                 gpio_deep_sleep_hold_en();
                 esp_deep_sleep_start();
             }

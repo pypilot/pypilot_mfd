@@ -10,16 +10,17 @@
 #include "driver/ledc.h"
 
 #include "settings.h"
+#include "hardware.h"
 
 static uint64_t buzzer_timeout;
 static int buzzer_pattern;
 
-#define BUZZERA 4
-#define BUZZERB 25
+#define BUZZERA hardware.buzzer[0]
+#define BUZZERB hardware.buzzer[1]
 
 void buzzer_buzz(int freq, int duration, int pattern)
 {
-    if(hw_version <= 2) {
+    if(BUZZERA >= 0 && BUZZERB >= 0) {
         if(buzzer_timeout) {
             ESP_ERROR_CHECK(ledc_stop(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0, 0));
             ESP_ERROR_CHECK(ledc_stop(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_1, 0));
@@ -71,19 +72,19 @@ void buzzer_poll()
 {
     int d = settings.buzzer_volume;
 
-    if(!buzzer_timeout || !d)
+    if(!buzzer_timeout)
         return;
 
     if(buzzer_timeout < esp_timer_get_time()) {
         buzzer_timeout = 0;
-        if(hw_version <= 2) {
+        if(BUZZERA >= 0 && BUZZERB >= 0) {
             ESP_ERROR_CHECK(ledc_stop(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0, 0));
             ESP_ERROR_CHECK(ledc_stop(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_1, 0));
         }
         return;
     }
 
-    d = 10+3*d*sqrtf(d); // map volume to pwm duty
+    d = d ? 10+3*d*sqrtf(d) : 0; // map volume to pwm duty
 
     uint32_t millis = esp_timer_get_time() / 1000;
     switch(buzzer_pattern) {
@@ -93,15 +94,14 @@ void buzzer_poll()
     case 3: if(millis % 300 > 100) d = 0; break;
     }
 
-    if(hw_version <= 2) {
+    if(BUZZERA >= 0 && BUZZERB >= 0) {
         ESP_ERROR_CHECK(ledc_set_duty_with_hpoint(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0, d, 0));
         // Update duty to apply the new value
         ESP_ERROR_CHECK(ledc_update_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0));
 
-        if(d > 50) { // use both channels if loud
-            ESP_ERROR_CHECK(ledc_set_duty_with_hpoint(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_1, d, d));
-        // Update duty to apply the new value
-            ESP_ERROR_CHECK(ledc_update_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_1));
-        }
+        // Use both channels if loud, and stop the second during quiet phases.
+        ESP_ERROR_CHECK(ledc_set_duty_with_hpoint(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_1,
+                                                d > 50 ? d : 0, d));
+        ESP_ERROR_CHECK(ledc_update_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_1));
     }
 }

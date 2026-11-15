@@ -1,0 +1,9 @@
+# Direct-flash development layout: MFD occupies factory; no OTA/recovery apps.
+# NVS, hwinfo, PHY, otadata, and storage retain their production offsets.
+# Name, Type, SubType, Offset, Size, Flags
+nvs,data,nvs,0x10000,16K,
+otadata,data,ota,0x14000,8K,
+phy_init,data,phy,0x16000,4K,
+hwinfo,data,nvs,0x17000,8K,readonly
+factory,app,factory,0x20000,3364K,
+storage,data,littlefs,0x7b9000,256K,

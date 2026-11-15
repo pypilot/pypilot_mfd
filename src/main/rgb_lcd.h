@@ -11,18 +11,18 @@ static uint8_t *framebuffers[3];
 static int vsynccount;
 
 #define DRAW_LCD_PIXEL_CLOCK_HZ     (18 * 1000 * 1000)
-#define DRAW_PIN_NUM_HSYNC          -1//47
-#define DRAW_PIN_NUM_VSYNC          -1//48
-#define DRAW_PIN_NUM_DE             45
-#define DRAW_PIN_NUM_PCLK           21
-#define DRAW_PIN_NUM_DATA0          13 // B0
-#define DRAW_PIN_NUM_DATA1          14 // B1
-#define DRAW_PIN_NUM_DATA2          10 // G0
-#define DRAW_PIN_NUM_DATA3          11 // G1
-#define DRAW_PIN_NUM_DATA4          12 // G2
-#define DRAW_PIN_NUM_DATA5          3 // R0
-#define DRAW_PIN_NUM_DATA6          46 // R1
-#define DRAW_PIN_NUM_DATA7          9 // R2
+#define DRAW_PIN_NUM_HSYNC -1
+#define DRAW_PIN_NUM_VSYNC -1
+#define DRAW_PIN_NUM_DE hardware.rgb_de
+#define DRAW_PIN_NUM_PCLK hardware.rgb_pclk
+#define DRAW_PIN_NUM_DATA0 hardware.rgb_data[0]
+#define DRAW_PIN_NUM_DATA1 hardware.rgb_data[1]
+#define DRAW_PIN_NUM_DATA2 hardware.rgb_data[2]
+#define DRAW_PIN_NUM_DATA3 hardware.rgb_data[3]
+#define DRAW_PIN_NUM_DATA4 hardware.rgb_data[4]
+#define DRAW_PIN_NUM_DATA5 hardware.rgb_data[5]
+#define DRAW_PIN_NUM_DATA6 hardware.rgb_data[6]
+#define DRAW_PIN_NUM_DATA7 hardware.rgb_data[7]
 #define DRAW_PIN_NUM_DISP_EN        -1
 
 #define DRAW_LCD_NUM_FB             3
@@ -52,18 +52,18 @@ static esp_lcd_panel_handle_t panel_handle = NULL;
 #endif
 
 static std::string last_color_scheme = "none";
-void draw_setup(int r)
+void rgb_draw_setup(int r)
 {
     rotation = r;
 
-#ifdef CONFIG_IDF_TARGET_ESP32S3
+#ifndef __linux__
     printf("draw: Install RGB LCD panel driver\n");
     esp_lcd_rgb_panel_config_t panel_config = {
         .clk_src = LCD_CLK_SRC_DEFAULT,
         .timings = {
             .pclk_hz = DRAW_LCD_PIXEL_CLOCK_HZ,
-            .h_res = DRAW_LCD_H_RES,
-            .v_res = DRAW_LCD_V_RES,
+            .h_res = static_cast<uint32_t>(RGB_LCD_WIDTH),
+            .v_res = static_cast<uint32_t>(RGB_LCD_HEIGHT),
             // The following parameters should refer to LCD spec
             .hsync_pulse_width = 8,
             .hsync_back_porch = 4,
@@ -86,7 +86,7 @@ void draw_setup(int r)
         .data_width = 8, // RGB332 in parallel mode
         .bits_per_pixel = 8,
         .num_fbs = DRAW_LCD_NUM_FB,
-        .bounce_buffer_size_px = 0,//16*DRAW_LCD_H_RES,
+        .bounce_buffer_size_px = 0,//16*RGB_LCD_WIDTH,
         .sram_trans_align = 0,
         .psram_trans_align = 64,
 
@@ -139,24 +139,24 @@ void draw_setup(int r)
     extio_set(EXTIO_DISP);
 #endif
 
-    memset(framebuffers[0], 0, DRAW_LCD_V_RES*DRAW_LCD_H_RES);
-    memset(framebuffers[1], 0, DRAW_LCD_V_RES*DRAW_LCD_H_RES);
-    memset(framebuffers[2], 0, DRAW_LCD_V_RES*DRAW_LCD_H_RES);
+    memset(framebuffers[0], 0, RGB_LCD_HEIGHT*RGB_LCD_WIDTH);
+    memset(framebuffers[1], 0, RGB_LCD_HEIGHT*RGB_LCD_WIDTH);
+    memset(framebuffers[2], 0, RGB_LCD_HEIGHT*RGB_LCD_WIDTH);
 #else
     // emulation on linux
-    //framebuffers[0] = (uint8_t*)malloc(DRAW_LCD_H_RES*DRAW_LCD_V_RES);
-    //framebuffers[1] = (uint8_t*)malloc(DRAW_LCD_H_RES*DRAW_LCD_V_RES);
-    //framebuffers[2] = (uint8_t*)malloc(DRAW_LCD_H_RES*DRAW_LCD_V_RES);
-    framebuffer = (uint8_t*)malloc(DRAW_LCD_H_RES*DRAW_LCD_V_RES); //framebuffers[0];
+    //framebuffers[0] = (uint8_t*)malloc(RGB_LCD_WIDTH*RGB_LCD_HEIGHT);
+    //framebuffers[1] = (uint8_t*)malloc(RGB_LCD_WIDTH*RGB_LCD_HEIGHT);
+    //framebuffers[2] = (uint8_t*)malloc(RGB_LCD_WIDTH*RGB_LCD_HEIGHT);
+    framebuffer = (uint8_t*)malloc(RGB_LCD_WIDTH*RGB_LCD_HEIGHT); //framebuffers[0];
 #endif
 }
 
-static void putpixel(int x, int y, uint8_t c)
+static void rgb_putpixel(int x, int y, uint8_t c)
 {    
-    if(x < 0 || y < 0 || x >= DRAW_LCD_H_RES || y >= DRAW_LCD_V_RES)
+    if(x < 0 || y < 0 || x >= RGB_LCD_WIDTH || y >= RGB_LCD_HEIGHT)
         return;
     if(c >= GRAYS) {
-        printf("putpixel gradient out of range %d\n", c);
+        printf("rgb_putpixel gradient out of range %d\n", c);
         return;
     }
     if(c == 0) // nothing to do
@@ -164,12 +164,12 @@ static void putpixel(int x, int y, uint8_t c)
 
     uint8_t value = palette[color][c];
     if(c == GRAYS-1)
-        framebuffer[DRAW_LCD_H_RES*y+x] = value;
+        framebuffer[RGB_LCD_WIDTH*y+x] = value;
     else
 #if 0
         uint8_t value = palette[color][GRAYS-1];
 
-        uint8_t fv = framebuffer[DRAW_LCD_H_RES*y+x];
+        uint8_t fv = framebuffer[RGB_LCD_WIDTH*y+x];
 
         uint8_t rf = (fv>>5);
         uint8_t gf = ((fv>>2)&0x7);
@@ -186,9 +186,9 @@ static void putpixel(int x, int y, uint8_t c)
         if(g > 7) g = 7;
         if(b > 7) b = 7;
 
-        framebuffer[DRAW_LCD_H_RES*y+x] = (r<<5) | (g<<2) | (b>>1);
+        framebuffer[RGB_LCD_WIDTH*y+x] = (r<<5) | (g<<2) | (b>>1);
 #else
-        framebuffer[DRAW_LCD_H_RES*y+x] |= value;
+        framebuffer[RGB_LCD_WIDTH*y+x] |= value;
 #endif
 
 }
@@ -212,7 +212,7 @@ uint8_t rgb3(uint8_t r, uint8_t g, uint8_t b)
 #endif
 
 // b from 0-8;  convert enum to rgb232+1
-static uint8_t compute_color(color_e c, uint8_t b)
+static uint8_t rgb_compute_color(color_e c, uint8_t b)
 {
     uint8_t v=0;
         // default
@@ -230,7 +230,7 @@ static uint8_t compute_color(color_e c, uint8_t b)
     default: break;
     }
 
-#ifdef CONFIG_IDF_TARGET_ESP32S3
+#ifndef __linux__
     if(settings.color_scheme == "light")
         v = ~v;
     else if(settings.color_scheme == "sky")
@@ -241,29 +241,29 @@ static uint8_t compute_color(color_e c, uint8_t b)
     return v;
 }
 
-static inline void draw_scanline(int x, int y, int value, int count) {
+static inline void rgb_draw_scanline(int x, int y, int value, int count) {
     // easy with 8bpp each byte is a pixel
-    memset(framebuffer + DRAW_LCD_H_RES*y+x, value, count);
+    memset(framebuffer + RGB_LCD_WIDTH*y+x, value, count);
 }
 
-static inline void invert_scanline(int x, int y, int count)
+static inline void rgb_invert_scanline(int x, int y, int count)
 {
     for(int x0 = x; x0<x+count; x0++)
-        framebuffer[DRAW_LCD_H_RES*y+x0] = ~framebuffer[DRAW_LCD_H_RES*y+x0];
+        framebuffer[RGB_LCD_WIDTH*y+x0] = ~framebuffer[RGB_LCD_WIDTH*y+x0];
 }
 
-void draw_clear(bool display_on)
+void rgb_draw_clear(bool display_on)
 {
     uint8_t c = 0;
-#ifdef CONFIG_IDF_TARGET_ESP32S3
+#ifndef __linux__
     // rebuild palette if needed
     if(settings.color_scheme != last_color_scheme)
     {
 #endif
         for(int i=0; i<COLOR_COUNT; i++)
             for(int j=0; j<GRAYS; j++)
-                palette[i][j] = compute_color((color_e)i, j);
-#ifdef CONFIG_IDF_TARGET_ESP32S3
+                palette[i][j] = rgb_compute_color((color_e)i, j);
+#ifndef __linux__
         last_color_scheme = settings.color_scheme;
     }        
     
@@ -276,16 +276,16 @@ void draw_clear(bool display_on)
         c = 0x40;
 #endif
 
-    memset(framebuffer, c, DRAW_LCD_H_RES*DRAW_LCD_V_RES);
+    memset(framebuffer, c, RGB_LCD_WIDTH*RGB_LCD_HEIGHT);
 }
 
 static uint32_t t0start;
 
 #ifndef __linux__
-void draw_send_buffer()
+void rgb_draw_send_buffer()
 {
     //    uint32_t t1 = esp_timer_get_time();
-    esp_lcd_panel_draw_bitmap(panel_handle, 0, 0, DRAW_LCD_H_RES, DRAW_LCD_V_RES, framebuffer);
+    esp_lcd_panel_draw_bitmap(panel_handle, 0, 0, RGB_LCD_WIDTH, RGB_LCD_HEIGHT, framebuffer);
         
     //    uint32_t t2 = esp_timer_get_time();
 
@@ -300,4 +300,8 @@ void draw_send_buffer()
     vsynccount=0;
     t0start = esp_timer_get_time();
 }
+#endif
+
+#ifdef __linux__
+void rgb_draw_send_buffer() {}
 #endif

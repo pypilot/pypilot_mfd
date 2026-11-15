@@ -30,21 +30,7 @@
 
 #define TAG "display"
 
-// autocompensate contrast based on light and temperature
-#ifdef CONFIG_IDF_TARGET_ESP32S3
-
-#define BACKLIGHT_PIN 42
-#define NTC_PIN -1 // s3 has internal temp sensor
-#define PHOTO_RESISTOR_PIN 1
-
-#else
-
-#define BACKLIGHT_PIN (hw_version == 1 ? 14 : 27)
-#define NTC_PIN 39
-#define PHOTO_RESISTOR_PIN 36
-
-#endif
-
+// Board-specific pins are resolved by extio_setup() before display startup.
 static bool display_on = true;
 bool landscape = false;
 
@@ -190,20 +176,12 @@ struct text_display : public display_item {
             label_w = label_h = 0;
         else {
             std::string str = getLabel();
-#ifdef CONFIG_IDF_TARGET_ESP32S3
-            label_font = 30;
-#else
-            label_font = 13;
-#endif
+            label_font = hardware_is_rgb() ? 30 : 13;
             draw_set_font(label_font);
             label_w = draw_text_width(str);
 
-            if (label_w > w / 2 || label_h > h / 2) {
-#ifdef CONFIG_IDF_TARGET_ESP32S3
-                label_font = 21;
-#else
-                label_font = 9;
-#endif
+            if (label_w > w / 2 || label_font > h / 2) {
+                label_font = hardware_is_rgb() ? 21 : 9;
                 draw_set_font(label_font);
                 label_w = draw_text_width(str);
             }
@@ -665,14 +643,7 @@ struct gauge : public display_item {
     void render_ticks(bool text = false) {
         int th;
         // TODO: make this nicer
-#if DRAW_LCD_V_RES > 400
-        th = 21;
-#else
-        if (w > 90)
-            th = 8;
-        else
-            th = 7;
-#endif
+        th = hardware_is_rgb() ? 21 : (w > 90 ? 8 : 7);
         draw_set_font(th);
 
         float step = (int)(((float)max_v - min_v) / 8 + .5);
@@ -754,13 +725,11 @@ struct gauge : public display_item {
         std::string label2 = space2 > 0 ? label.substr(space2) : "";
 
         // TODO: make this nicer
-#if DRAW_LCD_V_RES > 400
-        const uint8_t fonts[] = { 36, 30, 24, 21, 0 };
-#else
-        const uint8_t fonts[] = { 18, 15, 13, 11, 7, 0 };
-#endif
+        const uint8_t rgb_fonts[] = {36, 30, 24, 21, 0};
+        const uint8_t mono_fonts[] = {18, 15, 13, 11, 7, 0};
+        const uint8_t *fonts = hardware_is_rgb() ? rgb_fonts : mono_fonts;
         int lw1, lw2=0;
-        for (int i = 0; i < (sizeof fonts) / (sizeof *fonts); i++) {
+        for (int i = 0; ; i++) {
             if (!fonts[i])
                 return;
             int ht = fonts[i];
@@ -2056,61 +2025,24 @@ void display_items(std::list<display_item_e> &items) {
 }
 
 static void setup_analog_pins() {
-    //    adc1_config_width(ADC_WIDTH_BIT);
-    //   adc1_config_channel_atten(ADC1_CHANNEL_0, ADC_ATTEN_DB_0);
-
     analogReadResolution(12);
+    gpio_hold_dis(static_cast<gpio_num_t>(hardware.backlight));
+    if (!ledcAttachChannel(hardware.backlight, 200, 10, 3))
+        ESP_LOGE(TAG, "Backlight PWM initialization failed");
 }
 
-// read from photo resistor and adjust the backlight
 static bool over_temperature = false;
 static void read_analog_pins() {
-#ifdef CONFIG_IDF_TARGET_ESP32S3
-    //printf("temp is %f\n", temperatureRead());
     over_temperature = temperatureRead() > 75;
-#else
-    int val = analogRead(PHOTO_RESISTOR_PIN);
-    //int32_t t0 = esp_timer_get_time();
-    int ntc = analogRead(NTC_PIN);
-
-    //float B = 3950;
-    //float V = 3.3*ntc/4095;
-    //float R25 = 10e3;
-    // V = 3.3*R/(R+10e3)
-    // R*4096 = ntc*(R+10e3)
-    // R*(4096 - ntc) = ntc*10e3
-    //float R = ntc*10e3/(4095 - ntc);
-    //temperature = 1 / (log(R/R25)/B + 1/298.15) - 273.15;
-    //printf("val %d %f %f %f %lld\n", ntc, V, R, temperature, esp_timer_get_time()-t0);
-    // 75 = 1 / (log(R/R25)/B + 1/298.15) - 273.15;
-    // (273.15+75)*log(R/R25)/B = -.1677
-    // -1.9 = log(R/R25)
-    // .14957 = R/R25
-    // R = 1495  at 75C
-    // ntc/4095 = R/(R+10e3)
-    // ntc/4095 = 1495/(1495+10e3)
-    // min raw value for ntc with 12 bit adc is 532 for 75C
-    over_temperature = ntc < 532;
-#endif
-
-
-#ifdef CONFIG_IDF_TARGET_ESP32S3
-
-    
-#else
-    // set backlight level
-    static bool backlight_on;
-    if (!display_on)
-        backlight_on = false;
-    else if (backlight_on && val > 3900)
-        backlight_on = false;
-    else if (!backlight_on && val < 3400)
-        backlight_on = true;
-    if (backlight_on)
-        ledcWriteChannel(3, 1 + settings.backlight * settings.backlight * 5 / 2);
-    else
-        ledcWriteChannel(3, 0);
-#endif
+    static bool backlight_on = true;
+    if (!hardware_is_rgb() && hardware.photo_resistor >= 0) {
+        const int light = analogRead(hardware.photo_resistor);
+        if (backlight_on && light > 3900) backlight_on = false;
+        else if (!backlight_on && light < 3400) backlight_on = true;
+    }
+    const int duty = display_on && backlight_on ?
+        1 + settings.backlight * settings.backlight * 5 / 2 : 0;
+    ledcWriteChannel(3, duty);
 }
 
 static int rotation;
@@ -2127,29 +2059,21 @@ bool display_toggle(bool on) {
     else
         display_on = !display_on;
 
-    //extio_set(EXTIO_LED, !display_on);
-
-    if(display_on) {
-//    ledcAttachChannel(BACKLIGHT_PIN, 200, 8, 3);
-//    ledcWriteChannel(3, 254);
-//    pinMode(BACKLIGHT_PIN, OUTPUT);
-        digitalWrite(BACKLIGHT_PIN, HIGH);
+    if (display_on) {
+        gpio_hold_dis(static_cast<gpio_num_t>(hardware.backlight));
+        read_analog_pins();
     } else {
-        if(!ledcDetach(BACKLIGHT_PIN))
-            ESP_LOGE(TAG, "Ledc detach1 failed\n");
-            
-        pinMode(BACKLIGHT_PIN, OUTPUT);  // strap for display
-        digitalWrite(BACKLIGHT_PIN, 0);
-        gpio_hold_en((gpio_num_t)BACKLIGHT_PIN);
+        ledcWriteChannel(3, 0);
+        gpio_hold_en(static_cast<gpio_num_t>(hardware.backlight));
     }
-    
+
     return display_on;
 }
 
 static uint64_t display_data_timeout[DISPLAY_COUNT];
 
 void display_setup() {
-    gpio_hold_dis((gpio_num_t)BACKLIGHT_PIN);
+    gpio_hold_dis(static_cast<gpio_num_t>(hardware.backlight));
     for(int i=0; i<DISPLAY_COUNT; i++) {
         display_data_timeout[i] = 5e6;
         display_data[i].value = NAN; // no data
@@ -2285,11 +2209,7 @@ void display_menu_scale() {
 
 static void render_status() {
     // TODO: make this nicer
-#if DRAW_LCD_V_RES > 400
-    int ht = 21;
-#else
-    int ht = 11;
-#endif
+    int ht = hardware_is_rgb() ? 21 : 11;
     draw_set_font(ht);
 
     int y = page_height;
@@ -2337,12 +2257,12 @@ void display_poll() {
         return;
 
     uint64_t t0 = esp_timer_get_time();
-#if defined(USE_U8G2) || defined(USE_JLX256160)
-    static uint64_t last_render;
-    if (t0 - last_render < 200000ULL)
-        return;
-    last_render = t0;
-#endif
+    if (!hardware_is_rgb()) {
+        static uint64_t last_render;
+        if (t0 - last_render < 200000ULL)
+            return;
+        last_render = t0;
+    }
     read_analog_pins();
 
     //printf("draw clear %d\n", display_on);

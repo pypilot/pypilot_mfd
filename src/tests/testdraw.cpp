@@ -8,6 +8,7 @@
 
 #include <string>
 #include <cstring>
+#include <vector>
 
 #include <math.h>
 #include <stdio.h>
@@ -18,15 +19,16 @@
 
 #include "draw.h"
 
-// make -C tests testdraw; tests/testdraw
+// make -C tests testdraw
+// tests/testdraw [--mono]
 
 extern uint8_t *framebuffer;
 
-uint32_t framebuffer32[DRAW_LCD_H_RES*DRAW_LCD_V_RES];
+std::vector<uint32_t> framebuffer32;
 
 void convert_buffer()
 {
-#ifdef USE_JLX256160
+    if (!hardware_is_rgb()) {
     // convert 2bpp framebuffer to rgb888
     for(int i=0; i<DRAW_LCD_H_RES*DRAW_LCD_V_RES; i++) {
         int ind = i/4;
@@ -35,7 +37,7 @@ void convert_buffer()
         uint32_t v = (g<<16) | (g<<8) | g;
         framebuffer32[i] = v;
     }
-#else
+    } else {
     // convert rgb332 back to rgb888
     for(int i=0; i<DRAW_LCD_H_RES*DRAW_LCD_V_RES; i++) {
         uint8_t value = framebuffer[i];
@@ -51,7 +53,7 @@ void convert_buffer()
         uint32_t v = (b<<16) | (g<<8) | r;
         framebuffer32[i] = v;
     }
-#endif
+    }
 }
 
 void display() {
@@ -96,7 +98,7 @@ void display() {
 
     convert_buffer();
 
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, DRAW_LCD_H_RES, DRAW_LCD_V_RES, 0, GL_RGBA, GL_UNSIGNED_BYTE, framebuffer32);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, DRAW_LCD_H_RES, DRAW_LCD_V_RES, 0, GL_RGBA, GL_UNSIGNED_BYTE, framebuffer32.data());
 
     glBegin(GL_QUADS);
     glTexCoord2f(0, 1), glVertex2f(0, 0);
@@ -131,6 +133,13 @@ void refresh(int value)
 
 int main(int argc, char *argv[])
 {
+    const bool mono = argc > 1 && std::string(argv[1]) == "--mono";
+    hardware = hardware_defaults((mono ? 2 : 8) * 1024 * 1024);
+    framebuffer32.resize(DRAW_LCD_H_RES * DRAW_LCD_V_RES);
+    if (mono) {
+        for (int i = 1; i < argc; ++i) argv[i] = argv[i+1];
+        --argc;
+    }
     glutInit(&argc, argv);
     glutInitDisplayMode(GLUT_DOUBLE | GLUT_RGB);
     glutInitWindowSize(1024, 768);

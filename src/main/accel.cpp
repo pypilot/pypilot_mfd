@@ -187,11 +187,6 @@ bool detect_address(uint8_t address)
 }
 
 void accel_setup() {
-#ifdef CONFIG_IDF_TARGET_ESP32S3
-    Wire.begin(40, 41, 100000);
-#else
-    Wire.begin();
-#endif
     //printf("i2c clock1 %ld\n", Wire.getClock());
     // detect address
     if(!detect_address(DEVICE_ADDRESS0) && !detect_address(DEVICE_ADDRESS1)) {

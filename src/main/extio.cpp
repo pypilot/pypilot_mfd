@@ -6,91 +6,141 @@
  * version 3 of the License, or (at your option) any later version.
  */
 
-#include <stdint.h>
 #include <Wire.h>
-
+#include <esp_psram.h>
+#include <esp_log.h>
 #include "extio.h"
+#include "hardware.h"
 
-#define DEVICE_ADDRESS 0x24
+static const char *TAG = "extio";
+static bool expander_ready;
+static uint8_t confirmed_outputs;
 
-static int io_expander_addr = 0;
-
-uint8_t cur = 0;
-void extio_set(uint8_t val, bool on)
+static void controller_error(const char *message)
 {
-    if(io_expander_addr) {
-        uint8_t prev = cur;
-        if(on)
-            cur |= val;
-        else
-            cur &= ~val;
-        if(prev == cur)
-            return;
-        Wire.beginTransmission(io_expander_addr);
-        Wire.write(0x2); // output port 0
-        Wire.write(cur);
-        Wire.endTransmission();
-    } else {
-        // if we dont have io expander (esp32 monochrome display)
-        if(val | EXTIO_LED) {
-            pinMode(EXTIO_LED_num, OUTPUT);
-            digitalWrite(EXTIO_LED_num, on);
-        } if(val | EXTIO_ENA_NMEA) {
-//            pinMode(EXTIO_NMEA_num, OUTPUT);
-//            digitalWrite(EXTIO_NMEA_num, on);
-        } else if(val | EXTIO_DISP) {
-            // remove this!?!
-        }            
+    static int64_t last_error = -5000000;
+    const int64_t now = esp_timer_get_time();
+    if (now - last_error >= 5000000) {
+        ESP_LOGE(TAG, "%s (required TCA9535 at 0x%02x)", message,
+                 hardware.expander_address);
+        last_error = now;
     }
 }
 
-void extio_clr(uint8_t val)
+static bool write_register(uint8_t reg, uint8_t value)
 {
-    extio_set(val, false);
+    Wire.beginTransmission(hardware.expander_address);
+    Wire.write(reg);
+    Wire.write(value);
+    return Wire.endTransmission() == 0;
+}
+
+bool extio_set(uint8_t mask, bool on)
+{
+    uint8_t next = confirmed_outputs;
+    bool uses_expander = false;
+    for (int i = 0; i < 8; ++i) {
+        if (!(mask & (1U << i)))
+            continue;
+        const auto &output = hardware.outputs[i];
+        if (output.driver == output_driver::gpio && output.pin >= 0) {
+            digitalWrite(output.pin, on);
+        } else if (output.driver == output_driver::tca9535) {
+            uses_expander = true;
+            if (on)
+                next |= 1U << output.pin;
+            else
+                next &= ~(1U << output.pin);
+        }
+    }
+    if (!uses_expander)
+        return true;
+    if (!expander_ready) {
+        controller_error("Output unavailable: controller was not initialized");
+        return false;
+    }
+    if (next == confirmed_outputs)
+        return true;
+    if (!write_register(0x02, next)) {
+        controller_error("Output write failed");
+        return false;
+    }
+    // Only suppress repeated writes after the controller acknowledged them.
+    confirmed_outputs = next;
+    return true;
+}
+
+bool extio_clr(uint8_t mask) { return extio_set(mask, false); }
+
+void extio_hold(uint8_t mask)
+{
+    for (int i = 0; i < 8; ++i) {
+        const auto &output = hardware.outputs[i];
+        if ((mask & (1U << i)) && output.driver == output_driver::gpio && output.pin >= 0)
+            gpio_hold_en(static_cast<gpio_num_t>(output.pin));
+    }
 }
 
 void extio_poll()
 {
-#ifdef CONFIG_IDF_TARGET_ESP32S3
-    float adcv = analogRead(18) * 2.54 / 4096;
-    float bl_v = adcv * 206.8 / 6.8;
+    if (!expander_ready)
+        return;
+    static int64_t last_poll;
+    const int64_t now = esp_timer_get_time();
+    if (now - last_poll < 1000000)
+        return;
+    last_poll = now;
 
-    // todo read from pgood flag and report here
-    if(io_expander_addr) {
-        Wire.beginTransmission(io_expander_addr);
-        Wire.write(0x1); // input port 1
-        Wire.endTransmission();
-        Wire.requestFrom(io_expander_addr, 1);
-        if (!Wire.available())
-            return;
-        uint8_t byte = Wire.read();
-
-        printf("power good %x %f\n", byte, bl_v);
-
-        // could support additional keys?
+    Wire.beginTransmission(hardware.expander_address);
+    Wire.write(0x01); // input port 1, including PWR_GOOD
+    if (Wire.endTransmission() || Wire.requestFrom(hardware.expander_address, uint8_t(1)) != 1) {
+        controller_error("Input read failed");
+        return;
     }
-    
-#endif
+    const uint8_t status = Wire.read();
+    float voltage = 0;
+    if (hardware.backlight_sense >= 0)
+        voltage = analogRead(hardware.backlight_sense) * 2.54f / 4096 * 206.8f / 6.8f;
+    ESP_LOGD(TAG, "power good %02x, backlight %.2f V", status, voltage);
 }
 
 void extio_setup()
 {
-    Wire.beginTransmission(DEVICE_ADDRESS);
-    int error = Wire.endTransmission();
+    const size_t psram_bytes = esp_psram_get_size();
+    hardware = hardware_defaults(psram_bytes);
+    ESP_LOGI(TAG, "%s defaults, %u MiB PSRAM", hardware_is_rgb() ? "RGB" : "JLX256160",
+             unsigned(psram_bytes / (1024 * 1024)));
+    if (psram_bytes != 2 * 1024 * 1024 && psram_bytes != 8 * 1024 * 1024)
+        ESP_LOGW(TAG, "Unexpected PSRAM capacity; using monochrome defaults");
 
-    if(error == 0) {
-        printf("found io expander at address %x\n", DEVICE_ADDRESS);
-        io_expander_addr = DEVICE_ADDRESS;
+    expander_ready = false;
+    confirmed_outputs = 0;
+    for (const auto &output : hardware.outputs) {
+        if (output.driver == output_driver::gpio && output.pin >= 0) {
+            gpio_hold_dis(static_cast<gpio_num_t>(output.pin));
+            digitalWrite(output.pin, LOW);
+            pinMode(output.pin, OUTPUT);
+        }
+    }
 
-        Wire.beginTransmission(io_expander_addr);
-        Wire.write(0x2); // output port 0
-        Wire.write(0);   // all low
-        Wire.endTransmission();
+    // Both S3 designs share this bus. Initialize it before any peripheral probe.
+    if (!Wire.begin(hardware.i2c_sda, hardware.i2c_scl, 100000)) {
+        ESP_LOGE(TAG, "I2C bus initialization failed");
+        return;
+    }
+    if (!hardware.expander_address)
+        return;
 
-        Wire.beginTransmission(io_expander_addr);
-        Wire.write(0x6); // configuration port 0
-        Wire.write(0); // all output
-        Wire.endTransmission();
-    } else
-        printf("no io expander found\n");
+    Wire.beginTransmission(hardware.expander_address);
+    if (Wire.endTransmission() != 0) {
+        controller_error("Controller missing");
+        return;
+    }
+    // Establish low outputs before switching the pins from inputs to outputs.
+    if (!write_register(0x02, 0) || !write_register(0x06, 0)) {
+        controller_error("Controller initialization failed");
+        return;
+    }
+    expander_ready = true;
+    ESP_LOGI(TAG, "TCA9535 detected at 0x%02x", hardware.expander_address);
 }

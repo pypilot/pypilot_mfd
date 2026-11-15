@@ -6,29 +6,13 @@
  * version 3 of the License, or (at your option) any later version.
  */
 
-#ifdef CONFIG_IDF_TARGET_ESP32
-#if 0
-# define USE_U8G2
-# else
-//#define USE_TFT_ESPI // only small wind display supported (bottom of file)
-# define USE_JLX256160 // for now, eventually get from boot partition, and do at runtime
-# endif
-#endif
+#pragma once
+#include <string>
+#include "hardware.h"
 
+#define DRAW_LCD_H_RES (hardware.width)
+#define DRAW_LCD_V_RES (hardware.height)
 
-// eventually make these constants variables so the same firmware can support different hardware and displays
-#if defined(USE_U8G2) || defined(USE_JLX256160)
-
-#define DRAW_LCD_H_RES              256
-#define DRAW_LCD_V_RES              160
-
-#else
-
-// The pixel number in horizontal and vertical
-#define DRAW_LCD_H_RES              800
-#define DRAW_LCD_V_RES              480
-
-#endif
 
 enum color_e {WHITE, RED, GREEN, BLUE, CYAN, MAGENTA, YELLOW, GREY, ORANGE, BLACK, COLOR_COUNT};
 
