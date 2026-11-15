@@ -81,7 +81,7 @@ every program. Graphics tests generate main/fonts.h from generate_font.py and
 font.ttf when needed. Supply font.ttf locally (it is not tracked). This font
 header is also used by the firmware; clean keeps it.
 
-    make -C tests all          # build all seven Linux test programs
+    make -C tests all          # build all Linux test programs
     make -C tests check        # run the noninteractive tests (quick history suite)
     make -C tests check-full   # also run the full history simulation
     tests/testjson            # JSON serialization example
@@ -106,3 +106,77 @@ and runs the actual instrument pages, menus and console in a GLUT window:
 
 See linux/README for keyboard controls, sound, piped NMEA, settings storage
 and automated checks. Networking and the web interface are deferred.
+
+USB host serial (ESP32-S3)
+-------------------------
+The native USB port on GPIO19/20 is a fixed host using ESP-IDF's USB Host
+Library. The UART0 console continues to use the separate USB/UART bridge.
+The secondary native USB Serial/JTAG console is disabled because it shares
+the PHY with the host. Keep USB hub support disabled: this implementation
+opens one serial interface of one directly connected device.
+
+Espressif CDC-ACM, CH34x, CP210x and FTDI drivers are pinned in
+main/idf_component.yml; idf.py downloads them through Component Manager.
+The C APIs keep C++ exceptions disabled. PL2303 initialization is adapted
+from TinyUSB's MIT-licensed protocol implementation, with its notice retained
+in main/pl2303_protocol.h. This does not add a second USB host stack.
+
+Plain idf.py build now regenerates compressed web assets from data/ into the
+build directory, so changes to the USB controls are included in the firmware.
+
+The initial device matching covers:
+  - Standard CDC-ACM interfaces, including native USB u-blox GPS devices.
+  - CH340/CH341: 1a86:7522, 7523, 5523.
+  - CH9102: 1a86:55d4, using CDC requests rather than the CH340 protocol.
+  - CP210x/CP2104: 10c4:ea60; first interface of ea70/ea71 devices.
+  - FT232/FT231: 0403:6001, 6015.
+  - PL2303: 067b:2303 and 23a3 through 23f3, for GPS devices such as BU353.
+Other vendor-specific IDs are logged as unsupported. Device compatibility,
+especially PL2303 revisions and CH9102 receivers, still needs hardware testing.
+
+Use the web Data Configuration page, or console settings:
+
+    set input_usb_host true
+    set output_usb_host false
+    set usb_host_baud_rate 0
+    usb_host
+
+Zero selects Auto; manual rates are 4800, 9600, 19200, 38400, 57600, 115200
+and 230400, all 8N1 without flow control. Auto tries each rate for four seconds
+and locks after three consecutive checksum-valid NMEA sentences. It remembers
+the last successful auto rate for that VID/PID until reboot. It does not send
+anything while detecting, and stays locked when the input becomes idle.
+Silent/output-only devices need a manual rate; a bridge VID/PID cannot reveal
+the downstream UART rate. UART bridges have DTR/RTS deasserted to avoid receiver
+auto-reset circuits; native CDC devices have them asserted to enable streaming.
+
+Both input and output default off: the connector supplies power only. RGB
+enables EXTIO_ENA_USB through its I/O expander; failure is reported as a fault.
+Mono's host supply is pass-through. Turning off NMEA does not turn off 5 V.
+The console 'usb_host' command and web status show device, baud, received/sent
+sentence counts, queue drops and errors. Setting changes take effect without
+rebooting; initialization faults require a reboot after correcting the cause.
+
+Input accepts '$' and '!' sentences with checksums, up to 255 bytes excluding
+CR/LF. Unknown sentence types can be forwarded unchanged (with CRLF framing).
+Enable forward_nmea_serial_to_serial and the destination's output setting to
+bridge USB host and USB device/UART0. The origin port is excluded. NMEA from
+UART0 bypasses the console editor's character echo. The existing
+forward_nmea_serial_to_wifi option forwards to enabled network outputs.
+Both USB ports use the existing USB data source priority in the display.
+
+USB callbacks copy data into bounded queues, and a worker handles blocking
+control/bulk transfers. The application loop parses complete sentences. On
+disconnect or configuration change, old queued data and partial lines are
+discarded. Hubs will need one port state per interface and address-aware opens;
+the framing and baud detector already keep independent state per instance.
+
+    make -C tests check
+    make -C linux check
+
+testusbserial covers framing/checksums, baud detection, descriptors, PL2303
+control requests and routing. testusbhost runs the actual worker/callback code
+with a simulated USB/FreeRTOS backend, covering reconnects, bounded queues,
+power-only operation and configuration failures. These do not verify physical
+USB timing, power, or vendor firmware behavior. The native Linux application
+retains its USB host stub and does not open attached USB devices.

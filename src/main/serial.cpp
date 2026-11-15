@@ -27,6 +27,10 @@
 #include "display.h"
 #include "wireless.h"
 #include "serial.h"
+#ifdef CONFIG_IDF_TARGET_ESP32S3
+#include "usb_host_serial.h"
+#include "usb_serial_protocol.h"
+#endif
 #include "nmea.h"
 #include "web.h"
 
@@ -423,6 +427,9 @@ static const command commands[] = {
     {"transmitters", "configure transmitters", NULL, transmitters_exec,
          transmitters_completion},
     {"uptime",    "how long since booted",     uptime,            NULL, NULL},
+#ifdef CONFIG_IDF_TARGET_ESP32S3
+    {"usb_host", "USB host serial status", []() { printf("%s\n", usb_host_serial_status().c_str()); }, NULL, NULL},
+#endif
 };
 
 static void help() {
@@ -471,10 +478,36 @@ static void linenoise_completion(const char *buf, linenoiseCompletions *lc)
 #ifdef __linux__
 void serial_setup() { linux_console_setup(linenoise_completion); }
 void serial_poll() { linux_console_poll(); }
-void serial_write_nmea(const char *buf) { linux_console_write(buf); }
+void serial_write_nmea(const char *buf, SerialNmeaPort origin) {
+    if (origin != SerialNmeaPort::usb_device) linux_console_write(buf);
+}
 #else
+#ifdef CONFIG_IDF_TARGET_ESP32S3
+static linenoiseState *active_console;
+#endif
 static ssize_t linenoise_read(int fd, void* inb, size_t len) {
+#ifdef CONFIG_IDF_TARGET_ESP32S3
+    static UsbNmeaFramer framer;
+    static bool receiving_nmea;
+    size_t received = 0;
+    // Consume NMEA before the line editor: its character echo would send an
+    // incoming sentence straight back to a chained MFD. CLI editing is unchanged.
+    for (unsigned work = 0; work < 256 && received < len; ++work) {
+        uint8_t byte;
+        if (uart_read_bytes(UART_NUM_0, &byte, 1, 0) != 1) break;
+        if (receiving_nmea || (active_console && !active_console->len &&
+                              (byte == '$' || byte == '!'))) {
+            receiving_nmea = true;
+            if (framer.feed(byte) == UsbNmeaFramer::valid)
+                serial_receive_nmea(framer.line(), SerialNmeaPort::usb_device);
+            if (byte == '\r' || byte == '\n') receiving_nmea = false;
+        } else if (byte != '\n' || !active_console || active_console->len)
+            static_cast<uint8_t *>(inb)[received++] = byte;
+    }
+    return received;
+#else
     return uart_read_bytes(UART_NUM_0, inb, len, 0); // 0 = non-blocking
+#endif
 }
 
 struct SerialLinebuffer {
@@ -517,6 +550,9 @@ struct SerialLinebuffer {
     }
 
     std::string linenoiseread() {
+#ifdef CONFIG_IDF_TARGET_ESP32S3
+        active_console = &LineNoiseState;
+#endif
         char *line = linenoiseEditMore;
         while(line == linenoiseEditMore)
             line = linenoiseEditFeed(&LineNoiseState);
@@ -552,7 +588,7 @@ struct SerialLinebuffer {
             if (line.empty())
                 break;
 
-            if(line[0] != '$') {
+            if(line[0] != '$' && line[0] != '!') {
                 if(usecli) {
                     lastcli_t0 = esp_timer_get_time();
                     if(serial_process_line(line))
@@ -563,16 +599,12 @@ struct SerialLinebuffer {
 
 #ifdef CONFIG_IDF_TARGET_ESP32S3
             if (enabled)
-                nmea_parse_line(line.c_str(), source);
-#endif
-
+                serial_receive_nmea(line.c_str(), SerialNmeaPort::usb_device);
+#else
             line += "\r\n";
-#ifdef CONFIG_IDF_TARGET_ESP32S3
-            if(settings.forward_nmea_serial_to_serial)
-                nmea_write_serial_internal(line.c_str(), uart);
-#endif
             if(settings.forward_nmea_serial_to_wifi)
                 nmea_write_wifi(line.c_str());
+#endif
         }
     }
 
@@ -623,6 +655,7 @@ void serial_setup()
 
     
 #ifdef CONFIG_IDF_TARGET_ESP32S3
+    usb_host_serial_setup();
 #if 0 //TODO: fix this for other serial ports
     //    Serial0.begin(settings.usb_baud_rate);
     //    Serial0.setTimeout(0);
@@ -667,7 +700,9 @@ void serial_setup()
 
 void serial_poll() {
 
-    // read usb host serial
+#ifdef CONFIG_IDF_TARGET_ESP32S3
+    usb_host_serial_poll();
+#endif
     Serial0Buffer.read(settings.input_usb, true);
     //Serial1Buffer.read(settings.rs422_1_baud_rate);
     //    Serial2Buffer.read(settings.rs422_2_baud_rate);
@@ -685,7 +720,11 @@ static void nmea_write_serial_internal(const char *buf, int uart)
 //        Serial2.printf(buf);
 }
 
-void serial_write_nmea(const char *buf) {
-    nmea_write_serial_internal(buf);
+void serial_write_nmea(const char *buf, SerialNmeaPort origin) {
+    nmea_write_serial_internal(buf, origin == SerialNmeaPort::usb_device ? UART_NUM_0 : -1);
+#ifdef CONFIG_IDF_TARGET_ESP32S3
+    if (origin != SerialNmeaPort::usb_host)
+        usb_host_serial_write(buf);
+#endif
 }
 #endif

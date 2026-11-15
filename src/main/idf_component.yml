@@ -1,6 +1,11 @@
 ## IDF Component Manager Manifest File
 dependencies:
   espressif/esp_websocket_client: "^1.2.3"
+  # Keep the USB class drivers on the IDF 5.5 built-in host library.
+  espressif/usb_host_cdc_acm: "2.4.1"
+  espressif/usb_host_ch34x_vcp: "2.2.1"
+  espressif/usb_host_cp210x_vcp: "2.2.0"
+  espressif/usb_host_ftdi_vcp: "2.1.1"
   ## Required IDF version
   idf:
     version: ">=4.1.0"

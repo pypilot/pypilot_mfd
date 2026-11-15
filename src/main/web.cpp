@@ -24,11 +24,18 @@
 #include <rapidjson/stringbuffer.h>
 
 #include "settings.h"
+#ifdef CONFIG_IDF_TARGET_ESP32S3
+#include "usb_host_serial.h"
+#endif
 #include "display.h"
 #include "sensors.h"
 #include "serial.h"
 #include "wireless.h"
+#ifdef CONFIG_IDF_TARGET_ESP32S3
+#include "web_data.h"
+#else
 #include "data.h"
+#endif
 #include "utils.h"
 #include "zeroconf.h"
 
@@ -145,6 +152,9 @@ static std::string json_info()
 
     SR("signalk_addr", (signalk_discovered==2 ? (settings.signalk_addr + ":" + int_to_str(settings.signalk_port)) : std::string("not detected")));
     SR("ip_address", get_ip());
+#ifdef CONFIG_IDF_TARGET_ESP32S3
+    SR("usb_host_status", usb_host_serial_status());
+#endif
       
 #undef SR
     writer.EndObject();
@@ -160,6 +170,10 @@ static std::string json_sensors()
     w.StartObject();
     w.Key("transmitters");
     sensors_write_transmitters(w, true);
+#ifdef CONFIG_IDF_TARGET_ESP32S3
+    w.Key("usb_host_status");
+    w.String(usb_host_serial_status().c_str());
+#endif
     w.EndObject();
     return buffer.GetString();
 }

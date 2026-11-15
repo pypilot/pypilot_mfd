@@ -11,7 +11,7 @@ CPPFLAGS += -I../main -DCONFIG_IDF_TARGET_ESP32S3
 CXXFLAGS ?= -O2 -g
 CXXFLAGS += -std=c++17 -Wall -Wextra -Wno-unused-parameter -Wno-sign-compare -MMD -MP
 
-PROGRAMS := testjson testdraw testhistory testsettings testhardware testextio testjlx
+PROGRAMS := testjson testdraw testhistory testsettings testhardware testextio testjlx testusbserial testusbhost
 COMMON := ../main
 
 .PHONY: all check check-hardware check-full clean
@@ -26,7 +26,7 @@ testdraw: testdraw.o draw.o hardware.o
 testhistory: testhistory.o history.o
 	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -pthread -o $@
 
-testsettings: testsettings.o settings.o
+testsettings: testsettings.o settings.o usb_serial_protocol.o
 	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -o $@
 
 testhardware: testhardware.o draw.o hardware.o
@@ -37,6 +37,18 @@ testextio: testextio.o extio.o hardware.o
 
 testjlx: jlx.o
 	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -o $@
+
+testusbserial: testusbserial.o usb_serial_protocol.o serial_nmea.o
+	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -o $@
+
+testusbhost: testusbhost.o usb_serial_protocol.o
+	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -o $@
+
+testusbhost.o: testusbhost.cpp
+	$(CXX) $(CPPFLAGS) -I. $(CXXFLAGS) -c $< -o $@
+
+serial_nmea.o: $(COMMON)/serial_nmea.cpp
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -c $< -o $@
 
 testhardware.o: hardware.cpp
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -c $< -o $@
@@ -61,6 +73,9 @@ history.o: $(COMMON)/history.cpp
 settings.o: $(COMMON)/settings.cpp
 	$(CXX) $(CPPFLAGS) -Istubs $(CXXFLAGS) -c $< -o $@
 
+usb_serial_protocol.o: $(COMMON)/usb_serial_protocol.cpp
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -c $< -o $@
+
 extio.o: $(COMMON)/extio.cpp
 	$(CXX) $(CPPFLAGS) -Istubs $(CXXFLAGS) -c $< -o $@
 
@@ -73,6 +88,8 @@ check-hardware: testhardware testextio testjlx
 check: all check-hardware
 	./testjson
 	./testsettings
+	./testusbserial
+	./testusbhost
 	./testhistory --quick
 
 check-full: check

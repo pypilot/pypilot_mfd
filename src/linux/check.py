@@ -88,6 +88,13 @@ with tempfile.TemporaryDirectory(prefix="pypilot-linux-check.") as directory:
             "Bad-checksum input changed the display")
     print("PASS piped NMEA: real parser/rendering, dated GPS input and checksum rejection")
 
+    unknown = sentence("GPXYZ,unknown,type")
+    result = run(root / "forward", data="set forward_nmea_serial_to_serial true\n" + unknown + "usb_host\n")
+    require(unknown.strip() not in result.stdout and "Rejected NMEA" not in result.stderr,
+            "Unknown valid NMEA was rejected or echoed to its origin")
+    require("USB host hardware is not available" in result.stdout, "Linux USB stub was bypassed")
+    print("PASS serial routing: unknown sentences accepted, origin excluded, USB remains stubbed")
+
     # Keep stdin open with half a line; rendering and the exit timer must continue.
     with subprocess.Popen([binary, "--headless", "--no-sound", "--run-for", ".35",
             "--data-dir", str(root / "partial"), "--screenshot", str(root / "partial.ppm")],
@@ -116,7 +123,9 @@ with tempfile.TemporaryDirectory(prefix="pypilot-linux-check.") as directory:
             return text.replace(b"\r", b"").splitlines()
         wait_for(lambda: b"> " in transcript)
         os.write(master, b"set wifi_channel 6\rget wifi_chan\t\r")
-        wait_for(lambda: output_lines().count(b"6") >= 1)
+        # Wait for the next prompt/raw mode before sending more terminal input.
+        # A result can arrive while linenoise is briefly restoring cooked mode.
+        wait_for(lambda: output_lines().count(b"6") >= 1 and transcript.endswith(b"> "))
         os.write(master, b"\x1b[") # Split arrow-key sequence across application frames.
         time.sleep(.08)
         os.write(master, b"A\r")

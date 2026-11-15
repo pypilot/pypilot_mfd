@@ -23,7 +23,7 @@ CPPFLAGS += -DLINUX_AUDIO_SDL2 $(shell $(PKG_CONFIG) --cflags sdl2)
 LDLIBS += $(shell $(PKG_CONFIG) --libs sdl2)
 endif
 
-SHARED := main draw hardware display menu keys settings history alarm ais utils sensors nmea serial
+SHARED := main draw hardware display menu keys settings history alarm ais utils sensors nmea serial serial_nmea usb_serial_protocol usb_host_serial
 HOST := main platform console audio extio services
 OBJECTS := $(addprefix build/shared/,$(addsuffix .o,$(SHARED))) \
            $(addprefix build/linux/,$(addsuffix .o,$(HOST))) build/linenoise.o

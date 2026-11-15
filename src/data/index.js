@@ -269,7 +269,8 @@ function on_wifi_settings() {
 }
 
 function on_display_data() {
-    post(['output_usb', 'usb_baud_rate',
+    post(['input_usb', 'output_usb', 'usb_baud_rate',
+          'input_usb_host', 'output_usb_host', 'usb_host_baud_rate',
           'input_nmea_pypilot', 'output_nmea_pypilot',
           //'input_nmea_signalk', 'output_nmea_signalk',
           'input_nmea_tcp_client', 'output_nmea_tcp_client', 'nmea_tcp_client_addr',
@@ -278,12 +279,11 @@ function on_display_data() {
           'nmea_tcp_server_port',
           //'input_signalk', 'output_signalk',
           'forward_nmea_serial_to_wifi',
+          'forward_nmea_serial_to_serial',
           'compensate_wind_with_accelerometer',
           ]);
 
-    //'input_usb'
     //'compute_true_wind_from_gps',          'compute_true_wind_from_water_speed'
-    //'forward_nmea_serial_to_serial',
     //'rs422_1_baud_rate', 'rs422_2_baud_rate',
 }
 

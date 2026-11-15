@@ -8,3 +8,5 @@
 /testhardware
 /testextio
 /testjlx
+/testusbserial
+/testusbhost

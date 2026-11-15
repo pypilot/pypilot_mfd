@@ -39,6 +39,12 @@ int main()
     assert(settings_set_value("wifi_channel", "11"));
     assert(settings.wifi_channel == 11);
     assert(!settings_set_value("missing-setting", "1"));
+    assert(settings_set_value("usb_host_baud_rate", "0"));
+    assert(settings.usb_host_baud_rate == 0);
+    assert(!settings_set_value("usb_host_baud_rate", "12345"));
+    assert(settings.usb_host_baud_rate == 0);
+    assert(settings_set_value("usb_host_baud_rate", "230400"));
+    assert(settings.usb_host_baud_rate == 230400);
     settings_load(); // creates a backup of channel 11
     FILE *file = fopen("settings.json", "w");
     assert(file);

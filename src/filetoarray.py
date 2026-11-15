@@ -7,16 +7,30 @@
 # License as published by the Free Software Foundation; either
 # version 3 of the License, or (at your option) any later version.  
 
-import sys, os
+import argparse
+import gzip
+import io
+import os
+import sys
+
+parser = argparse.ArgumentParser(description="Embed web assets in a C++ header")
+parser.add_argument("--gzip", action="store_true", help="compress source files reproducibly")
+parser.add_argument("--output", help="write a header atomically instead of stdout")
+parser.add_argument("files", nargs="+")
+args = parser.parse_args()
+if args.output:
+    sys.stdout = io.StringIO()
 
 print("/* Copyright (C) 2026 Sean D'Epagnier <seandepagnier@gmail.com>\n *\n * This Program is free software; you can redistribute it and/or\n * modify it under the terms of the GNU General Public\n * License as published by the Free Software Foundation; either\n * version 3 of the License, or (at your option) any later version.\n */")
 
 
 file_list = {};
-for filename in sys.argv[1:]:
+for filename in args.files:
     f = open(filename, 'rb')
     data = bytearray(f.read())
     f.close();
+    if args.gzip:
+        data = gzip.compress(data, compresslevel=9, mtime=0)
 
     fname = os.path.basename(filename)
     fname = fname.removesuffix(".gz")
@@ -36,6 +50,7 @@ print('    const char *path;')
 print('    int size;')
 print('    const char *data;')
 print('};')
+
 print('')
 print('const data_file data_files[] = {')
 
@@ -43,3 +58,13 @@ for varname, data in file_list.items():
     print('{"' + data['path'] + '", ' + data['size'] + ', ' + varname + '},')
 
 print('};')
+
+if args.output:
+    temporary = args.output + ".tmp"
+    try:
+        with open(temporary, "w") as f:
+            f.write(sys.stdout.getvalue())
+        os.replace(temporary, args.output)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)

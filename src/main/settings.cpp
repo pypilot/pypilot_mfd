@@ -24,6 +24,9 @@
 
 #include "utils.h"
 #include "settings.h"
+#ifdef CONFIG_IDF_TARGET_ESP32S3
+#include "usb_serial_protocol.h"
+#endif
 
 #define TAG "settings"
 
@@ -158,6 +161,9 @@ static bool read_field(SettingsChoice& x, const rapidjson::Value& v) {
  
 void settings_read(rapidjson::Document &s)
 {
+#ifdef CONFIG_IDF_TARGET_ESP32S3
+    const int previous_host_baud = settings.usb_host_baud_rate;
+#endif
 #define VISIT_FIELD(type, name, def, ...)        \
     if(s.HasMember(#name))                       \
         read_field(settings.name, s[#name]  __VA_OPT__(,) __VA_ARGS__);
@@ -174,6 +180,11 @@ void settings_read(rapidjson::Document &s)
     int &usb_baud_rate = settings.usb_baud_rate;
     if(usb_baud_rate != 38400 && usb_baud_rate != 115200)
         usb_baud_rate = 115200;
+
+#ifdef CONFIG_IDF_TARGET_ESP32S3
+    if (!usb_serial_baud_valid(settings.usb_host_baud_rate))
+        settings.usb_host_baud_rate = usb_serial_baud_valid(previous_host_baud) ? previous_host_baud : 38400;
+#endif
 
     const std::string &loglevel = settings.loglevel;
     if(loglevel == "none")
@@ -489,6 +500,12 @@ bool settings_set_value(const std::string &key, const std::string &value) {
         ESP_LOGI(TAG, "settings_set_value failed %s", key.c_str());
         return false;
     }
+
+#ifdef CONFIG_IDF_TARGET_ESP32S3
+    if (key == "usb_host_baud_rate" &&
+        (!s[key.c_str()].IsInt() || !usb_serial_baud_valid(s[key.c_str()].GetInt())))
+        return false;
+#endif
 
     settings_read(s); // put it back in settings
 

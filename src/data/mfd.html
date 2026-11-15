@@ -15,11 +15,20 @@ version 3 of the License, or (at your option) any later version.
             <input type='checkbox' id='output_usb_host'>
             <label for='output_usb_host'>Output</label>
             <select id='usb_host_baud_rate'>
+              <option value='0'>Auto</option>
               <option value='4800'>4800</option>
+              <option value='9600'>9600</option>
+              <option value='19200'>19200</option>
               <option value='38400'>38400</option>
+              <option value='57600'>57600</option>
               <option value='115200'>115200</option>
+              <option value='230400'>230400</option>
             </select>
           </span>
+          <span>USB host status</span>
+          <span id='usb_host_status'>Waiting for status</span>
+          <span>USB host power</span>
+          <span>Always on. Disable Input and Output for power only. Auto baud needs incoming NMEA; use a manual rate for output-only devices.</span>
           <span>RS422 1 data (NMEA0183)</span>
           <div>
             <select id='rs422_1_baud_rate'>

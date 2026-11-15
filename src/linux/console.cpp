@@ -71,7 +71,7 @@ static void dispatch(const std::string &line)
 {
     if (line.empty()) return;
     if (line[0] == '$' || line[0] == '!') {
-        if (settings.input_usb && !nmea_parse_line(line.c_str(), USB_DATA))
+        if (settings.input_usb && !serial_receive_nmea(line.c_str(), SerialNmeaPort::usb_device))
             ESP_LOGW("stdin", "Rejected NMEA sentence");
     } else if (serial_process_line(line) && terminal)
         linenoiseHistoryAdd(line.c_str());
