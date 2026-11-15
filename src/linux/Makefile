@@ -7,6 +7,8 @@
 
 CXX ?= c++
 CC ?= cc
+# Use ccache when installed; make CCACHE= disables it.
+CCACHE ?= $(shell command -v ccache 2>/dev/null)
 PYTHON ?= python3
 PKG_CONFIG ?= pkg-config
 CPPFLAGS += -Iinclude -I. -I../main -I../../linenoise -DCONFIG_IDF_TARGET_ESP32S3
@@ -36,15 +38,15 @@ pypilot_mfd: $(OBJECTS)
 
 build/shared/%.o: ../main/%.cpp
 	@mkdir -p $(@D)
-	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -c $< -o $@
+	$(CCACHE) $(CXX) $(CPPFLAGS) $(CXXFLAGS) -c $< -o $@
 
 build/linux/%.o: %.cpp
 	@mkdir -p $(@D)
-	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -c $< -o $@
+	$(CCACHE) $(CXX) $(CPPFLAGS) $(CXXFLAGS) -c $< -o $@
 
 build/linenoise.o: ../../linenoise/linenoise.c
 	@mkdir -p $(@D)
-	$(CC) $(CFLAGS) -Dtcsetattr=linux_console_tcsetattr -c $< -o $@
+	$(CCACHE) $(CC) $(CFLAGS) -Dtcsetattr=linux_console_tcsetattr -c $< -o $@
 
 ../main/fonts.h: ../generate_font.py ../font.ttf
 	@set -e; trap 'rm -f "$@.tmp"' 0; \
