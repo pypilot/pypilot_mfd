@@ -31,6 +31,10 @@
  * EEPROM record never evicts a useful RAM point. Only boot/time remapping and
  * explicit generation recycling do bulk work.
  */
+
+// debug later with   codex resume 01a1d82a-e159-73b2-86e9-1028bf8a0fea
+
+
 #include <algorithm>
 #include <array>
 #include <cmath>
