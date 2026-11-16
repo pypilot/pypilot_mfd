@@ -12,3 +12,5 @@
 /testusbhost
 /testpypilot
 /testsignalk
+/testoutputrouting
+testrs422

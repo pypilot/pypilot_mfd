@@ -7,10 +7,13 @@
  */
 
 #include "hardware.h"
+#include "extio.h"
 
 hardware_config hardware_defaults(size_t psram_bytes)
 {
     hardware_config config;
+    // Both schematics use TX2/RX2 for the fitted isolated RS422 transceiver.
+    config.rs422[1] = {17, 16, 0};
     if (psram_bytes == 8 * 1024 * 1024) {
         // RGB prototype: schematics/color_schematic/lcdtest.kicad_sch.
         config.display = display_driver::rgb332;
@@ -20,6 +23,7 @@ hardware_config hardware_defaults(size_t psram_bytes)
         config.buzzer[0] = 4;
         config.buzzer[1] = 8;
         config.backlight_sense = 18;
+        config.rs422[1].enable = EXTIO_ENA_NMEA2;
         // Logical NMEA0/1/2 enables are wired to P06/P05/P04 respectively.
         const int bits[8] = {0, 1, 2, 3, 6, 5, 4, 7};
         for (int i = 0; i < 8; ++i)

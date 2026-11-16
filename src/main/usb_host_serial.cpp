@@ -70,7 +70,7 @@ uint32_t config_snapshot()
 {
     int rate = settings.usb_host_baud_rate;
     if (!usb_serial_baud_valid(rate)) rate = 38400;
-    return (uint32_t(rate) << 2) | (settings.input_usb_host ? 1U : 0U) |
+    return (uint32_t(rate) << 11) | (settings.output_usb_host_sources.mask << 2) | (settings.input_usb_host ? 1U : 0U) |
            (settings.output_usb_host ? 2U : 0U);
 }
 void invalidate()
@@ -262,7 +262,7 @@ void worker(void *)
             invalidate(); framer.reset();
             esp_err_t open_error = device.open(selected);
             if (open_error == ESP_OK) {
-                detector.start(wanted >> 2,
+                detector.start(wanted >> 11,
                     previous_identity == port.identity.load() ? previous_baud : 0, now);
                 if (!device.set_baud(detector.baud())) open_error = ESP_FAIL;
                 // Deassert both lines on UART bridges to avoid triggering ESP

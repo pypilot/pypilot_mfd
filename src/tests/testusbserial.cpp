@@ -14,18 +14,21 @@
 #include "pl2303_protocol.h"
 #include "settings.h"
 #include "serial.h"
+#include "nmea.h"
 
 settings_t settings;
 static std::string parsed, forwarded, wireless;
 static SerialNmeaPort forwarded_origin;
-bool nmea_parse_line(const char *s, data_source_e source)
+static OutputSource parsed_origin, network_origin;
+bool nmea_parse_line(const char *s, data_source_e source, OutputSource origin)
 {
     assert(source == USB_NMEA_DATA);
+    parsed_origin = origin;
     parsed = s;
     return false; // Deliberately unknown to the application parser.
 }
-void serial_write_nmea(const char *s, SerialNmeaPort origin) { forwarded = s; forwarded_origin = origin; }
-void nmea_write_wifi(const char *s) { wireless = s; }
+bool serial_port_write(const char *s, SerialNmeaPort destination) { forwarded = s; forwarded_origin = destination; return true; }
+void nmea_write_wifi(const char *s, OutputSource origin) { wireless = s; network_origin = origin; }
 
 static std::string sentence(std::string body, char start = '$')
 {
@@ -173,12 +176,16 @@ static void routing()
 {
     auto unknown = sentence("GPXYZ,unrecognized,type");
     settings.input_usb_host = settings.input_usb = true;
-    settings.forward_nmea_serial_to_wifi = settings.forward_nmea_serial_to_serial = true;
+    settings.output_usb = settings.output_usb_host = true;
+    settings.output_usb_sources = unsigned(OutputSource::usb_host);
+    settings.output_usb_host_sources = unsigned(OutputSource::usb);
     assert(serial_receive_nmea(unknown.c_str(), SerialNmeaPort::usb_host));
     assert(parsed == unknown && forwarded == unknown + "\r\n" && wireless == forwarded);
-    assert(forwarded_origin == SerialNmeaPort::usb_host);
+    assert(forwarded_origin == SerialNmeaPort::usb_device);
+    assert(parsed_origin == OutputSource::usb_host && network_origin == parsed_origin);
     assert(serial_receive_nmea((unknown + "\r\n").c_str(), SerialNmeaPort::usb_device));
-    assert(forwarded_origin == SerialNmeaPort::usb_device && forwarded == unknown + "\r\n");
+    assert(forwarded_origin == SerialNmeaPort::usb_host && forwarded == unknown + "\r\n");
+    assert(parsed_origin == OutputSource::usb && network_origin == parsed_origin);
     parsed.clear(); forwarded.clear(); wireless.clear();
     assert(!serial_receive_nmea("$GPXYZ,corrupt*FF", SerialNmeaPort::usb_host));
     settings.input_usb_host = false;
@@ -187,9 +194,10 @@ static void routing()
     assert(!serial_receive_nmea(unknown.c_str(), SerialNmeaPort::usb_device));
     assert(parsed.empty() && forwarded.empty() && wireless.empty());
     settings.input_usb_host = true;
-    settings.forward_nmea_serial_to_wifi = settings.forward_nmea_serial_to_serial = false;
+    settings.output_usb_sources = settings.output_usb_host_sources = 1;
     assert(serial_receive_nmea(unknown.c_str(), SerialNmeaPort::usb_host));
-    assert(parsed == unknown && forwarded.empty() && wireless.empty());
+    assert(parsed == unknown && forwarded.empty() && wireless == unknown + "\r\n");
+    assert(network_origin == OutputSource::usb_host);
 }
 
 int main()

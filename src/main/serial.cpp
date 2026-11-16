@@ -29,6 +29,7 @@
 #include "serial.h"
 #ifdef CONFIG_IDF_TARGET_ESP32S3
 #include "usb_host_serial.h"
+#include "rs422_serial.h"
 #include "usb_serial_protocol.h"
 #endif
 #include "nmea.h"
@@ -61,7 +62,6 @@
 using arg_list = const std::vector<std::string>;
 
 #ifndef __linux__
-static void nmea_write_serial_internal(const char *buf, int uart=-1);
 
 static void cpu_usage()
 {
@@ -285,7 +285,16 @@ static void get_completion(const arg_list& args, linenoiseCompletions* lc)
 }
 
 static bool set_exec(arg_list &args) {
-    if (args.size() != 3) { printf("usage: set NAME VALUE\n"); return false; }
+    if(args.size() == 2) {
+        const auto names = settings_source_options(args[1]);
+        if(!names.empty()) {
+            printf("usage: set %s SOURCE [SOURCE ...] (or none)\nAllowed sources:", args[1].c_str());
+            for(const auto &name : names) printf(" %s", name.c_str());
+            printf("\nJSON arrays and comma-separated names also work.\n");
+            return true;
+        }
+    }
+    if (args.size() < 3) { printf("usage: set NAME VALUE\n"); return false; }
     std::string name  = args[1];
     if(name == "transmitters") {
         printf("do not use set on transmitters, use transmitter command\n");
@@ -293,6 +302,7 @@ static bool set_exec(arg_list &args) {
     }
     
     std::string value = args[2];
+    for(size_t i = 3; i < args.size(); ++i) value += " " + args[i];
 
     printf("set '%s' = '%s'\n", name.c_str(), value.c_str());
     std::unordered_set<std::string> keys = settings_keys();
@@ -308,6 +318,19 @@ static bool set_exec(arg_list &args) {
     }
 
     return true;
+}
+
+static void set_completion(const arg_list &args, linenoiseCompletions *lc)
+{
+    if(args.size() < 3) { get_completion(args, lc); return; }
+    auto names = settings_source_options(args[1]);
+    if(args.size() == 3) names.emplace_back("none");
+    std::string prefix;
+    for(size_t i = 0; i + 1 < args.size(); ++i) prefix += args[i] + " ";
+    for(const auto &name : names)
+        if(name.starts_with(args.back()) &&
+           std::find(args.begin() + 2, args.end() - 1, name) == args.end() - 1)
+            linenoiseAddCompletion(lc, (prefix + name).c_str());
 }
 
 static bool transmitters_exec(arg_list &args) {
@@ -422,12 +445,13 @@ static const command commands[] = {
     {"reboot", "reboot device",                abort,             NULL, NULL},
 #endif
     {"scan_wifi", "scan wireless networks",    wireless_scan,     NULL, NULL},
-    {"set", "set a setting",                   NULL, set_exec, get_completion},
+    {"set", "set a setting",                   NULL, set_exec, set_completion},
     {"settings_reset", "reset settings",       settings_reset,    NULL, NULL},
     {"transmitters", "configure transmitters", NULL, transmitters_exec,
          transmitters_completion},
     {"uptime",    "how long since booted",     uptime,            NULL, NULL},
 #ifdef CONFIG_IDF_TARGET_ESP32S3
+    {"rs422", "RS422 UART status", []() { printf("RS422 1: %s\nRS422 2: %s\n", rs422_serial_status(0).c_str(), rs422_serial_status(1).c_str()); }, NULL, NULL},
     {"usb_host", "USB host serial status", []() { printf("%s\n", usb_host_serial_status().c_str()); }, NULL, NULL},
 #endif
 };
@@ -458,6 +482,8 @@ bool serial_process_line(const std::string buf) {
 static void linenoise_completion(const char *buf, linenoiseCompletions *lc)
 {
     auto args = split_ws(buf);
+    if(args.size() >= 2 && args[0] == "set" && *buf && isspace(buf[strlen(buf)-1]))
+        args.emplace_back();
     if(args.size() == 0) {
         for (const auto& command : commands)
             linenoiseAddCompletion(lc, command.cmd);
@@ -478,8 +504,10 @@ static void linenoise_completion(const char *buf, linenoiseCompletions *lc)
 #ifdef __linux__
 void serial_setup() { linux_console_setup(linenoise_completion); }
 void serial_poll() { linux_console_poll(); }
-void serial_write_nmea(const char *buf, SerialNmeaPort origin) {
-    if (origin != SerialNmeaPort::usb_device) linux_console_write(buf);
+bool serial_port_write(const char *buf, SerialNmeaPort destination) {
+    if(destination != SerialNmeaPort::usb_device) return false;
+    linux_console_write(buf);
+    return true;
 }
 #else
 #ifdef CONFIG_IDF_TARGET_ESP32S3
@@ -602,8 +630,8 @@ struct SerialLinebuffer {
                 serial_receive_nmea(line.c_str(), SerialNmeaPort::usb_device);
 #else
             line += "\r\n";
-            if(settings.forward_nmea_serial_to_wifi)
-                nmea_write_wifi(line.c_str());
+            if(enabled)
+                nmea_write_wifi(line.c_str(), OutputSource::usb);
 #endif
         }
     }
@@ -629,10 +657,6 @@ struct SerialLinebuffer {
 };
 
 SerialLinebuffer Serial0Buffer(UART_NUM_0, USB_NMEA_DATA);
-#ifdef CONFIG_IDF_TARGET_ESP32S3
-SerialLinebuffer Serial1Buffer(UART_NUM_1, RS422_NMEA_DATA);
-//SerialLinebuffer Serial2Buffer(UART_NUM2, RS422_NMEA_DATA);
-#endif
 
 void serial_setup()
 {
@@ -656,45 +680,7 @@ void serial_setup()
     
 #ifdef CONFIG_IDF_TARGET_ESP32S3
     usb_host_serial_setup();
-#if 0 //TODO: fix this for other serial ports
-    //    Serial0.begin(settings.usb_baud_rate);
-    //    Serial0.setTimeout(0);
-    bool any;
-
-    // usb host serial here
-    Serial0.end();
-    if(settings.input_usb || settings.output_usb) {
-        Serial0.begin(settings.usb_baud_rate);
-        Serial0.setTimeout(0);
-        any = true;
-        extio_set(EXTIO_ENA_NMEA0);
-    } else
-        extio_clr(EXTIO_ENA_NMEA0);
-
-    // TODO: enable power for 422 if either serial is enabled
-    /*
-    Serial1.end();
-    if(settings.rs422_1_baud_rate) {
-        Serial1.begin(settings.rs422_1_baud_rate,
-                      SERIAL_8N1, 15, 2);  //Hardware Serial of ESP32
-        Serial1.setTimeout(0);
-        extio_set(EXTIO_ENA_NMEA1);
-    } else
-        extio_clr(EXTIO_ENA_NMEA1);
-    */
-
-    Serial2.end();
-    if(settings.rs422_2_baud_rate) {
-        extio_set(EXTIO_ENA_NMEA2);
-        Serial2.begin(settings.rs422_2_baud_rate,
-                      SERIAL_8N1, 16, 17);  //Hardware Serial of ESP32
-        Serial2.setTimeout(0);
-        any = true;
-    } else
-        extio_clr(EXTIO_ENA_NMEA2);
-
-    extio_set(EXTIO_ENA_NMEA, any);
-    #endif
+    rs422_serial_setup();
 #endif
 }
 
@@ -702,29 +688,26 @@ void serial_poll() {
 
 #ifdef CONFIG_IDF_TARGET_ESP32S3
     usb_host_serial_poll();
+    rs422_serial_poll();
 #endif
     Serial0Buffer.read(settings.input_usb, true);
-    //Serial1Buffer.read(settings.rs422_1_baud_rate);
-    //    Serial2Buffer.read(settings.rs422_2_baud_rate);
 }
 
-static void nmea_write_serial_internal(const char *buf, int uart)
-{
-    // handle writing to usb host serial
-    if(settings.output_usb && UART_NUM_0 != uart)
-        Serial0Buffer.write(buf);
-
-//    if(settings.rs422_1_baud_rate && &Serial1 != source)
-//        Serial1.printf(buf);
-//    if(settings.rs422_2_baud_rate && &Serial2 != source)
-//        Serial2.printf(buf);
-}
-
-void serial_write_nmea(const char *buf, SerialNmeaPort origin) {
-    nmea_write_serial_internal(buf, origin == SerialNmeaPort::usb_device ? UART_NUM_0 : -1);
+bool serial_port_write(const char *buf, SerialNmeaPort destination) {
+    switch(destination) {
+    case SerialNmeaPort::usb_device: Serial0Buffer.write(buf); return true;
 #ifdef CONFIG_IDF_TARGET_ESP32S3
-    if (origin != SerialNmeaPort::usb_host)
-        usb_host_serial_write(buf);
+    case SerialNmeaPort::usb_host: return usb_host_serial_write(buf);
+    case SerialNmeaPort::rs422_1: return rs422_serial_write(0, buf);
+    case SerialNmeaPort::rs422_2: return rs422_serial_write(1, buf);
 #endif
+    default: return false;
+    }
 }
+#ifndef CONFIG_IDF_TARGET_ESP32S3
+void serial_write_nmea(const char *buf, OutputSource origin) {
+    if(origin != OutputSource::usb && output_source_enabled(settings.output_usb, settings.output_usb_sources, origin))
+        serial_port_write(buf, SerialNmeaPort::usb_device);
+}
+#endif
 #endif

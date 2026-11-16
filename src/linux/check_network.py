@@ -37,7 +37,7 @@ def image_body(path):
         return file.read(width * (height - 24) * 3) # Exclude the changing status/footer.
 
 def start(state, log, *args):
-    return subprocess.Popen([binary, "--headless", "--no-sound", "--no-mdns",
+    return subprocess.Popen([binary, "--headless", "--no-sound", "--no-mdns", "--no-web",
         "--display", "mono", "--run-for", "20", "--data-dir", str(state), *args],
         stdin=subprocess.PIPE, stdout=log, stderr=log)
 
@@ -66,12 +66,12 @@ with tempfile.TemporaryDirectory(prefix="pypilot-network-check.") as directory:
     # Reference image with networking enabled but no incoming instrument data.
     blank = root / "blank.ppm"
     baseline = seed(root, "blank")
-    subprocess.run([binary, "--headless", "--no-sound", "--no-mdns", "--display", "mono",
+    subprocess.run([binary, "--headless", "--no-sound", "--no-mdns", "--no-web", "--display", "mono",
         "--run-for", ".5", "--data-dir", str(baseline), "--screenshot", str(blank)],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True, timeout=5)
 
     with listener() as server, (root / "client.log").open("wb") as log:
-        state = seed(root, "client", output_nmea_tcp_client=True, forward_nmea_serial_to_wifi=True)
+        state = seed(root, "client", output_nmea_tcp_client=True, output_nmea_tcp_client_sources=['wireless', 'usb_device'])
         shot = root / "client.ppm"
         process = start(state, log, "--nmea", f"localhost:{server.getsockname()[1]}", "--screenshot", str(shot))
         try:
@@ -110,7 +110,7 @@ with tempfile.TemporaryDirectory(prefix="pypilot-network-check.") as directory:
         port = reservation.getsockname()[1]
     with (root / "server.log").open("wb") as log:
         state = seed(root, "server", input_nmea_tcp_server=True, output_nmea_tcp_server=True,
-                     nmea_tcp_server_port=port, forward_nmea_serial_to_wifi=True)
+                     nmea_tcp_server_port=port, output_nmea_tcp_server_sources=['wireless', 'usb_device'])
         process = start(state, log)
         try:
             for attempt in range(8):

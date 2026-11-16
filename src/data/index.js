@@ -11,20 +11,65 @@ function gei(id) {
 }
 
 var canvas = gei('canvas');
-const ctx = canvas.getContext('2d');
+const ctx = canvas ? canvas.getContext('2d') : null;
 
 var websocket;
+const networkOutputs = ['output_nmea_pypilot', 'output_nmea_signalk',
+                        'output_nmea_tcp_client', 'output_nmea_tcp_server', 'output_signalk'];
+const wiredOutputs = ['output_usb', 'output_usb_host', 'output_rs422_1', 'output_rs422_2'];
+const allOutputs = [...wiredOutputs, ...networkOutputs];
+const outputSources = {
+    wireless: 'Wireless sensors', usb_device: 'USB Device', usb_host: 'USB Host',
+    rs422_1: 'RS422 1', rs422_2: 'RS422 2',
+    nmea_pypilot: 'pypilot NMEA0183', nmea_signalk: 'signalk-server NMEA0183',
+    nmea_tcp_client: 'TCP client NMEA0183', nmea_tcp_server: 'TCP server NMEA0183'
+};
+function sourcesForOutput(name) {
+    const self = name === 'output_usb' ? 'usb_device' : name.slice(7);
+    return Object.keys(outputSources).filter(source => source !== self &&
+        (wiredOutputs.includes(name) || !source.startsWith('nmea_')));
+}
+function addOutputSources(values, outputs) {
+    for (const name of outputs) {
+        if (!gei(name)) continue;
+        values[name + '_sources'] = sourcesForOutput(name).filter(source => gei(name + '_' + source).checked);
+    }
+}
+
+function showOutputSources() {
+    for (const name of allOutputs)
+        if (gei(name) && gei(name + '_sources'))
+            gei(name + '_sources').hidden = !gei(name).checked;
+}
 // Init web socket when the page loads
 window.addEventListener('load', onload);
 
 function onload(event) {
+    for (const name of allOutputs) {
+        const group = gei(name + '_sources');
+        if (!group) continue;
+        const grid = document.createElement('div');
+        grid.className = 'data-grid';
+        for (const source of sourcesForOutput(name)) {
+            const input = document.createElement('input');
+            input.type = 'checkbox'; input.id = name + '_' + source;
+            input.checked = source === 'wireless';
+            const label = document.createElement('label');
+            label.htmlFor = input.id; label.textContent = outputSources[source];
+            grid.append(input, label);
+        }
+        group.append(grid);
+    }
+    for (const name of allOutputs)
+        if (gei(name)) gei(name).addEventListener('change', showOutputSources);
+    showOutputSources();
     initWebSocket();
 }
 
 var init_timeout = 1;
 function initWebSocket() {
     console.log('Trying to open a WebSocket connection');
-    var gateway = `ws://${window.location.hostname}/ws`;
+    var gateway = `${window.location.protocol === "https:" ? "wss" : "ws"}://${window.location.host}/ws`;
     websocket = new WebSocket(gateway);
     websocket.onopen = onOpen;
     websocket.onclose = onClose;
@@ -128,7 +173,7 @@ function onMessage(event) {
     var data = event.data;
 
     var msg = JSON.parse(data);
-    if('wind' in msg)
+    if('wind' in msg && canvas)
         onWindMessage(msg['wind']);
 
     if('wifi_networks' in msg) {
@@ -151,13 +196,38 @@ function onMessage(event) {
         }        
     }
 
-    if('transmitters' in msg)
+    if('transmitters' in msg && gei('wind_sensors_table'))
         onTransmitters(msg['transmitters']);
     
     for (const [key, value] of Object.entries(msg))
-        setElementValue(key, value);
+        if (!allOutputs.some(name => key === name + '_sources'))
+            setElementValue(key, value);
 
-    if('wifi_mode' in msg)
+    for (const name of allOutputs) {
+        if (!(name + '_sources' in msg)) continue;
+        const selection = new Set(msg[name + '_sources']);
+        for (const source of sourcesForOutput(name))
+            if (gei(name + '_' + source))
+                gei(name + '_' + source).checked = selection.has(source);
+    }
+    showOutputSources();
+
+    if('signalk_addr' in msg) {
+        // Settings send address and port separately; discovery info includes both.
+        const server = msg.signalk_addr && 'signalk_port' in msg
+            ? `${msg.signalk_addr}:${msg.signalk_port}` : msg.signalk_addr;
+        setElementValue('signalk_addr', server);
+        setElementValue('signalk_addr_native', server);
+        const approval = gei('signalk_access_approval');
+        if(approval) {
+            if(server && server !== 'not detected')
+                approval.href = `http://${server}/admin/#/security/access/requests`;
+            else
+                approval.removeAttribute('href');
+        }
+    }
+
+    if('wifi_mode' in msg && gei('wifi_mode'))
         on_wifi_mode();
 }
 
@@ -229,11 +299,14 @@ function onTransmittersWind(msg) {
             table.deleteRow(wind_sensors[mac].rowIndex);
             delete wind_sensors[mac];
         }
+
+    const detected = Object.keys(wind_sensors).length > 0;
+    gei('wind_sensors_empty').hidden = detected;
+    gei('wind_sensors_details').hidden = !detected;
 }
 
 function onTransmitters(msg) {
-    if('wind' in msg)
-        onTransmittersWind(msg['wind']);
+    onTransmittersWind(msg['wind'] || {});
 }
 
 function on_wifi_mode() {
@@ -244,7 +317,7 @@ function on_wifi_mode() {
 
 function fields(ids) {
     return Object.fromEntries(
-        ids.map(id => {
+        ids.filter(id => gei(id)).map(id => {
             const el = gei(id);
 
             let value;
@@ -268,23 +341,31 @@ function on_wifi_settings() {
     post(['wifi_mode', 'ap_ssid', 'ap_psk', 'client_ssid', 'client_psk', 'wifi_channel']);
 }
 
-function on_display_data() {
-    post(['input_usb', 'output_usb', 'usb_baud_rate',
+function on_wired_data() {
+    const values = fields(['input_usb', 'output_usb', 'usb_baud_rate',
           'input_usb_host', 'output_usb_host', 'usb_host_baud_rate',
+          'input_rs422_1', 'output_rs422_1', 'rs422_1_baud_rate',
+          'input_rs422_2', 'output_rs422_2', 'rs422_2_baud_rate']);
+    addOutputSources(values, wiredOutputs);
+    websocket.send(JSON.stringify(values));
+}
+
+function on_wifi_data() {
+    const values = fields(['input_pypilot',
           'input_nmea_pypilot', 'output_nmea_pypilot',
-          //'input_nmea_signalk', 'output_nmea_signalk',
+          'input_nmea_signalk', 'output_nmea_signalk',
           'input_nmea_tcp_client', 'output_nmea_tcp_client', 'nmea_tcp_client_addr',
           'nmea_tcp_client_port',
           'input_nmea_tcp_server', 'output_nmea_tcp_server',
           'nmea_tcp_server_port',
-          //'input_signalk', 'output_signalk',
-          'forward_nmea_serial_to_wifi',
-          'forward_nmea_serial_to_serial',
-          'compensate_wind_with_accelerometer',
-          ]);
+          'input_signalk', 'output_signalk']);
+    addOutputSources(values, networkOutputs);
+    websocket.send(JSON.stringify(values));
+}
 
-    //'compute_true_wind_from_gps',          'compute_true_wind_from_water_speed'
-    //'rs422_1_baud_rate', 'rs422_2_baud_rate',
+function on_computation() {
+    post(['compute_true_wind_from_gps', 'compute_true_wind_from_water',
+          'compensate_wind_with_accelerometer']);
 }
 
 function cmd(cmd) {

@@ -31,6 +31,9 @@ int main(int argc, char **argv)
     assert(rgb.outputs[0].driver == output_driver::tca9535 && rgb.expander_address == 0x24);
     assert(rgb.outputs[4].pin == 6 && rgb.outputs[6].pin == 4);
     assert(rgb.buzzer[0] == 4 && rgb.buzzer[1] == 8 && rgb.rgb_pclk == 21);
+    assert(mono.rs422[0].tx == -1 && rgb.rs422[0].tx == -1);
+    assert(mono.rs422[1].tx == 17 && mono.rs422[1].rx == 16 && !mono.rs422[1].enable);
+    assert(rgb.rs422[1].tx == 17 && rgb.rs422[1].rx == 16 && rgb.rs422[1].enable == EXTIO_ENA_NMEA2);
     assert(mono.keys[1] == 6 && rgb.keys[1] == 6);
     assert(mono.i2c_sda == 40 && rgb.i2c_scl == 41);
     assert(hardware_defaults(0).display == display_driver::jlx256160);

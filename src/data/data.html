@@ -1,4 +1,4 @@
-<!-- Copyright (C) 2024 Sean D'Epagnier <seandepagnier@gmail.com>
+<!-- Copyright (C) 2026 Sean D'Epagnier <seandepagnier@gmail.com>
 
 This Program is free software; you can redistribute it and/or
 modify it under the terms of the GNU General Public
@@ -8,13 +8,21 @@ version 3 of the License, or (at your option) any later version.
 
 <!DOCTYPE html> <html>
 <head><meta name='viewport' content='width=device-width, initial-scale=1.0, user-scalable=no'>
-<title>pypilot mfd</title>
+<title>pypilot mfd - Live Data</title>
 <link rel='stylesheet' type='text/css' href='styles.css'>
+<link rel="stylesheet" href="/navigation.css">
 </head>
 <body>
+<nav class="page-tabs" aria-label="Main navigation">
+  <a href="/">Config</a>
+  <a href="/mfd.html">Display</a>
+  <a href="/alarms.html">Alarms</a>
+  <a href="/data.html" aria-current="page">Live Data</a>
+  <a href="/history.html">History</a>
+</nav>
   <div class='container'>
     <div class='box'>
-      <h2>Display Data</h2>
+      <h2>Live Data</h2>
       <table style='width: 90%;' id='display_data_table'><tr><th>Name</th><th>Value</th><th>Source</th><th>Latency</th></tr></table>
     </div>
   </div>

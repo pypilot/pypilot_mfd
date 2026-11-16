@@ -11,7 +11,7 @@ CC ?= cc
 CCACHE ?= $(shell command -v ccache 2>/dev/null)
 PYTHON ?= python3
 PKG_CONFIG ?= pkg-config
-CPPFLAGS += -Iinclude -I. -I../main -I../../linenoise -DCONFIG_IDF_TARGET_ESP32S3
+CPPFLAGS += -Iinclude -I. -Ibuild -I../main -I../../linenoise -DCONFIG_IDF_TARGET_ESP32S3
 CXXFLAGS ?= -O2 -g
 CXXFLAGS += -std=c++20 -Wall -Wextra -Wno-unused-parameter -Wno-sign-compare -MMD -MP
 CFLAGS ?= -O2 -g
@@ -33,12 +33,12 @@ CPPFLAGS += -DLINUX_MDNS_AVAHI $(shell $(PKG_CONFIG) --cflags avahi-client)
 LDLIBS += $(shell $(PKG_CONFIG) --libs avahi-client)
 endif
 
-SHARED := main draw hardware display menu keys settings history alarm ais utils sensors nmea serial serial_nmea usb_serial_protocol usb_host_serial pypilot_client signalk_protocol zeroconf
-HOST := main platform console audio extio services zeroconf signalk
+SHARED := main draw hardware display menu keys settings history alarm ais utils sensors nmea serial serial_nmea rs422_serial usb_serial_protocol usb_host_serial pypilot_client signalk_protocol zeroconf web_app
+HOST := main platform console audio extio services zeroconf signalk web
 OBJECTS := $(addprefix build/shared/,$(addsuffix .o,$(SHARED))) \
            $(addprefix build/linux/,$(addsuffix .o,$(HOST))) build/linenoise.o
 
-.PHONY: all clean check
+.PHONY: all clean check install-deps
 all: pypilot_mfd
 
 pypilot_mfd: $(OBJECTS)
@@ -63,10 +63,24 @@ build/linenoise.o: ../../linenoise/linenoise.c
 
 build/shared/draw.o: ../main/fonts.h
 
+WEB_ASSETS := $(sort $(wildcard ../data/*.html ../data/*.js ../data/*.css) ../data/favicon.ico)
+build/web_data.h: ../filetoarray.py $(WEB_ASSETS)
+	@mkdir -p $(@D)
+	$(PYTHON) ../filetoarray.py --gzip --output $@ $(WEB_ASSETS)
+
+build/shared/web_app.o: build/web_data.h
+
+# Debian/Ubuntu. Run as: sudo make install-deps (or sudo make -C linux install-deps).
+install-deps:
+	apt-get update
+	apt-get install -y build-essential pkg-config ccache freeglut3-dev libgl1-mesa-dev libglu1-mesa-dev libboost-dev libcurl4-openssl-dev libsdl2-dev libavahi-client-dev avahi-daemon python3 python3-pil python3-websocket
+
 check: pypilot_mfd
 	$(PYTHON) check.py
 	$(PYTHON) check_network.py
 	$(PYTHON) check_signalk.py
+	$(PYTHON) check_signalk_output.py
+	$(PYTHON) check_web.py
 
 clean:
 	$(RM) pypilot_mfd

@@ -5,7 +5,7 @@
 # License as published by the Free Software Foundation; either
 # version 3 of the License, or (at your option) any later version.
 
-idf_component_register(SRCS "accel.cpp" "ais.cpp" "alarm.cpp" "buzzer.cpp" "display.cpp" "draw.cpp" "extio.cpp" "hardware.cpp" "history.cpp" "keys.cpp" "main.cpp" "menu.cpp" "nmea.cpp" "pypilot_client.cpp" "sensors.cpp" "serial.cpp" "serial_nmea.cpp" "usb_host_serial.cpp" "usb_serial_protocol.cpp" "settings.cpp" "signalk.cpp" "signalk_protocol.cpp" "utils.cpp" "web.cpp" "wireless.cpp" "zeroconf.cpp" "../../sensors/common/dhcp.c" "../../linenoise/linenoise.c"
+idf_component_register(SRCS "accel.cpp" "ais.cpp" "alarm.cpp" "buzzer.cpp" "display.cpp" "draw.cpp" "extio.cpp" "hardware.cpp" "history.cpp" "keys.cpp" "main.cpp" "menu.cpp" "nmea.cpp" "pypilot_client.cpp" "sensors.cpp" "serial.cpp" "serial_nmea.cpp" "rs422_serial.cpp" "usb_host_serial.cpp" "usb_serial_protocol.cpp" "settings.cpp" "signalk.cpp" "signalk_protocol.cpp" "utils.cpp" "web.cpp" "web_app.cpp" "wireless.cpp" "zeroconf.cpp" "../../sensors/common/dhcp.c" "../../linenoise/linenoise.c"
 	INCLUDE_DIRS "." "../../linenoise"  REQUIRES arduino nvs_flash esp_http_server esp_lcd esp_psram app_update usb
 )
 

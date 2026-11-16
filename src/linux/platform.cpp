@@ -411,6 +411,7 @@ void linux_write_screenshot(const std::string &path)
 
 void linux_shutdown()
 {
+    linux_web_shutdown();
     linux_signalk_shutdown();
     mdns_shutdown();
     linux_console_shutdown();

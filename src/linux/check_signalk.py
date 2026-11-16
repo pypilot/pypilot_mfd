@@ -145,7 +145,7 @@ with tempfile.TemporaryDirectory(prefix='mfd-signalk-check.') as directory, cont
         (state/'settings.json').write_text(json.dumps(settings))
         log = state/'run.log'
         with log.open('w') as output:
-            process = subprocess.Popen([binary,'--headless','--no-sound','--no-mdns','--display',profile,
+            process = subprocess.Popen([binary,'--headless','--no-sound','--no-mdns','--no-web','--display',profile,
                 '--data-dir',str(state),'--trace-data','--run-for',str(duration),'--screenshot',str(state/'screen.ppm')],stdin=subprocess.PIPE,stdout=output,stderr=output)
         return process, log
     try:

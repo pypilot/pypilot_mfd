@@ -31,21 +31,9 @@
 #include "sensors.h"
 #include "serial.h"
 #include "wireless.h"
-#ifdef CONFIG_IDF_TARGET_ESP32S3
-#include "web_data.h"
-#else
-#include "data.h"
-#endif
+#include "web_app.h"
 #include "utils.h"
 #include "zeroconf.h"
-
-// TODO: fix these to put in separate header or file
-void settings_read(rapidjson::Document &s);
-rapidjson::StringBuffer settings_json();
-
-using PrettyWriter = rapidjson::PrettyWriter<rapidjson::StringBuffer>;
-
-void sensors_write_transmitters(PrettyWriter &writer, bool info);
 
 #define TAG "web"
 
@@ -53,70 +41,6 @@ static httpd_handle_t server;
 static std::unordered_set<int> ws_clients, ws_data_clients;
 static uint64_t last_wifi_network_time;
 static std::string wifi_networks_json = "{}";
-
-static std::string json_current()
-{
-    rapidjson::StringBuffer buffer;
-    rapidjson::Writer<rapidjson::StringBuffer> writer(buffer);
-
-    writer.SetMaxDecimalPlaces(2);
-    writer.StartObject(); {
-        writer.Key("wind");
-        writer.StartObject(); {
-            writer.Key("direction");
-            float dir = lpwind_dir;
-            if(std::isnan(dir) || std::isinf(dir))
-                writer.Null();
-            else
-                writer.Double(dir);
-            writer.Key("knots");
-            writer.Double(wind_knots);
-
-            writer.Key("accel");
-            writer.StartObject(); {
-                writer.Key("x");
-                writer.Double(accel_x);
-                writer.Key("y");
-                writer.Double(accel_y);
-                writer.Key("z");
-                writer.Double(accel_z);
-            }
-            writer.EndObject();
-        }
-        writer.EndObject();
-    }
-    writer.EndObject();
-
-    return buffer.GetString();
-}
-
-static std::string json_display_data() {
-    rapidjson::StringBuffer buffer;
-    rapidjson::Writer<rapidjson::StringBuffer> writer(buffer);
-
-    writer.SetMaxDecimalPlaces(2);
-    float value;
-    std::string source;
-    uint64_t time, t0 = esp_timer_get_time();
-    writer.StartObject();
-    for(int i=0; i<DISPLAY_COUNT; i++)
-        if(display_data_get((display_item_e)i, value, source, time)) {
-            std::string name = display_get_item_label((display_item_e)i);
-            writer.Key(name.c_str());
-            writer.StartObject(); {
-                writer.Key("value");
-                writer.Double(value);
-                writer.Key("source");
-                writer.String(source.c_str());
-                writer.Key("latency");
-                writer.Uint64((t0 - time) / 1000);
-            }
-            writer.EndObject();
-        }
-    writer.EndObject();
-
-    return buffer.GetString();
-}
 
 static std::string get_ip() {
     esp_netif_t *netif = esp_netif_get_handle_from_ifkey(settings.wifi_mode == "ap"
@@ -131,51 +55,6 @@ static std::string get_ip() {
         return ips;
     }
     return "<unknown>";
-}
-
-static std::string json_settings()
-{
-    rapidjson::StringBuffer s = settings_json();
-    return s.GetString();
-}
-
-static std::string json_info()
-{
-    rapidjson::StringBuffer s;
-    rapidjson::Writer<rapidjson::StringBuffer> writer(s);
-    writer.StartObject();
-
-#define SR(KEY, VALUE) writer.Key(KEY); writer.String(VALUE.c_str());
-
-    SR("version", float_to_str(VERSION, 2));
-    SR("pypilot_addr", (pypilot_discovered==2 ? settings.pypilot_addr : std::string("not detected")));
-
-    SR("signalk_addr", (signalk_discovered==2 ? (settings.signalk_addr + ":" + int_to_str(settings.signalk_port)) : std::string("not detected")));
-    SR("ip_address", get_ip());
-#ifdef CONFIG_IDF_TARGET_ESP32S3
-    SR("usb_host_status", usb_host_serial_status());
-#endif
-      
-#undef SR
-    writer.EndObject();
-    
-    return s.GetString();
-}
-
-static std::string json_sensors()
-{
-    rapidjson::StringBuffer buffer;
-    PrettyWriter w(buffer);
-    w.SetMaxDecimalPlaces(2);
-    w.StartObject();
-    w.Key("transmitters");
-    sensors_write_transmitters(w, true);
-#ifdef CONFIG_IDF_TARGET_ESP32S3
-    w.Key("usb_host_status");
-    w.String(usb_host_serial_status().c_str());
-#endif
-    w.EndObject();
-    return buffer.GetString();
 }
 
 static esp_err_t send_ws(int fd, const char *msg) {
@@ -198,8 +77,8 @@ static void ws_add_client(std::unordered_set<int> &clients, int fd)
         return;
     }
 
-    if(send_ws(fd, json_settings().c_str()) != ESP_OK ||
-       send_ws(fd, json_info().c_str()) != ESP_OK ||
+    if(send_ws(fd, web_settings_json().c_str()) != ESP_OK ||
+       send_ws(fd, web_info_json(get_ip()).c_str()) != ESP_OK ||
        send_ws(fd, wifi_networks_json.c_str()) != ESP_OK)
         ESP_LOGW(TAG, "send to fd=%d failed", fd);
     else
@@ -284,47 +163,17 @@ static esp_err_t ws_handler(httpd_req_t *req)
         buf[frame.len] = 0;
         ESP_LOGI(TAG, "recv from fd=%d: %s", fd, (char *)buf);
 
-        rapidjson::Document s;
-        s.Parse((char*)buf);
-        if(s.HasMember("command")) {
-            ESP_LOGI(TAG, "command");
-            const rapidjson::Value &value = s["command"];
-            if(value.IsString())
-                serial_process_line(value.GetString());
-        }
-
-        settings_read(s);
-        settings_store(); // TODO:  defer/delay storing?
+        std::string error;
+        if(!web_apply_message(reinterpret_cast<char *>(buf), error))
+            send_ws(fd, web_error_json(error).c_str());
     }
     return ESP_OK;
-}
-
-static bool endswith(const char *name, const char *str) {
-    int len = strlen(name);
-    int slen = strlen(str);
-    if(slen > len)
-        return false;
-    return !strcmp(name+len-slen, str);
 }
 
 static esp_err_t display_pages_handler(httpd_req_t *req)
 {
-#ifdef CONFIG_IDF_TARGET_ESP32S3
-    std::string pages = "";
-    for(std::vector<page_info>::iterator it = display_pages.begin(); it!=display_pages.end(); it++) {
-        std::string cn(1, it->name);
-        pages += "<span><input type='checkbox' name='" + cn + "' id='page" + cn + "'";
-        if(it->enabled)
-            pages += " checked";
-        pages += "><label for='page" + cn + "'><b>";
-        pages += it->name;
-        pages += "</b> " + it->description + "</label></span>\n";
-    }
-    httpd_resp_sendstr(req, pages.c_str());
-#else
-    httpd_resp_sendstr(req, "");
-#endif
-    return ESP_OK;
+    httpd_resp_set_type(req, "text/html");
+    return httpd_resp_sendstr(req, web_display_pages_html().c_str());
 }
 
 static esp_err_t update_handler(httpd_req_t *req)
@@ -412,52 +261,19 @@ static esp_err_t canonical_handler(httpd_req_t *req)
 
 static esp_err_t root_handler(httpd_req_t *req)
 {
-    char path[128];
-    strncpy(path, req->uri, sizeof(path));
-    path[sizeof path - 1] = 0;
-
-    char *q = strchr(path, '?');
-    if (q)
-        *q = 0;
-
-    if(!strcmp(path, "/"))
-        strcpy(path, "/index.html");
-    
-    unsigned int i, num_files = (sizeof data_files)/(sizeof *data_files);
-    for(i = 0; i<num_files; i++) {
-        if(!strcmp(path+1, data_files[i].path))
-            break;
+    WebAsset asset = web_asset(req->uri);
+    if(!asset.data) {
+        httpd_resp_set_status(req, "404 Not Found");
+        return httpd_resp_sendstr(req, "file not found");
     }
-        
-    if(i == num_files) {
-        httpd_resp_sendstr(req, "file not found");
-        ESP_LOGW(TAG, "did not find %s", path);
-        return ESP_OK;
-    }
-    
-    int size = data_files[i].size;
-    const char *data = data_files[i].data;
-
-    const int max_len = 1024;
     httpd_resp_set_hdr(req, "Content-Encoding", "gzip");
-
-    if(endswith(path, ".html"))
-        httpd_resp_set_type(req, "text/html");
-    else if(endswith(path, ".js"))
-        httpd_resp_set_type(req, "text/javascript");
-    else if(endswith(path, ".css"))
-        httpd_resp_set_type(req, "text/css");
-    else
-        httpd_resp_set_type(req, "text/plain");
-
-    for (int off = 0; off < size; ) {
-        int chunk = size - off;
-        if (chunk > max_len) chunk = max_len;
-        httpd_resp_send_chunk(req, data + off, chunk);
-        off += chunk;
+    httpd_resp_set_type(req, asset.content_type);
+    for(size_t off = 0; off < asset.size;) {
+        size_t size = std::min(size_t(1024), asset.size - off);
+        esp_err_t error = httpd_resp_send_chunk(req, asset.data + off, size);
+        if(error != ESP_OK) return error;
+        off += size;
     }
-
-    // End response
     return httpd_resp_send_chunk(req, NULL, 0);
 }
 
@@ -560,7 +376,7 @@ void web_poll() {
 
     if(ws_clients.size())
     {
-        std::string s = json_current();
+        std::string s = web_current_json();
         if(!s.empty())
             ws_broadcast_text(ws_clients, s.c_str());
     }
@@ -572,7 +388,7 @@ void web_poll() {
     last_client_update = t;
 
     if(ws_clients.size())
-        ws_broadcast_text(ws_clients, json_sensors().c_str());
+        ws_broadcast_text(ws_clients, web_sensors_json().c_str());
 
     if(last_wifi_network_time && t - last_wifi_network_time > 1000000ULL) {
         if(ws_clients.size())
@@ -581,7 +397,7 @@ void web_poll() {
     }
     
     if(ws_data_clients.size())
-        ws_broadcast_text(ws_data_clients, json_display_data().c_str());
+        ws_broadcast_text(ws_data_clients, web_display_data_json().c_str());
 }
 
 void web_update_wifi_networks() {

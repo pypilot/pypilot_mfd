@@ -107,7 +107,9 @@ and runs the actual instrument pages, menus and console in a GLUT window:
 Use --pypilot auto for mDNS discovery and pypilot/NMEA input, or
 --pypilot openplotter.local to select a server. See linux/README for networking,
 keyboard controls, sound, piped NMEA, settings storage and automated checks.
-The web interface and Signal K JSON/WebSocket transport remain deferred.
+Signal K input and the HTTP/WebSocket interface are supported. The web server
+listens on port 9000 by default; use --web-port to override it. Run
+sudo make -C linux install-deps for the Debian/Ubuntu build dependencies.
 
 USB host serial (ESP32-S3)
 -------------------------
@@ -161,11 +163,39 @@ rebooting; initialization faults require a reboot after correcting the cause.
 
 Input accepts '$' and '!' sentences with checksums, up to 255 bytes excluding
 CR/LF. Unknown sentence types can be forwarded unchanged (with CRLF framing).
-Enable forward_nmea_serial_to_serial and the destination's output setting to
-bridge USB host and USB device/UART0. The origin port is excluded. NMEA from
-UART0 bypasses the console editor's character echo. The existing
-forward_nmea_serial_to_wifi option forwards to enabled network outputs.
-Both USB ports use the existing USB data source priority in the display.
+Each destination's Output has its own list of source inputs to forward. USB
+Device, USB Host, RS422 1 and RS422 2 are independent destinations and sources;
+an input is never echoed to its own port. Wired outputs can also select raw
+pypilot NMEA0183, signalk-server NMEA0183, TCP client NMEA0183 and TCP server
+NMEA0183. Network outputs accept only selected wired inputs and wireless sensors.
+Native pypilot/Signal K inputs are not translated to serial NMEA. UART0 NMEA
+bypasses the console editor's character echo. See linux/README for readable JSON
+source arrays and console commands. The former global forwarding checkbox is
+replaced by per-output selections. Both USB inputs keep USB NMEA display priority.
+
+RS422 UARTs
+-----------
+RS422 input/output default off. Enable either switch and select a baud rate to
+power the port; zero baud disables it. The console 'rs422' command and Config
+page show availability/faults. Changes apply without reboot, discarding partial
+input and old queued output. RX uses checksum-validated bounded framing; TX uses
+an IDF ring buffer with a conservative free-space check to avoid blocking the
+rendering loop when the serial link is full. Congestion drops complete sentences.
+
+Both current S3 boards populate RS422 2 on UART2, TX GPIO17 and RX GPIO16.
+RS422 1 is not fitted (confirmed); GPIO2/15 belong to the monochrome LCD and are
+never assigned to UART1. Pin mappings and optional load-switch enables are in
+hardware_config.rs422, ready for future board overrides. RGB powers the shared
+NMEA regulator through EXTIO_ENA_NMEA (TCA9535 P07) and port 2 through
+EXTIO_ENA_NMEA2 (P04). Mono uses GPIO14 for its single transceiver supply.
+DE and /RE are hardwired for full-duplex RS422; no software direction switching.
+This UART bring-up has been built and mock-tested, not verified electrically.
+
+Schematic observations for physical testing: in the current RGB netlist,
+ADM2587E U16 RxD pin 4 shares the switched VCC/DE net; check that connection on
+the prototype if receive stays high. The mono main schematic does not currently
+instantiate 422.kicad_sch; its TX2/RX2/RS422_PWR labels match the separate sheet,
+but the complete inter-sheet connection needs verification in hardware.
 
 USB callbacks copy data into bounded queues, and a worker handles blocking
 control/bulk transfers. The application loop parses complete sentences. On

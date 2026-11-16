@@ -11,6 +11,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <sstream>
 
 #include <esp_log.h>
 #ifndef __linux__
@@ -151,6 +152,48 @@ static bool read_field(uint8_t& x, const rapidjson::Value& v) {
     return false;
 }
 
+static bool read_field(OutputSources &x, const rapidjson::Value &v, unsigned allowed)
+{
+    unsigned mask = 0;
+    if(v.IsUint()) { // Migrate previously saved numeric selections.
+        mask = v.GetUint();
+    } else if(v.IsArray()) {
+        for(const auto &value : v.GetArray()) {
+            if(!value.IsString()) return false;
+            unsigned bit = 0;
+            for(const auto &entry : output_source_names)
+                if(value == entry.name) bit = unsigned(entry.source);
+            if(!bit) return false;
+            mask |= bit;
+        }
+    } else return false;
+    if(mask & ~allowed) return false;
+    x = mask;
+    return true;
+}
+
+template<typename T, typename... Args>
+static unsigned source_mask(const T &, Args...) { return 0; }
+static unsigned source_mask(const OutputSources &, unsigned allowed) { return allowed; }
+
+static unsigned source_options_mask(const std::string &key)
+{
+#define SOURCE_OPTIONS(type, name, def, ...) \
+    if(key == #name) return source_mask(settings.name __VA_OPT__(,) __VA_ARGS__);
+    SETTINGS_FIELDS(SOURCE_OPTIONS)
+#undef SOURCE_OPTIONS
+    return 0;
+}
+
+std::vector<std::string> settings_source_options(const std::string &key)
+{
+    unsigned allowed = source_options_mask(key);
+    std::vector<std::string> result;
+    for(const auto &entry : output_source_names)
+        if(allowed & unsigned(entry.source)) result.emplace_back(entry.name);
+    return result;
+}
+
 static bool read_field(SettingsChoice& x, const rapidjson::Value& v) {
     if(v.IsString()) {
         x.set(v.GetString());
@@ -163,6 +206,7 @@ void settings_read(rapidjson::Document &s)
 {
 #ifdef CONFIG_IDF_TARGET_ESP32S3
     const int previous_host_baud = settings.usb_host_baud_rate;
+    const int previous_rs422_baud[] = {settings.rs422_1_baud_rate, settings.rs422_2_baud_rate};
 #endif
 #define VISIT_FIELD(type, name, def, ...)        \
     if(s.HasMember(#name))                       \
@@ -184,6 +228,16 @@ void settings_read(rapidjson::Document &s)
 #ifdef CONFIG_IDF_TARGET_ESP32S3
     if (!usb_serial_baud_valid(settings.usb_host_baud_rate))
         settings.usb_host_baud_rate = usb_serial_baud_valid(previous_host_baud) ? previous_host_baud : 38400;
+    int *rates[] = {&settings.rs422_1_baud_rate, &settings.rs422_2_baud_rate};
+    for(int i = 0; i < 2; ++i)
+        if(!usb_serial_baud_valid(*rates[i])) *rates[i] = previous_rs422_baud[i];
+
+    // Preserve the former USB device/host bridge when loading an older file.
+    if(s.HasMember("forward_nmea_serial_to_serial") &&
+       s["forward_nmea_serial_to_serial"].IsBool() && s["forward_nmea_serial_to_serial"].GetBool()) {
+        if(!s.HasMember("output_usb_sources")) settings.output_usb_sources.mask |= unsigned(OutputSource::usb_host);
+        if(!s.HasMember("output_usb_host_sources")) settings.output_usb_host_sources.mask |= unsigned(OutputSource::usb);
+    }
 #endif
 
     const std::string &loglevel = settings.loglevel;
@@ -227,6 +281,14 @@ static void write_field(int x, PrettyWriter &w)
     w.Int(x);
 }
 
+static void write_field(OutputSources x, PrettyWriter &w)
+{
+    w.StartArray();
+    for(const auto &entry : output_source_names)
+        if(x.mask & unsigned(entry.source)) w.String(entry.name);
+    w.EndArray();
+}
+
 /* return stringbuffer wtih complete */
 rapidjson::StringBuffer settings_json()
 {
@@ -240,8 +302,10 @@ rapidjson::StringBuffer settings_json()
     w.String(MAGIC);
 
 #define VISIT_FIELD(type, name, def, ...)            \
-        w.Key(#name);                            \
-        write_field(settings.name, w);
+        if(strcmp(#name, "signalk_token")) {        \
+            w.Key(#name);                          \
+            write_field(settings.name, w);         \
+        }
     SETTINGS_FIELDS(VISIT_FIELD)
 #undef VISIT_FIELD
 
@@ -279,7 +343,7 @@ static bool settings_load_suffix(std::string suffix="")
         
         if (got != 1) return false;
         
-        ESP_LOGD(TAG, "READ SETTINGS %ld %d %s", n, got, data.data());
+        ESP_LOGD(TAG, "READ SETTINGS %ld bytes", n);
         if(s.Parse(data.data()).HasParseError())
             ESP_LOGE(TAG, "settings file '%s' invalid/corrupted, will ignore data", filename.c_str());
         else
@@ -339,7 +403,7 @@ void settings_reset() {
 
 static bool settings_write(const char *cdata, int len, std::string suffix="")
 {
-    ESP_LOGD(TAG, "WRITE SETTINGS %s", cdata);
+    ESP_LOGD(TAG, "WRITE SETTINGS %d bytes", len);
     std::string filename = settings_filename + suffix;
     FILE *f = fopen(filename.c_str(), "wb");
     if(!f) {
@@ -496,13 +560,43 @@ bool settings_set_value(const std::string &key, const std::string &value) {
         return false;
     }
 
-    if(!set_by_existing_type(s[key.c_str()], value, s.GetAllocator())) {
+    const unsigned allowed = source_options_mask(key);
+    if(allowed) {
+        rapidjson::Document list;
+        const auto first = value.find_first_not_of(" \t");
+        if(first != std::string::npos && value[first] == '[') {
+            if(list.Parse(value.c_str()).HasParseError()) return false;
+        } else {
+            list.SetArray();
+            std::string names = value;
+            std::replace(names.begin(), names.end(), ',', ' ');
+            std::istringstream in(names);
+            std::string name;
+            while(in >> name) {
+                if(name == "none" && list.Empty()) {
+                    if(in >> name) return false;
+                    break;
+                }
+                rapidjson::Value item;
+                item.SetString(name.c_str(), list.GetAllocator());
+                list.PushBack(item, list.GetAllocator());
+            }
+        }
+        OutputSources selection;
+        if(!read_field(selection, list, allowed)) {
+            printf("Allowed sources for %s:", key.c_str());
+            for(const auto &name : settings_source_options(key)) printf(" %s", name.c_str());
+            printf(" (or none)\n");
+            return false;
+        }
+        s[key.c_str()].CopyFrom(list, s.GetAllocator());
+    } else if(!set_by_existing_type(s[key.c_str()], value, s.GetAllocator())) {
         ESP_LOGI(TAG, "settings_set_value failed %s", key.c_str());
         return false;
     }
 
 #ifdef CONFIG_IDF_TARGET_ESP32S3
-    if (key == "usb_host_baud_rate" &&
+    if ((key == "usb_host_baud_rate" || key == "rs422_1_baud_rate" || key == "rs422_2_baud_rate") &&
         (!s[key.c_str()].IsInt() || !usb_serial_baud_valid(s[key.c_str()].GetInt())))
         return false;
 #endif

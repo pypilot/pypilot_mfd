@@ -26,6 +26,9 @@ struct linux_options {
     bool start_menu = false;
     bool network = true;
     bool mdns = true;
+    bool web = true;
+    std::string web_bind = "0.0.0.0";
+    int web_port = 9000;
     double scale = 0;
     double run_for = 0;
     int rotation = -1;
@@ -42,6 +45,7 @@ extern linux_options host_options;
 void linux_initialize(int argc, char **argv);
 void linux_shutdown();
 void linux_signalk_shutdown();
+void linux_web_shutdown();
 void linux_request_quit();
 bool linux_running();
 bool linux_poll();

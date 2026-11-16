@@ -28,6 +28,9 @@ static void usage()
          "  --pypilot HOST|auto  Use this pypilot (or discover it), including NMEA\n"
          "  --signalk HOST[:PORT]|auto  Receive Signal K (default port 3000)\n"
          "  --nmea HOST[:PORT]   Receive NMEA over TCP (default port 10110)\n"
+         "  --web-port PORT      HTTP/WebSocket port (default 9000; 0 chooses a free port)\n"
+         "  --web-bind ADDRESS   Listen address (default 0.0.0.0; use 127.0.0.1 for localhost)\n"
+         "  --no-web             Disable the HTTP/WebSocket server\n"
          "  --no-mdns           Disable automatic service discovery\n"
          "  --no-network        Disable all network connections and discovery\n"
          "  --no-sound           Disable the sound-card buzzer\n"
@@ -108,6 +111,13 @@ int main(int argc, char **argv)
                 }
                 if (host_options.nmea_host.empty()) throw std::runtime_error("Missing NMEA host");
             }
+            else if (arg == "--web-port") {
+                double port = number(next());
+                if (port < 0 || port > 65535 || port != int(port)) throw std::runtime_error("Web port must be 0..65535");
+                host_options.web_port = int(port);
+            }
+            else if (arg == "--web-bind") host_options.web_bind = next();
+            else if (arg == "--no-web") host_options.web = false;
             else if (arg == "--no-mdns") host_options.mdns = false;
             else if (arg == "--no-network") host_options.network = false;
             else if (arg == "--screenshot") host_options.screenshot = std::filesystem::absolute(next());

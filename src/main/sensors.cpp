@@ -418,9 +418,9 @@ void sensors_water_update(uint8_t mac[6], float speed, float depth, float temper
     nmea_send(buf);
 
     if (settings.output_signalk) {
-        signalk_send("navigation.speedThroughWater", wt.speed);
+        signalk_send("navigation.speedThroughWater", wt.speed * .514444f);
         signalk_send("environment.depth.belowSurface", wt.depth);
-        signalk_send("environment.water.temperature", wt.temperature);
+        signalk_send("environment.water.temperature", wt.temperature + 273.15f);
     }
 
     display_data_update(WATER_SPEED, wt.speed, ESP_DATA);
@@ -450,7 +450,7 @@ void sensors_air_update(uint8_t mac[6], float pressure, float rel_humidity, floa
     if (settings.output_signalk) {
         signalk_send("environment.outside.pressure", wt.pressure * 100000);
         signalk_send("environment.outside.relativeHumidity", wt.rel_humidity / 100);
-        signalk_send("environment.outside.temperature", wt.temperature);
+        signalk_send("environment.outside.temperature", wt.temperature + 273.15f);
         signalk_send("electrical.batteries.house.voltage", wt.battery_voltage);
     }
 

@@ -5,52 +5,22 @@ modify it under the terms of the GNU General Public
 License as published by the Free Software Foundation; either
 version 3 of the License, or (at your option) any later version.
 -->
+<!DOCTYPE html>
+<html><head><meta name='viewport' content='width=device-width, initial-scale=1.0'>
+<title>pypilot mfd - Display</title><link rel='stylesheet' href='styles.css'>
+<link rel="stylesheet" href="/navigation.css">
+</head>
+<body>
+<nav class="page-tabs" aria-label="Main navigation">
+  <a href="/">Config</a>
+  <a href="/mfd.html" aria-current="page">Display</a>
+  <a href="/alarms.html">Alarms</a>
+  <a href="/data.html">Live Data</a>
+  <a href="/history.html">History</a>
+</nav>
+<div class='container'>
 
-    <div class='box'>
-      <h2>Data Configuration</h2>
-        <div class='col2-grid'>
-          <span>USB data host (NMEA0183)</span>
-          <span>
-            <input type='checkbox' id='input_usb_host'><label for='input_usb_host'>Input</label>
-            <input type='checkbox' id='output_usb_host'>
-            <label for='output_usb_host'>Output</label>
-            <select id='usb_host_baud_rate'>
-              <option value='0'>Auto</option>
-              <option value='4800'>4800</option>
-              <option value='9600'>9600</option>
-              <option value='19200'>19200</option>
-              <option value='38400'>38400</option>
-              <option value='57600'>57600</option>
-              <option value='115200'>115200</option>
-              <option value='230400'>230400</option>
-            </select>
-          </span>
-          <span>USB host status</span>
-          <span id='usb_host_status'>Waiting for status</span>
-          <span>USB host power</span>
-          <span>Always on. Disable Input and Output for power only. Auto baud needs incoming NMEA; use a manual rate for output-only devices.</span>
-          <span>RS422 1 data (NMEA0183)</span>
-          <div>
-            <select id='rs422_1_baud_rate'>
-              <option value='0'>Disable</option>
-              <option value='4800'>4800</option>
-              <option value='38400'>38400</option>
-              <option value='115200'>115200</option>
-            </select>
-          </div>
-          <span>RS422 2 data (NMEA0183)</span>
-          <div>
-            <select id='rs422_2_baud_rate'>
-              <option value='0'>Disable</option>
-              <option value='4800'>4800</option>
-              <option value='38400'>38400</option>
-              <option value='115200'>115200</option>
-            </select>
-          </div>
-          <input type='checkbox' id='forward_nmea_serial_to_serial' />
-          <label for='forward_nmea_serial_to_serial'>Forward nmea serial to serial </label>
-        </div>
-    </div>
+
     <div class='box'>
       <h2>Display Pages</h2>
         <div class='col3-grid'>
@@ -105,21 +75,10 @@ version 3 of the License, or (at your option) any later version.
         </div>
     </div>
 </div>
-<h3><a href='/update.html'>Update Software</a></h4>
 
-<h4><a href='/data.html'>View Current Display Data</a></h4>
-<h4><a href='/history.html'>View History of Display Data</a></h4>
-<h4><a href='/alarms.html'>Configure Alarms</a></h4>
 
 <h5>pypilot multi-function display</hf>
+<script type='text/javascript' src='index.js'></script>
 <script type='text/javascript' src='mfd.js'></script>
 
-          <input type='checkbox' id='input_usb'><label for='input_usb'>Input</label>
-
-          <span><input type='checkbox' id='compute_true_wind_from_gps'><label for='output_wifi'>Compute True Wind from GPS</label></span>
-          <span>
-            <input type='checkbox' id='compute_true_wind_from_water' />
-            <label for='compute_true_wind_from_water_speed'>Compute True Wind from Water Speed</label>
-          </span>
-
-          
+</body></html>

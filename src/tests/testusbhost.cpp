@@ -108,6 +108,13 @@ int main()
         },
         [&] {
             assert(port.state == ready && mock_rate == 9600);
+            assert(usb_host_serial_write(line.c_str()));
+            settings.output_usb_host_sources = unsigned(OutputSource::rs422_2);
+            usb_host_serial_poll();
+        },
+        [&] {
+            assert(port.state == ready && mock_rate == 9600);
+            assert(mock_sent.size() == 1); // Old-route TX cannot cross a source-list edit.
             unplug();
         },
         [&] { assert(port.state == waiting && !mock_open && !port.accepting); }

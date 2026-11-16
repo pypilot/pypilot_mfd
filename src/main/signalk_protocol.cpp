@@ -205,3 +205,175 @@ std::string signalk_websocket_endpoint(const std::string &discovery)
     if(url.compare(0, 5, "ws://") && url.compare(0, 6, "wss://")) return "";
     return url + (url.find('?') == std::string::npos ? "?" : "&") + "subscribe=none";
 }
+
+#ifdef __linux__
+#include <random>
+#else
+#include <esp_random.h>
+#endif
+
+std::string signalk_client_uuid()
+{
+    uint8_t bytes[16];
+#ifdef __linux__
+    std::random_device random;
+    for(auto &byte : bytes) byte = random();
+#else
+    esp_fill_random(bytes, sizeof bytes);
+#endif
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    char id[37];
+    snprintf(id, sizeof id, "%02x%02x%02x%02x-%02x%02x-%02x%02x-%02x%02x-%02x%02x%02x%02x%02x%02x",
+             bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7],
+             bytes[8], bytes[9], bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15]);
+    return id;
+}
+
+std::string signalk_access_request(const std::string &client_id)
+{
+    rapidjson::StringBuffer buffer;
+    rapidjson::Writer<rapidjson::StringBuffer> w(buffer);
+    w.StartObject();
+    w.Key("clientId"); w.String(client_id.c_str());
+    w.Key("description"); w.String("pypilot_mfd");
+    w.Key("permissions"); w.String("readwrite");
+    w.EndObject();
+    return buffer.GetString();
+}
+
+SignalKAccessReply signalk_access_reply(const std::string &json)
+{
+    SignalKAccessReply result;
+    rapidjson::Document doc;
+    if(doc.Parse(json.data(), json.size()).HasParseError() || !doc.IsObject()) return result;
+    const auto &reply = doc.HasMember("contents") && doc["contents"].IsObject() ? doc["contents"] : doc;
+    if(reply.HasMember("href") && reply["href"].IsString()) {
+        std::string href = reply["href"].GetString();
+        const std::string prefix = href.compare(0, 21, "/signalk/v1/requests/") == 0 ?
+            "/signalk/v1/requests/" : "/signalk/v1/access/requests/";
+        // Poll only this server's access endpoint, never a supplied external URL.
+        if(href.compare(0, prefix.size(), prefix) == 0 && href.size() > prefix.size() &&
+           href.find_first_of("\r\n?#", prefix.size()) == std::string::npos && href.find("..") == std::string::npos)
+            result.href = href;
+    }
+    if(reply.HasMember("accessRequest") && reply["accessRequest"].IsObject()) {
+        const auto &access = reply["accessRequest"];
+        if(access.HasMember("permission") && access["permission"].IsString()) {
+            std::string permission = access["permission"].GetString();
+            if(permission == "DENIED") result.state = SignalKAccessReply::denied;
+            else if(permission == "APPROVED" && access.HasMember("token") && access["token"].IsString() &&
+                    access["token"].GetStringLength()) {
+                result.state = SignalKAccessReply::approved;
+                result.token = access["token"].GetString();
+            }
+        }
+    } else if(reply.HasMember("state") && reply["state"].IsString() &&
+              !strcmp(reply["state"].GetString(), "PENDING")) result.state = SignalKAccessReply::pending;
+    return result;
+}
+
+void SignalKOutput::put(const std::string &path, float value, int64_t now)
+{
+    if(!std::isfinite(value) || path.empty() || path.size() > 160) return;
+    if(values.size() >= 64 && !values.count(path)) return;
+    values[path] = {value, now};
+}
+
+void SignalKOutput::instrument(int item, float value, int64_t now)
+{
+    if(item == LATITUDE || item == LONGITUDE) {
+        if(std::abs(value) > (item == LATITUDE ? 90 : 180)) return;
+        put(item == LATITUDE ? "navigation.position.latitude" : "navigation.position.longitude", value, now);
+    } else if(item == PITCH || item == HEEL)
+        put(item == PITCH ? "navigation.attitude.pitch" : "navigation.attitude.roll", value / degrees, now);
+    else if(item != ROUTE_INFO) {
+        for(const auto &m : mappings)
+            if(m.item == item) {
+                if(item == WIND_ANGLE || item == TRUE_WIND_ANGLE)
+                    value = std::remainder(value, 360.0f);
+                put(m.path, (value - m.offset) / m.scale, now);
+                return;
+            }
+    }
+}
+
+std::string SignalKOutput::take(const std::string &source, int64_t now)
+{
+    for(auto it = values.begin(); it != values.end();)
+        if(now - it->second.time > 5000000) it = values.erase(it);
+        else ++it;
+    if(values.empty()) return {};
+    rapidjson::StringBuffer buffer;
+    rapidjson::Writer<rapidjson::StringBuffer> w(buffer);
+    w.SetMaxDecimalPlaces(8);
+    w.StartObject(); w.Key("context"); w.String("vessels.self");
+    w.Key("updates"); w.StartArray(); w.StartObject();
+    w.Key("$source"); w.String(source.c_str());
+    w.Key("values"); w.StartArray();
+    size_t count = 0;
+    auto object = [&](const char *path, const char *a, const char *b, bool require_both) {
+        auto ia = values.find(std::string(path) + "." + a), ib = values.find(std::string(path) + "." + b);
+        if((ia == values.end() && ib == values.end()) || (require_both && (ia == values.end() || ib == values.end()))) return;
+        w.StartObject(); w.Key("path"); w.String(path); w.Key("value"); w.StartObject();
+        if(ia != values.end()) { w.Key(a); w.Double(ia->second.value); values.erase(ia); }
+        if(ib != values.end()) { w.Key(b); w.Double(ib->second.value); values.erase(ib); }
+        w.EndObject(); w.EndObject(); ++count;
+    };
+    object("navigation.position", "latitude", "longitude", true);
+    object("navigation.attitude", "pitch", "roll", false);
+    for(auto it = values.begin(); it != values.end();) {
+        const auto &v = *it;
+        // An incomplete position cannot be published as independent subpaths.
+        if(v.first.compare(0, 20, "navigation.position.") == 0) { ++it; continue; }
+        w.StartObject(); w.Key("path"); w.String(v.first.c_str()); w.Key("value"); w.Double(v.second.value); w.EndObject();
+        it = values.erase(it);
+        ++count;
+    }
+    w.EndArray(); w.EndObject(); w.EndArray(); w.EndObject();
+    return count ? buffer.GetString() : std::string();
+}
+
+#include <cerrno>
+#include <fcntl.h>
+#include <unistd.h>
+
+#ifdef __linux__
+static const char *token_filename = "signalk-token";
+#else
+static const char *token_filename = "/storage/signalk-token";
+#endif
+
+std::string signalk_load_token()
+{
+    FILE *file = fopen(token_filename, "rb");
+    if(!file) return {};
+    char buffer[8193];
+    size_t length = fread(buffer, 1, sizeof buffer, file);
+    bool valid = !ferror(file) && length < sizeof buffer;
+    fclose(file);
+    if(!valid) return {};
+    std::string token(buffer, length);
+    while(!token.empty() && (token.back() == '\n' || token.back() == '\r')) token.pop_back();
+    return token;
+}
+
+bool signalk_store_token(const std::string &token)
+{
+    if(token.empty()) return unlink(token_filename) == 0 || errno == ENOENT;
+    std::string temporary = std::string(token_filename) + ".tmp";
+    int fd = open(temporary.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    if(fd < 0) return false;
+    size_t written = 0;
+    while(written < token.size()) {
+        ssize_t n = write(fd, token.data() + written, token.size() - written);
+        if(n < 0 && errno == EINTR) continue;
+        if(n <= 0) break;
+        written += n;
+    }
+    bool ok = written == token.size();
+    if(close(fd) != 0) ok = false;
+    if(ok) ok = rename(temporary.c_str(), token_filename) == 0;
+    if(!ok) unlink(temporary.c_str());
+    return ok;
+}

@@ -6,6 +6,14 @@ NMEA TCP client/server, pypilot client and Signal K decoder.
 Linux-specific code supplies the window, stdin/stdout, clock, sound and virtual
 I/O. ESP32 rendering loops are unchanged by the Linux platform support.
 
+On Debian/Ubuntu, install the build and test dependencies from this directory:
+
+    sudo make install-deps
+
+Or from src/: sudo make -C linux install-deps. This runs apt-get update/install
+for the compiler, Boost, OpenGL/freeglut, curl, SDL2, Avahi, ccache, Pillow and
+the Python WebSocket test client. Avahi discovery uses the system avahi-daemon.
+
 Build from src/:
 
     make -C linux
@@ -13,7 +21,7 @@ Build from src/:
     linux/pypilot_mfd --display mono --demo
 
 Dependencies: a C++20 compiler, make, freeglut/OpenGL development libraries,
-Python 3, Pillow and libcurl 7.86 or newer built with WebSocket support
+Boost development headers, Python 3, Pillow and libcurl 7.86 or newer built with WebSocket support
 (libcurl4-openssl-dev on Debian/Ubuntu). The existing src/font.ttf must be available; fonts.h is
 generated automatically. SDL2 development libraries enable optional audio.
 If SDL2 is absent, the client builds without sound. To explicitly disable it
@@ -61,6 +69,9 @@ Useful options:
     --signalk auto        Discover and receive Signal K instrument data
     --signalk HOST:PORT   Use a particular Signal K server (default port 3000)
     --nmea HOST:PORT       Receive another TCP NMEA stream (default port 10110)
+    --web-port 9000       HTTP/WebSocket server port (default 9000)
+    --web-bind 127.0.0.1  Listen on localhost only (default all IPv4 interfaces)
+    --no-web              Disable the HTTP/WebSocket listener
     --no-mdns             Disable discovery; use configured addresses
     --no-network          Disable all networking, including discovery
     --help                 List all options
@@ -99,7 +110,9 @@ For example:
 The pypilot protocol uses TCP 23322; its NMEA stream uses TCP 20220. The native
 pypilot client receives instruments whenever input_pypilot is enabled (the
 default), including data for ordinary instrument pages and history. Set it
-false to disconnect the direct client independently of NMEA. To view the
+false to disconnect the direct client independently of NMEA. This switch is
+also on the web Config page under WIFI Data, in the pypilot section.
+To view the
 pypilot statistics page W immediately, enter this in the console:
 
     set cur_page 22
@@ -114,7 +127,7 @@ NMEA server, for example:
     set output_nmea_tcp_server true
 
 The server listens on all IPv4 interfaces and accepts up to five clients.
-Serial/stdin forwarding to network outputs uses forward_nmea_serial_to_wifi.
+Serial/stdin forwarding uses the USB data selection beneath each network Output.
 As on the device, receiving TCP sentences parses instrument data; it does not
 automatically relay those sentences to other sockets or back to their sender.
 
@@ -140,8 +153,7 @@ this location. The EEPROM file provides persistent history through the same
 history backend interface as the device. It does not simulate flash timing
 or electrical failures.
 
-The HTTP/WebSocket server, ESP-NOW and real serial-port access are not
-implemented in this build. Signal K's NMEA TCP
+ESP-NOW and real serial-port access are not implemented in this build. Signal K's NMEA TCP
 stream can use the shared NMEA settings. There is no accelerometer; automatic
 rotation defaults to zero.
 initArduino is inert. The ESP identity/flash summary is simulated as an
@@ -170,7 +182,7 @@ For a repeatable rendering run and a portable pixmap screenshot:
 The headless path runs app_main() and the same renderer; it omits window
 presentation. Screenshots have the native framebuffer dimensions.
 
-Signal K input
+Signal K input and output
 
     linux/pypilot_mfd --signalk auto
     linux/pypilot_mfd --signalk openplotter.local:3000
@@ -191,9 +203,56 @@ WebSocket endpoint via /signalk, subscribes to supported own-vessel instrument
 paths, and converts SI values to the MFD's units. Server timestamps also
 supply the clock/UTC mapping for history when NMEA is not supplying time. HTTP, DNS and WebSocket work
 run in a background thread; decoded values enter the shared display/history
-on the application thread. Authenticated read access can use signalk_token;
+on the application thread. Authenticated read access uses signalk-token;
 anonymous read access works with OpenPlotter's default configuration. TLS
-certificates are verified. Linux does not publish sensor data or request tokens.
+certificates are verified.
+
+Enable Signal K Output to request read/write access. The Config page's
+"access approval" link opens the discovered server's access-requests page;
+approve the request named pypilot_mfd there. Input continues while approval
+is pending. The client stores the token in signalk-token in its data directory
+(owner read/write only), not settings.json. The ESP uses /storage/signalk-token
+on LittleFS. Client identity and server/request metadata remain in settings.
+Denied requests wait until Output is toggled off and on; expired credentials
+request approval again. Turning both Signal K switches off disconnects it.
+
+Each Output has its own source list, shown only when that Output is checked.
+Disabling Output preserves the list across restarts. Wireless sensors are selected
+by default. Wired Data has separate USB Device, USB Host, RS422 1 and RS422 2
+sections. Network outputs offer these four wired inputs plus wireless sensors.
+Wired outputs also offer the four raw network NMEA inputs, excluding their own
+physical port. Network NMEA inputs cannot be forwarded to other network outputs.
+Native pypilot and native Signal K inputs are never converted to serial NMEA.
+
+Source selections are compact masks in memory but readable JSON arrays on disk
+and over the web, for example:
+    "output_usb_sources": ["wireless", "usb_host", "rs422_2", "nmea_pypilot"]
+All source names are wireless, usb_device, usb_host, rs422_1, rs422_2,
+nmea_pypilot, nmea_signalk, nmea_tcp_client and nmea_tcp_server. The last four
+refer exclusively to NMEA0183 connections, not native pypilot or Signal K.
+The console accepts names separated by spaces or commas, or a JSON array:
+    set output_usb_sources usb_host rs422_2 nmea_pypilot
+    set output_usb_sources ["wireless", "usb_host"]
+    get output_usb_sources
+    set output_usb_sources none
+    set output_usb_sources
+The last command lists the sources allowed for that output; Tab completes source
+names. Invalid names and self-routing are rejected without changing the list.
+Older numeric selections migrate to arrays when saved. The former serial-to-serial
+switch migrates to the USB peer selections if no per-port selections are present.
+
+Linux stdin/stdout represent USB Device. Physical USB Host and RS422 remain
+unavailable on Linux; their configuration and forwarding policy are shared with
+the ESP build. Both USB inputs retain USB NMEA display priority; RS422 inputs
+retain RS422 NMEA priority regardless of forwarding selections.
+
+NMEA TCP outputs forward selected serial sentences unchanged, including unknown
+types. Native Signal K converts the measurements the MFD's NMEA parser understands
+to SI units, with source pypilot_mfd. The server's default NMEA port 10110 is
+read-only; its Output controls routing in the MFD, but sending there also requires
+a server configured to accept it. Native Signal K output uses approved access.
+Queued measurements expire after five seconds, so reconnecting or approving
+access does not replay an old backlog.
 
 For each measurement the existing priority order is retained for ESP, USB NMEA,
 RS422 NMEA and computed values. Network inputs then rank as NMEA, direct pypilot,
@@ -209,7 +268,51 @@ The footer shows NMEA, PY and SK separately. --trace-data emits:
 
 make -C linux check includes local mock HTTP/WebSocket, NMEA and pypilot peers:
 all eight network-input combinations, fragmented frames, ping interleaving,
-stale-source fallback, recovery, runtime disable and USB precedence. It needs
-localhost TCP port 23322 free. make -C tests check includes Signal K parser tests.
-The ESP transport remains deferred; the shared decoder builds for ESP, but
-this change enables Signal K polling on Linux only.
+stale-source fallback, recovery, runtime disable and USB precedence, plus
+access requests, token storage/reuse, output-only mode, source selections and blocking network relays.
+It needs localhost TCP ports 23322, 20220 and 10110 free.
+make -C tests check includes Signal K parser tests.
+The ESP transport uses the same approval parser, token file and output conversion.
+It builds successfully, but polling is still enabled only on Linux; enabling
+and testing the ESP transport on hardware remains separate work.
+
+Web interface
+
+The HTTP and WebSocket server starts with the application. Open:
+
+    http://localhost:9000/
+
+Use --web-port PORT to select another port, or --web-port 0 to have the OS
+choose a free port; the actual listening address/port is printed at startup.
+--web-bind accepts a numeric IPv4 or IPv6 address. The default 0.0.0.0 also
+allows access from other devices on the LAN. --no-web disables the listener;
+--no-network disables it along with the other networking. A bind failure
+reports the address and error and exits; choose another port for a second MFD.
+
+The same settings, instrument and alarm pages are embedded in the Linux and
+ESP binaries. The Linux Makefile generates build/web_data.h directly from
+../data/*.html, *.js, *.css and favicon.ico using filetoarray.py --gzip.
+Editing an asset and running make regenerates the header and relinks the
+binary. No asset files are opened at runtime: the server sends the stored
+gzip bytes and Content-Encoding: gzip for the browser to decompress.
+
+/ serves the original instrument/network page. /mfd.html configures display
+settings and pages, /alarms.html configures alarms, and /data.html shows the
+selected instrument values, sources and latency. /ws carries settings,
+commands and direct-instrument status; /ws_data carries display readings.
+The existing wind widget still uses the direct ESP-NOW instrument globals;
+it does not switch to NMEA/pypilot/Signal K wind data in this change.
+History web support is still deferred. Firmware uploads to /update return
+501 on Linux. Wi-Fi scanning/AP configuration does not configure the host OS.
+
+Boost.Beast/Asio handle HTTP/WebSocket traffic in one background thread.
+Application commands and settings changes are processed in web_poll() on the
+main application thread, using the shared web_app.cpp functions. Input,
+client counts and output queues are bounded; slow clients cannot block the
+renderer. Shutdown closes clients and joins the thread. Browser settings
+changes persist in the selected --data-dir, just like console changes.
+
+make check includes check_web.py: all embedded gzip assets, response headers,
+settings persistence, live data, commands, multiple clients, fragmented and
+oversized messages, reconnects, slow HTTP peers and shutdown with open clients.
+The test uses an ephemeral localhost port and an isolated settings directory.

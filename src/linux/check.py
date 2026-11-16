@@ -71,7 +71,16 @@ with tempfile.TemporaryDirectory(prefix="pypilot-linux-check.") as directory:
     require("\n6\n" in run(state, data="get wifi_channel\n").stdout, "Setting did not survive restart")
     require(run(state, data="get wifi_channel\n" * 100).stdout.splitlines().count("6") == 100,
             "Burst input lost buffered lines")
-    print("PASS console: commands, CRLF, backspace, EOF, bursts and persistence")
+    result = run(state, data='set output_usb_sources\nset output_usb_sources usb_host rs422_2 nmea_pypilot\nget output_usb_sources\n')
+    require("Allowed sources:" in result.stdout, "Source-list console help missing")
+    require(json.loads((state / "settings.json").read_text())["output_usb_sources"] ==
+            ["usb_host", "rs422_2", "nmea_pypilot"], "Named console sources did not persist")
+    result = run(state, data='set output_usb_sources ["wireless", "usb_host"]\n')
+    require(json.loads((state / "settings.json").read_text())["output_usb_sources"] ==
+            ["wireless", "usb_host"], "JSON source-list command failed")
+    result = run(state, data='set output_usb_sources none\n')
+    require(json.loads((state / "settings.json").read_text())["output_usb_sources"] == [], "Clearing source list failed")
+    print("PASS console: commands, CRLF, backspace, EOF, bursts, readable source lists and persistence")
 
     blank = root / "blank.ppm"
     valid = root / "valid.ppm"
@@ -89,7 +98,7 @@ with tempfile.TemporaryDirectory(prefix="pypilot-linux-check.") as directory:
     print("PASS piped NMEA: real parser/rendering, dated GPS input and checksum rejection")
 
     unknown = sentence("GPXYZ,unknown,type")
-    result = run(root / "forward", data="set forward_nmea_serial_to_serial true\n" + unknown + "usb_host\n")
+    result = run(root / "forward", data="set output_usb_host_sources usb_device\n" + unknown + "usb_host\n")
     require(unknown.strip() not in result.stdout and "Rejected NMEA" not in result.stderr,
             "Unknown valid NMEA was rejected or echoed to its origin")
     require("USB host hardware is not available" in result.stdout, "Linux USB stub was bypassed")
@@ -129,7 +138,7 @@ with tempfile.TemporaryDirectory(prefix="pypilot-linux-check.") as directory:
         os.write(master, b"\x1b[") # Split arrow-key sequence across application frames.
         time.sleep(.08)
         os.write(master, b"A\r")
-        wait_for(lambda: output_lines().count(b"6") >= 2)
+        wait_for(lambda: output_lines().count(b"6") >= 2 and transcript.endswith(b"> "))
         os.write(master, b"\x03")
         process.wait(timeout=3)
         require(process.returncode == 0, process.stderr.read().decode())

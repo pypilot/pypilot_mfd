@@ -32,7 +32,3 @@ void accel_read() {
     display_set_mirror_rotation(0);
 }
 extern "C" void dhcp_set_captiveportal_url() {}
-void web_setup() {}
-void web_poll() {}
-void web_update_wifi_networks() {}
-void web_clear_websockets() {}

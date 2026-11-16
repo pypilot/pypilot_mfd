@@ -161,6 +161,31 @@ static void backpressure()
     close(pair[0]);
 }
 
+static void input_setting()
+{
+    int pair[2];
+    assert(socketpair(AF_UNIX, SOCK_STREAM, 0, pair) == 0);
+    assert(net_nonblocking(pair[0]) && net_nonblocking(pair[1]));
+    settings.pypilot_addr = "127.0.0.1";
+    settings.input_pypilot = true;
+    pypilot_client.host = settings.pypilot_addr;
+    pypilot_client.sock = pair[0];
+    const char *reading = "imu.pitch=42\n";
+    assert(send(pair[1], reading, strlen(reading), 0) == ssize_t(strlen(reading)));
+    until([&] { pypilot_client_poll(); return instruments_received[PITCH] == 42; });
+    assert(pypilot_client.connected() && pypilot_client.map.count("imu.pitch"));
+
+    settings.input_pypilot = false;
+    pypilot_client_poll();
+    assert(pypilot_client.sock < 0 && pypilot_client.map.empty());
+    char data[128];
+    assert(recv(pair[1], data, sizeof data, 0) == 0); // Actual EOF at the peer.
+    clock_us += 10000000;
+    pypilot_client_poll();
+    assert(pypilot_client.sock < 0); // Disabled clients must not reconnect.
+    close(pair[1]);
+}
+
 int main()
 {
     instruments_and_settings();
@@ -168,6 +193,7 @@ int main()
     parser_and_eof();
     connect_and_reconnect();
     backpressure();
+    input_setting();
     alarm(0);
-    puts("PASS pypilot: framing, EOF, connect/reconnect, watches, refusal, short writes and backpressure");
+    puts("PASS pypilot: framing, EOF, connect/reconnect, watches, refusal, short writes, backpressure and input disable");
 }

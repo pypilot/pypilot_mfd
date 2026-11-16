@@ -36,7 +36,7 @@ for filename in args.files:
     fname = fname.removesuffix(".gz")
     varname = fname.replace('.', '_')
 
-    print('const char ' + varname + '[] = {');
+    print('const unsigned char ' + varname + '[] = {');
     for byte in data:
         sys.stdout.write('0x%x, ' % byte);
     print('};')
@@ -48,7 +48,7 @@ print('')
 print('struct data_file {')
 print('    const char *path;')
 print('    int size;')
-print('    const char *data;')
+print('    const unsigned char *data;')
 print('};')
 
 print('')

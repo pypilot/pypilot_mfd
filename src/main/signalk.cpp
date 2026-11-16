@@ -6,7 +6,7 @@
  * version 3 of the License, or (at your option) any later version.
  */
 
-#include <map>
+#include <atomic>
 
 #include "rapidjson/document.h"
 #include "rapidjson/writer.h"
@@ -27,13 +27,15 @@
 #include "zeroconf.h"
 #include "utils.h"
 #include "history.h"
+#include "wireless.h"
 
 #pragma GCC diagnostic ignored "-Wmissing-field-initializers"
 
-//std::string token = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJkZXZpY2UiOiJweXBpbG90X21mZC0wMzgyMjQ2OTg4MCIsImlhdCI6MTcxMTY5MDA0MCwiZXhwIjoxNzQzMjQ3NjQwfQ.T-g3vkQMz5e6lbp9UGNEZgo6mEJex0i8eOeOUGUCGOI";
-std::string access_url;
-std::string ws_url;
-std::string uid;
+static std::string ws_url, output_status = "Disabled";
+static bool access_denied;
+static std::atomic<bool> disconnected{false};
+static std::atomic<bool> access_expired{false};
+static SignalKOutput output;
 
 esp_websocket_client_handle_t ws_h;
 
@@ -62,100 +64,56 @@ static void signalk_disconnect()
     esp_websocket_client_destroy(ws_h);
     ws_h = 0;
     decoder.reset();
-}
-
-std::string random_number_string(int n)
-{
-    std::string ret;
-    for(int i=0; i<n; i++)
-        ret += int_to_str(random(10));
-    return ret;
+    disconnected = false;
 }
 
 static void request_access()
 {
-    // avoid requesting access too often
-    uint64_t t0 = esp_timer_get_time();
-    static uint64_t request_time;
-    if(t0 - request_time < 5000000ULL)
-        return;
-    request_time = t0;
-
-    //printf("signalk request access\n");
-
-    if(!access_url.length()) {
-        HTTPClient client;
-        client.begin(settings.signalk_addr.c_str(), settings.signalk_port, "/signalk/v1/access/requests");
-        client.addHeader("Content-Type", "application/x-www-form-urlencoded");
-
-        uid = "pypilot_mfd-" + random_number_string(11);
-        String x = uid.c_str();
-        int code = client.POST("clientId="+x+"&description=pypilot_mfd");
-        if(code != 202 && code != 400) {
-            printf("signalk http request failed to post %s:%d %d\n", settings.signalk_addr.c_str(), settings.signalk_port, code);
-            settings.output_signalk = false;
-        } else {
-            String response = client.getString();
-            //printf("signalk http response %s\n", response.c_str());
-            rapidjson::Document s;
-            if(s.Parse(response.c_str()).HasParseError() || !s.IsObject() || !s.HasMember("contents")) {
-                printf("signalk failed to parse reply to post of signalk access requiest %s\n", response.c_str());
-            } else {
-                const rapidjson::Value &contents = s["contents"];
-                if(!contents.IsObject() || !contents.HasMember("statusCode") || !contents["statusCode"].IsInt()) {
-                    printf("signalk invalid response to access request %s\n", response.c_str());
-                } else {
-                    int code = contents["statusCode"].GetInt();
-                    if((code == 202 || code == 400) && contents.HasMember("href")) {
-                        access_url = contents["href"].GetString();
-                        printf("signalk access url %s\n", access_url.c_str());
-                    } else {
-                        printf("signalk invalid status code or packet %s\n", response.c_str());
-                    }
-                }
-            }
-        }
-        client.end();
-        return;
-    }
-
+    if(access_denied || !settings.signalk_token.empty()) return;
+    uint64_t now = esp_timer_get_time();
+    static uint64_t last;
+    if(last && now - last < 5000000ULL) return;
+    last = now;
+    bool posting = settings.signalk_access_url.empty();
     HTTPClient client;
-    String x = settings.signalk_addr.c_str();
-    String y = access_url.c_str();
-    client.begin(x, settings.signalk_port, y);
-    int code = client.GET();
-    if(code != 200) {
-        printf("signalk http get access url failed %d\n", code);
-        settings.output_signalk = false;
-    } else {
-        String response = client.getString(); // TODO change http client to not use arduino strings
-        //printf("HTTP GET response %s %d\n", response.c_str(), code);
-        rapidjson::Document s;
-        if(s.Parse(response.c_str()).HasParseError() || !s.IsObject() || !s.HasMember("state")) {
-            printf("signalk http response invalid %s\n", response.c_str());
-            uid = "";
-        } else {
-            std::string state = s["state"].GetString();
-            if(state == "COMPLETED") {
-                if(s.HasMember("accessRequest")) {
-                    const rapidjson::Value &access = s["accessRequest"];
-                    if(access.HasMember("permission") && access.HasMember("token")) {
-                        if(access["permission"].GetString() == std::string("APPROVED")) {
-                            printf("signalk got new token!");
-                            //store token, close signalk (to reconnect with token)
-                            settings.signalk_token = access["token"].GetString();
-                        }
-                        signalk_disconnect();
-                    } else
-                        printf("invalid response to accessRequest: %s\n", response.c_str());
-                } else {
-                    //printf("FAILED REQUEST, tryihng agin\n");
-                    access_url = "";
-                }
-            }
-        }
-    }
+    client.setConnectTimeout(1000);
+    client.setTimeout(1000);
+    client.begin(settings.signalk_addr.c_str(), settings.signalk_port,
+                 posting ? "/signalk/v1/access/requests" : settings.signalk_access_url.c_str());
+    int code;
+    if(posting) {
+        client.addHeader("Content-Type", "application/json");
+        std::string request = signalk_access_request(settings.signalk_client_id);
+        code = client.POST(String(request.c_str()));
+    } else code = client.GET();
+    std::string body = client.getString().c_str();
     client.end();
+    if(posting && code == 404) {
+        settings.signalk_token = "none";
+        signalk_disconnect();
+    } else if(!posting && code == 404) {
+        settings.signalk_access_url.clear();
+        settings_store();
+    } else {
+        auto reply = signalk_access_reply(body);
+        if((code == 200 || code == 202 || code == 400) && reply.state == SignalKAccessReply::pending) {
+            if(posting && !reply.href.empty()) {
+                settings.signalk_access_url = reply.href;
+                settings_store();
+            }
+            output_status = "Awaiting access approval";
+        } else if(code == 200 && reply.state == SignalKAccessReply::approved) {
+            settings.signalk_token = reply.token;
+            settings.signalk_access_url.clear();
+            settings_store();
+            signalk_disconnect();
+        } else if(reply.state == SignalKAccessReply::denied || code == 403) {
+            access_denied = true;
+            settings.signalk_access_url.clear();
+            settings_store();
+            output_status = "Access denied; turn Output off and on to retry";
+        } else output_status = "Access request failed; retrying";
+    }
 }
 
 std::string websocket_buffer;
@@ -170,7 +128,7 @@ static void websocket_event_handler(void *handler_args, esp_event_base_t base, i
         break;
     case WEBSOCKET_EVENT_DISCONNECTED:
         printf("WEBSOCKET_EVENT_DISCONNECTED\n");
-        signalk_disconnect();
+        disconnected = true;
         break;
     case WEBSOCKET_EVENT_DATA:
     {
@@ -206,8 +164,13 @@ static void websocket_event_handler(void *handler_args, esp_event_base_t base, i
 #endif
     } break;
     case WEBSOCKET_EVENT_ERROR:
+    {
+        auto *data = static_cast<esp_websocket_event_data_t *>(event_data);
+        int code = data ? data->error_handle.esp_ws_handshake_status_code : 0;
+        if(code == 401 || code == 403) access_expired = true;
         printf("WEBSOCKET_EVENT_ERROR");
         break;
+    }
     }
 }
 
@@ -259,7 +222,7 @@ static void signalk_connect()
         return;
     }
 
-    ws_url = v1["signalk-ws"].GetString();
+    ws_url = signalk_websocket_endpoint(payload);
 
     if(ws_url.empty()) {
         printf("signlk ws_url empty\n");
@@ -272,8 +235,8 @@ static void signalk_connect()
     //ws_cfg.uri = "ws://10.10.10.1:3000/signalk/v1/stream";
     //ws_cfg.uri = "ws://10.10.10.66:12345/signalk/v1/stream";
 
-    if(!settings.signalk_token.empty()) {
-        headerstring = "Authorization: JWT ";
+    if(!settings.signalk_token.empty() && settings.signalk_token != "none") {
+        headerstring = "Authorization: Bearer ";
         headerstring += settings.signalk_token;
         headerstring += "\r\n";
         ws_cfg.headers = (char*)headerstring.c_str();
@@ -292,60 +255,90 @@ static void signalk_connect()
     printf("signalk web sock complete\n");
 }
 
-std::map<std::string, float> skupdates;
 void signalk_send(std::string key, float value)
 {
-    skupdates[key] = value;
+    if(output_source_enabled(settings.output_signalk, settings.output_signalk_sources, OutputSource::wireless))
+        output.put(key, value, esp_timer_get_time());
 }
+
+void signalk_send_instrument(int item, float value, OutputSource origin)
+{
+    if(output_source_enabled(settings.output_signalk, settings.output_signalk_sources & local_output_sources, origin))
+        output.instrument(item, value, esp_timer_get_time());
+}
+
+std::string signalk_output_status() { return output_status; }
 
 void signalk_poll()
 {
-    if(!settings.input_signalk && !settings.output_signalk) {
+    static bool token_loaded, previous_output, previous_input;
+    static int previous_sources = -1;
+    static std::string disk_token, server;
+    static uint64_t retry_token_save;
+    if(!token_loaded) {
+        disk_token = signalk_load_token();
+        if(!disk_token.empty()) settings.signalk_token = disk_token;
+        token_loaded = true;
+    }
+    bool store = false;
+    if(access_expired.exchange(false) && !settings.signalk_token.empty()) {
         signalk_disconnect();
-        return;
+        settings.signalk_token.clear(); settings.signalk_access_url.clear();
+        access_denied = false;
+        store = true;
     }
-
-    if(!ws_h) {
-        signalk_connect();
-        return;
+    std::string desired_server = settings.signalk_addr + ":" + int_to_str(settings.signalk_port);
+    if(server != desired_server) {
+        signalk_disconnect(); output.clear();
+        server = desired_server;
+        signalk_connect_time = 0;
+        access_denied = false;
     }
-
-    if (!esp_websocket_client_is_connected(ws_h))
-        return;
-
-    if(!settings.output_signalk)
-        return;
-    
-    if(settings.signalk_token.length() && !skupdates.empty()) {
-        rapidjson::StringBuffer s;
-        rapidjson::Writer<rapidjson::StringBuffer> w(s);
-        w.StartObject(); {
-            w.Key("updates");
-            w.StartArray(); {
-                w.StartObject(); {
-                    w.Key("$source");
-                    w.String("pypilot_mfd");
-                    w.Key("values");
-                    w.StartArray();
-                    for(std::map<std::string, float>::iterator it = skupdates.begin(); it != skupdates.end(); it++) {
-                        w.StartObject();
-                        w.Key("path");
-                        w.String(it->first.c_str());
-                        w.Key("value");
-                        w.Double(it->second);
-                        w.EndObject();
-                    }
-                    w.EndArray();
-                }
-                w.EndObject();
-            }
-            w.EndArray();
+    if(settings.output_signalk != previous_output) {
+        access_denied = false; output.clear();
+        previous_output = settings.output_signalk;
+    }
+    if(settings.output_signalk_sources != previous_sources) {
+        output.clear();
+        previous_sources = settings.output_signalk_sources;
+    }
+    if(!settings.signalk_addr.empty() && (settings.output_signalk || !settings.signalk_token.empty())) {
+        if(!settings.signalk_auth_server.empty() && settings.signalk_auth_server != server) {
+            settings.signalk_token.clear(); settings.signalk_access_url.clear();
         }
-        w.EndObject();
-
-        //printf("SIGNALK try SEND?! %s\n", payload.c_str());
-        esp_websocket_client_send_text(ws_h, s.GetString(), s.GetSize(), portMAX_DELAY);
-        skupdates.clear();
-    } else
-        request_access();
+        if(settings.signalk_auth_server != server) { settings.signalk_auth_server = server; store = true; }
+        if(settings.output_signalk && settings.signalk_client_id.empty()) {
+            settings.signalk_client_id = signalk_client_uuid(); store = true;
+        }
+    }
+    if(store) settings_store();
+    if(disconnected) signalk_disconnect(); // Never destroy a client in its event callback.
+    if(!wireless_network_available() || (!settings.input_signalk && !settings.output_signalk) || settings.signalk_addr.empty()) {
+        signalk_disconnect(); output.clear();
+        output_status = settings.output_signalk ? "Waiting for Signal K server" : "Disabled";
+        return;
+    }
+    if(settings.output_signalk) request_access();
+    else output_status = "Disabled";
+    if(settings.signalk_token != disk_token && esp_timer_get_time() >= retry_token_save) {
+        if(signalk_store_token(settings.signalk_token)) disk_token = settings.signalk_token;
+        else {
+            printf("Signal K: could not store signalk-token\n");
+            retry_token_save = esp_timer_get_time() + 5000000;
+        }
+    }
+    if(!ws_h) { signalk_connect(); return; }
+    if(!esp_websocket_client_is_connected(ws_h)) return;
+    if(settings.input_signalk != previous_input) {
+        previous_input = settings.input_signalk;
+        signalk_subscribe();
+    }
+    if(!settings.output_signalk || settings.signalk_token.empty()) return;
+    output_status = "Output authorized";
+    static uint64_t last_output;
+    uint64_t now = esp_timer_get_time();
+    if(now - last_output < 200000) return;
+    last_output = now;
+    std::string delta = output.take("pypilot_mfd", now);
+    if(!delta.empty()) esp_websocket_client_send_text(ws_h, delta.c_str(), delta.size(), pdMS_TO_TICKS(100));
 }

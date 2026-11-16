@@ -25,6 +25,10 @@
 #include "history.h"
 #include "serial.h"
 #include "wireless.h"
+#include "signalk.h"
+#ifdef CONFIG_IDF_TARGET_ESP32S3
+#include "usb_serial_protocol.h"
+#endif
 
 #define TAG "nmea"
 
@@ -65,7 +69,7 @@ static const char *comma(const char *start, int count)
     return start;
 }
 
-bool nmea_parse_line(const char *line, data_source_e source)
+bool nmea_parse_line(const char *line, data_source_e source, OutputSource origin)
 {
     //printf("nmea parse line %d %s\n", source, line);
     // check checksum
@@ -90,20 +94,29 @@ bool nmea_parse_line(const char *line, data_source_e source)
     if(line[0] == '!') // probably AIS
         return ais_parse_line(line, source);
 
+    bool output = output_source_enabled(settings.output_signalk, settings.output_signalk_sources & local_output_sources, origin);
+    const auto nmea_data_update = [output, origin](display_item_e item, float value, data_source_e source) {
+        if(output) signalk_send_instrument(item, value, origin);
+        display_data_update(item, value, source);
+    };
+
     const char *c1 = line+6;
     if(prefix(line, "MWV")) {
         float dir, spd;
-        char ref;
-        if(sscanf(c1, ",%f,%c,%f,N", &dir, &ref, &spd) != 3)
+        char ref, unit, status;
+        if(sscanf(c1, ",%f,%c,%f,%c,%c", &dir, &ref, &spd, &unit, &status) != 5 || status != 'A')
             return false;
+        if(unit == 'M') spd /= .514444444f;
+        else if(unit == 'K') spd /= 1.852f;
+        else if(unit != 'N') return false;
 
         if(ref == 'R') {
-            display_data_update(WIND_ANGLE, dir, source);
-            display_data_update(WIND_SPEED, spd, source);
+            nmea_data_update(WIND_ANGLE, dir, source);
+            nmea_data_update(WIND_SPEED, spd, source);
             return true;
-        } if(ref != 'T') {
-            display_data_update(TRUE_WIND_ANGLE, dir, source);
-            display_data_update(TRUE_WIND_SPEED, spd, source);
+        } if(ref == 'T') {
+            nmea_data_update(TRUE_WIND_ANGLE, dir, source);
+            nmea_data_update(TRUE_WIND_SPEED, spd, source);
             return true;
         }
         return false;
@@ -120,8 +133,8 @@ bool nmea_parse_line(const char *line, data_source_e source)
         if(sscanf(c5, ",%f,N", &spd) != 1)
             return false;
         
-        display_data_update(TRUE_WIND_ANGLE, dir, source);
-        display_data_update(TRUE_WIND_SPEED, spd, source);
+        nmea_data_update(TRUE_WIND_ANGLE, dir, source);
+        nmea_data_update(TRUE_WIND_SPEED, spd, source);
         return true;
     }
 
@@ -142,11 +155,11 @@ bool nmea_parse_line(const char *line, data_source_e source)
             return false;
 
         if(line[5] == 'T') {
-            display_data_update(WIND_ANGLE, dir, source);
-            display_data_update(WIND_SPEED, spd, source);
+            nmea_data_update(WIND_ANGLE, dir, source);
+            nmea_data_update(WIND_SPEED, spd, source);
         } else {
-            display_data_update(TRUE_WIND_ANGLE, dir, source);
-            display_data_update(TRUE_WIND_SPEED, spd, source);
+            nmea_data_update(TRUE_WIND_ANGLE, dir, source);
+            nmea_data_update(TRUE_WIND_SPEED, spd, source);
         }
         return true;
     }
@@ -159,19 +172,19 @@ bool nmea_parse_line(const char *line, data_source_e source)
         char unit;
         if(sscanf(c3, ",%f,%c", &pressure, &unit) != 2 || unit != 'B')
             return false;
-        display_data_update(BAROMETRIC_PRESSURE, pressure, source);
+        nmea_data_update(BAROMETRIC_PRESSURE, pressure, source);
 
         const char *c5 = comma(c3, 2);
         if(!c5) return false;
         if(sscanf(c5, ",%f,%c", &temperature, &unit) != 2 || unit != 'C')
             return false;
-        display_data_update(AIR_TEMPERATURE, temperature, source);
+        nmea_data_update(AIR_TEMPERATURE, temperature, source);
 
         const char *c7 = comma(c5, 2);
-        if(!c5) return false;
+        if(!c7) return false;
         if(sscanf(c7, ",%f,%c", &temperature, &unit) != 2 || unit != 'C')
             return false;
-        display_data_update(WATER_TEMPERATURE, temperature, source);
+        nmea_data_update(WATER_TEMPERATURE, temperature, source);
     } else
 
     if(prefix(line, "MTA")) {
@@ -183,7 +196,7 @@ bool nmea_parse_line(const char *line, data_source_e source)
             air_temp = (air_temp-32)*.555f;
         else if(unit != 'C')
             return false;
-        display_data_update(AIR_TEMPERATURE, air_temp, source);
+        nmea_data_update(AIR_TEMPERATURE, air_temp, source);
     } else
 
     if(prefix(line, "RMB")) {
@@ -217,7 +230,7 @@ bool nmea_parse_line(const char *line, data_source_e source)
             route_info.wpt_lat = wpt_lat;
             route_info.wpt_lon = wpt_lon;
         }
-        display_data_update(ROUTE_INFO, 0, source);
+        nmea_data_update(ROUTE_INFO, 0, source);
     } else
 
     if(prefix(line, "RMC")) {
@@ -229,9 +242,11 @@ bool nmea_parse_line(const char *line, data_source_e source)
         uint32_t date;
         int ret1 = sscanf(c1, ",%02d%02d%f,%c", &hour, &minute, &second, &status);
 
-        if(ret1 == 4)
-            display_data_update(TIME, (hour*60+minute)*60+second, source);
+        if(ret1 != 4) return false;
+        nmea_data_update(TIME, (hour*60+minute)*60+second, source);
+        if(status != 'A') return true;
         const char *c3 = comma(c1, 2);
+        if(!c3) return false;
         int ret2 = sscanf(c3, ",%f,%c,%f,%c",
                           &latitude, &lat_sign, &longitude, &lon_sign);
         if(ret2 == 4) {
@@ -239,24 +254,27 @@ bool nmea_parse_line(const char *line, data_source_e source)
                 latitude = -latitude;
             else if(lat_sign != 'N')
                 return false;
-            display_data_update(LATITUDE, convert_decimal_ll(latitude), source);
+            nmea_data_update(LATITUDE, convert_decimal_ll(latitude), source);
 
             if(lon_sign == 'W')
                 longitude = -longitude;
             else if(lon_sign != 'E')
                 return false;
-            display_data_update(LONGITUDE, convert_decimal_ll(longitude), source);
+            nmea_data_update(LONGITUDE, convert_decimal_ll(longitude), source);
         }
 
         const char *c7 = comma(c3, 4);
+        if(!c7) return false;
         if(sscanf(c7, ",%f", &speed) == 1)
-            display_data_update(GPS_SPEED, speed, source);
+            nmea_data_update(GPS_SPEED, speed, source);
 
         const char *c8 = comma(c7, 1);
+        if(!c8) return false;
         if(sscanf(c8, ",%f", &track) == 1)
-            display_data_update(GPS_HEADING, track, source);
+            nmea_data_update(GPS_HEADING, track, source);
 
         const char *c9 = comma(c8, 1);
+        if(!c9) return false;
         if(sscanf(c9, ",%" SCNu32, &date) == 1)
             // we have a time fix
             history_set_time(date, hour, minute, second);
@@ -269,7 +287,7 @@ bool nmea_parse_line(const char *line, data_source_e source)
         char unit;
         if(sscanf(c5, ",%f,%c", &speed, &unit) != 2 || unit != 'N')
             return false;
-        display_data_update(WATER_SPEED, speed, source);
+        nmea_data_update(WATER_SPEED, speed, source);
     } else
 
     if(prefix(line, "HDM")) {
@@ -278,7 +296,7 @@ bool nmea_parse_line(const char *line, data_source_e source)
         if(sscanf(c1, ",%f,%c", &heading, &unit) != 2 || unit != 'M')
             return false;
 
-        display_data_update(COMPASS_HEADING, heading, source);
+        nmea_data_update(COMPASS_HEADING, heading, source);
     } else
 
     if(prefix(line, "XDR")) {
@@ -289,9 +307,9 @@ bool nmea_parse_line(const char *line, data_source_e source)
         if(sscanf(c1, ",A,%f,%c", &value, &unit) != 2)
             return false;
         if(strncmp(c4, ",ROLL", 5) == 0)
-            display_data_update(HEEL, value, source);
+            nmea_data_update(HEEL, value, source);
         else if(strncmp(c4, ",PTCH", 5) == 0)
-            display_data_update(PITCH, value, source);
+            nmea_data_update(PITCH, value, source);
     } else
 
     if(prefix(line, "ROT")) {
@@ -300,7 +318,7 @@ bool nmea_parse_line(const char *line, data_source_e source)
         if(sscanf(c1, ",%f,%c", &rate, &unit) != 2 || unit != 'A')
             return false;
 
-        display_data_update(RATE_OF_TURN, rate, source);
+        nmea_data_update(RATE_OF_TURN, rate / 60.0f, source);
     } else
 
     if(prefix(line, "RSA")) {
@@ -309,7 +327,7 @@ bool nmea_parse_line(const char *line, data_source_e source)
         if(sscanf(c1, ",%f,%c", &angle, &unit) != 2 || unit != 'A')
             return false;
 
-        display_data_update(RUDDER_ANGLE, angle, source);
+        nmea_data_update(RUDDER_ANGLE, angle, source);
     } else
 
     if(prefix(line, "APB")) {
@@ -353,7 +371,7 @@ bool nmea_parse_line(const char *line, data_source_e source)
             return false;
 
         route_info.target_bearing = heading_to_steer_destination;
-        display_data_update(ROUTE_INFO, 0, source);
+        nmea_data_update(ROUTE_INFO, 0, source);
 
 
     } else
@@ -370,6 +388,7 @@ struct ClientSock
     int64_t time = -10000000;
     std::string data, pending, addr;
     int port = 0;
+    int output_sources = -1;
 
     void close() {
         if(sock >= 0) {
@@ -449,8 +468,18 @@ static void connect_server()
     ESP_LOGI(TAG, "NMEA server listening on %d", server_port);
 }
 
-static bool poll_client(ClientSock &client, bool input, bool output)
+static void configure_output(ClientSock &client, bool enabled, int sources)
 {
+    int active = enabled ? sources : 0;
+    if(client.output_sources != active) {
+        client.pending.clear();
+        client.output_sources = active;
+    }
+}
+
+static bool poll_client(ClientSock &client, bool input, bool output, int sources, OutputSource origin)
+{
+    configure_output(client, output, sources);
     if(client.sock < 0) return true;
     if(client.connecting) {
         int status = net_connect_status(client.sock);
@@ -481,7 +510,11 @@ static bool poll_client(ClientSock &client, bool input, bool output)
         while((end = client.data.find('\n', start)) != std::string::npos) {
             std::string line = client.data.substr(start, end-start);
             if(!line.empty() && line.back() == '\r') line.pop_back();
-            nmea_parse_line(line.c_str(), WIFI_NMEA_DATA);
+            if(usb_nmea_valid(line)) {
+                nmea_parse_line(line.c_str(), WIFI_NMEA_DATA);
+                line += "\r\n";
+                serial_write_nmea(line.c_str(), origin);
+            }
             start = end + 1;
         }
         client.data.erase(0, start);
@@ -516,7 +549,7 @@ static void poll_server()
         return;
     }
     for(auto &client : clients)
-        poll_client(client, settings.input_nmea_tcp_server, settings.output_nmea_tcp_server);
+        poll_client(client, settings.input_nmea_tcp_server, settings.output_nmea_tcp_server, settings.output_nmea_tcp_server_sources, OutputSource::nmea_tcp_server);
 }
 
 void nmea_poll()
@@ -535,17 +568,17 @@ void nmea_poll()
 
     if(settings.input_nmea_pypilot || settings.output_nmea_pypilot) {
         connect_client(nmea_pypilot_client, settings.pypilot_addr, 20220);
-        if(!poll_client(nmea_pypilot_client, settings.input_nmea_pypilot, settings.output_nmea_pypilot))
+        if(!poll_client(nmea_pypilot_client, settings.input_nmea_pypilot, settings.output_nmea_pypilot, settings.output_nmea_pypilot_sources, OutputSource::nmea_pypilot))
             pypilot_discovered = 0;
     } else nmea_pypilot_client.close();
     if(settings.input_nmea_signalk || settings.output_nmea_signalk) {
         connect_client(nmea_signalk_client, settings.signalk_addr, 10110);
-        if(!poll_client(nmea_signalk_client, settings.input_nmea_signalk, settings.output_nmea_signalk))
+        if(!poll_client(nmea_signalk_client, settings.input_nmea_signalk, settings.output_nmea_signalk, settings.output_nmea_signalk_sources, OutputSource::nmea_signalk))
             signalk_discovered = 0;
     } else nmea_signalk_client.close();
     if(settings.input_nmea_tcp_client || settings.output_nmea_tcp_client) {
         connect_client(nmea_tcp_client, settings.nmea_tcp_client_addr, settings.nmea_tcp_client_port);
-        poll_client(nmea_tcp_client, settings.input_nmea_tcp_client, settings.output_nmea_tcp_client);
+        poll_client(nmea_tcp_client, settings.input_nmea_tcp_client, settings.output_nmea_tcp_client, settings.output_nmea_tcp_client_sources, OutputSource::nmea_tcp_client);
     } else nmea_tcp_client.close();
     if(settings.input_nmea_tcp_server || settings.output_nmea_tcp_server) {
         connect_server();
@@ -553,21 +586,23 @@ void nmea_poll()
     } else close_server();
 }
 
-static void write_nmea_client(ClientSock &client, const char *buf)
+static void write_nmea_client(ClientSock &client, const char *buf, bool enabled, int sources, OutputSource origin)
 {
+    configure_output(client, enabled, sources);
+    if(!output_source_enabled(enabled, sources, origin)) return;
     if(client.sock < 0 || client.connecting) return;
     if(!net_queue(client.pending, buf) || !net_flush(client.sock, client.pending))
         client.close();
 }
 
-void nmea_write_wifi(const char *buf)
+void nmea_write_wifi(const char *buf, OutputSource origin)
 {
-    if(!wireless_network_available()) return;
-    if(settings.output_nmea_pypilot) write_nmea_client(nmea_pypilot_client, buf);
-    if(settings.output_nmea_signalk) write_nmea_client(nmea_signalk_client, buf);
-    if(settings.output_nmea_tcp_client) write_nmea_client(nmea_tcp_client, buf);
-    if(settings.output_nmea_tcp_server)
-        for(auto &client : clients) write_nmea_client(client, buf);
+    if(!(unsigned(origin) & local_output_sources) || !wireless_network_available()) return;
+    write_nmea_client(nmea_pypilot_client, buf, settings.output_nmea_pypilot, settings.output_nmea_pypilot_sources, origin);
+    write_nmea_client(nmea_signalk_client, buf, settings.output_nmea_signalk, settings.output_nmea_signalk_sources, origin);
+    write_nmea_client(nmea_tcp_client, buf, settings.output_nmea_tcp_client, settings.output_nmea_tcp_client_sources, origin);
+    for(auto &client : clients)
+        write_nmea_client(client, buf, settings.output_nmea_tcp_server, settings.output_nmea_tcp_server_sources, origin);
 }
 
 void nmea_send(const char *buf)
@@ -576,5 +611,5 @@ void nmea_send(const char *buf)
 
     snprintf(buf2, sizeof buf2, "$QY%s*%02x\r\n", buf, 0x08^checksum(buf));
     serial_write_nmea(buf2);
-    nmea_write_wifi(buf2);
+    nmea_write_wifi(buf2, OutputSource::wireless);
 }

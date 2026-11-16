@@ -1,5 +1,5 @@
 /*
-#   Copyright (C) 2024 Sean D'Epagnier
+#   Copyright (C) 2026 Sean D'Epagnier
 #
 # This Program is free software; you can redistribute it and/or
 # modify it under the terms of the GNU General Public
@@ -7,7 +7,7 @@
 # version 3 of the License, or (at your option) any later version.  
 */
 
-var gateway = `ws://${window.location.hostname}/ws_data`;
+var gateway = `${window.location.protocol === "https:" ? "wss" : "ws"}://${window.location.host}/ws_data`;
 var websocket;
 // Init web socket when the page loads
 window.addEventListener('load', onload);
@@ -59,7 +59,8 @@ function onMessage(event) {
         }
         let row = data_displays[name];
         row.cells[1].innerText = Math.round(1000*v['value'])/1000;
-        row.cells[2].innerText = v['source'];
+        const source = v['source'];
+        row.cells[2].innerText = source === 'SK' ? 'SignalK' : source === 'PY' ? 'pypilot' : source;
         row.cells[3].innerText = v['latency'] + 'ms';
     }
 

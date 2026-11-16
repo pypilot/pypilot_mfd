@@ -9,6 +9,7 @@
 #pragma once
 #include <array>
 #include <cstdint>
+#include <map>
 #include <string>
 
 // Protocol decoding is shared; transports deliver complete WebSocket messages
@@ -26,3 +27,26 @@ private:
 std::string signalk_subscription();
 std::string signalk_websocket_endpoint(const std::string &discovery);
 bool signalk_timestamp(const char *text, double &seconds);
+
+std::string signalk_client_uuid();
+std::string signalk_load_token();
+bool signalk_store_token(const std::string &token);
+std::string signalk_access_request(const std::string &client_id);
+struct SignalKAccessReply {
+    enum State { failed, pending, approved, denied } state = failed;
+    std::string href, token;
+};
+SignalKAccessReply signalk_access_reply(const std::string &json);
+
+// Coalesce fresh output by path. Position/attitude components are serialized
+// as objects, and expired samples are never replayed after access approval.
+class SignalKOutput {
+public:
+    void put(const std::string &path, float value, int64_t now);
+    void instrument(int item, float value, int64_t now);
+    std::string take(const std::string &source, int64_t now);
+    void clear() { values.clear(); }
+private:
+    struct Value { float value; int64_t time; };
+    std::map<std::string, Value> values;
+};

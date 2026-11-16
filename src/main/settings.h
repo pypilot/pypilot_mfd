@@ -6,6 +6,8 @@
  * version 3 of the License, or (at your option) any later version.
  */
 
+#pragma once
+#include "output_source.h"
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -73,24 +75,29 @@ struct ChoiceLogLevel : SettingsChoice { ChoiceLogLevel(const char *s) :
     X(uint8_t, wifi_channel, DEF_WIFI_CHANNEL)  \
     X(bool, input_usb, false)                   \
     X(bool, output_usb, true)                   \
+    X(OutputSources, output_usb_sources, 1, all_output_sources & ~unsigned(OutputSource::usb)) \
     X(int, usb_baud_rate, 115200)               \
     \
     X(bool, input_pypilot, true)                       \
     X(bool, input_nmea_pypilot, false)                  \
     X(bool, output_nmea_pypilot, false)                 \
+    X(OutputSources, output_nmea_pypilot_sources, 1, local_output_sources)        \
     X(bool, input_nmea_signalk, false)                  \
     X(bool, output_nmea_signalk, false)                 \
+    X(OutputSources, output_nmea_signalk_sources, 1, local_output_sources)        \
     X(bool, input_nmea_tcp_client, false)               \
     X(bool, output_nmea_tcp_client, false)              \
+    X(OutputSources, output_nmea_tcp_client_sources, 1, local_output_sources)     \
     X(bool, input_nmea_tcp_server, false)               \
     X(bool, output_nmea_tcp_server, false)              \
+    X(OutputSources, output_nmea_tcp_server_sources, 1, local_output_sources)     \
     X(std::string, nmea_tcp_client_addr, "")            \
     X(int, nmea_tcp_client_port, 3000)                  \
     X(int, nmea_tcp_server_port, 7114)                  \
     X(bool, output_signalk, false)                      \
+    X(OutputSources, output_signalk_sources, 1, local_output_sources)             \
     X(bool, input_signalk, false)                       \
     \
-    X(bool, forward_nmea_serial_to_wifi, false)         \
     \
     X(bool, compensate_wind_with_accelerometer, false)  \
     \
@@ -100,16 +107,25 @@ struct ChoiceLogLevel : SettingsChoice { ChoiceLogLevel(const char *s) :
     X(std::string, signalk_addr, "10.10.10.1")      \
     X(int, signalk_port, 3000)                      \
     X(std::string, signalk_token, "")               \
+    X(std::string, signalk_client_id, "")           \
+    X(std::string, signalk_access_url, "")          \
+    X(std::string, signalk_auth_server, "")         \
 
 #ifdef CONFIG_IDF_TARGET_ESP32S3
 #define SETTINGS_FIELDS_MFD(X)               \
     X(bool, input_usb_host, false)           \
     X(bool, output_usb_host, false)          \
+    X(OutputSources, output_usb_host_sources, 1, all_output_sources & ~unsigned(OutputSource::usb_host)) \
     X(int, usb_host_baud_rate, 38400)        \
+    X(bool, input_rs422_1, false)           \
+    X(bool, output_rs422_1, false)          \
+    X(OutputSources, output_rs422_1_sources, 1, all_output_sources & ~unsigned(OutputSource::rs422_1)) \
     X(int, rs422_1_baud_rate, 38400)         \
+    X(bool, input_rs422_2, false)           \
+    X(bool, output_rs422_2, false)          \
+    X(OutputSources, output_rs422_2_sources, 1, all_output_sources & ~unsigned(OutputSource::rs422_2)) \
     X(int, rs422_2_baud_rate, 38400)         \
     \
-    X(bool, forward_nmea_serial_to_serial, false)               \
     X(bool, compute_true_wind_from_gps, true)                   \
     X(bool, compute_true_wind_from_water, false)                \
     \
@@ -203,6 +219,8 @@ void settings_list();
 bool settings_get_string(const std::string &key, std::string &result);
 
 bool settings_set_value(const std::string &key, const std::string &value);
+// Empty for settings that are not source lists.
+std::vector<std::string> settings_source_options(const std::string &key);
 bool settings_get_transmitter(const std::string &mac, const std::string &key, std::string &output, std::string *type=0);
 
 extern settings_t settings;
