@@ -57,11 +57,6 @@ static uint32_t time_ms() {
 
 extern "C" void app_main(void)
 {    
-#ifndef CONFIG_IDF_TARGET_ESP32S3
-                // gpio4 is strap by default
-                gpio_set_pull_mode(GPIO_NUM_4, GPIO_FLOATING);
-#endif
-
     ESP_ERROR_CHECK(nvs_flash_init());
     initArduino();
  
