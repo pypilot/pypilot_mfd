@@ -182,7 +182,7 @@ with tempfile.TemporaryDirectory(prefix='mfd-signalk-output.') as directory:
     log = log_path.open('wb')
     proc = None
     def launch():
-        return subprocess.Popen([binary,'--headless','--no-sound','--no-mdns','--no-web','--trace-data',
+        return subprocess.Popen([binary,'--no-sound','--no-mdns','--no-web','--trace-data',
             '--data-dir',str(root),'--run-for','120'],stdin=subprocess.PIPE,stdout=log,stderr=log)
     def command(text):
         proc.stdin.write((text+'\n').encode()); proc.stdin.flush()

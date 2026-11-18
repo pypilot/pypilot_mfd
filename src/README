@@ -101,8 +101,11 @@ A native Linux application is also available in linux/. It calls app_main()
 and runs the actual instrument pages, menus and console in a GLUT window:
 
     make -C linux
-    linux/pypilot_mfd --display rgb --demo
-    linux/pypilot_mfd --display mono --demo --trace-io
+    linux/pypilot_mfd --rgb --demo
+    linux/pypilot_mfd --mono --demo --trace-io
+
+Without --rgb or --mono, it runs the console and services without LCD rendering.
+Add --headless to either display flag to render without opening a window.
 
 Use --pypilot auto for mDNS discovery and pypilot/NMEA input, or
 --pypilot openplotter.local to select a server. See linux/README for networking,

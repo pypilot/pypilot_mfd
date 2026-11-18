@@ -419,6 +419,22 @@ static void transmitters_completion(const arg_list& args, linenoiseCompletions* 
     }
 }
 
+static bool dashboard_exec(arg_list &args)
+{
+    if (args.size() == 1) {
+        for (const auto &p : display_get_pages())
+            if (!p.dashboard_id.empty())
+                printf("%s %s: %s%s\n", p.name.c_str(), p.dashboard_id.c_str(), p.description.c_str(),
+                       p.enabled ? "" : " (disabled)");
+        return true;
+    }
+    if (args.size() == 2 && display_select_dashboard(args[1])) return true;
+    printf("Usage: dashboard [page-id] (page must be enabled in Display settings)\n");
+    return false;
+}
+
+static void dashboard_geometry() { printf("%s\n", display_dashboard_geometry().c_str()); }
+
 struct command {
     const char* cmd;
     const char* help;
@@ -432,6 +448,8 @@ static const command commands[] = {
     {"cpu",    "print cpu info",               cpu_usage,         NULL, NULL},
 #ifdef CONFIG_IDF_TARGET_ESP32S3
     {"display_auto", "automatically enable relevant display pages", display_auto, NULL, NULL},
+    {"dashboard", "list/select LCD dashboard pages", NULL, dashboard_exec, NULL},
+    {"dashboard_layout", "print LCD dashboard cell rectangles as JSON", dashboard_geometry, NULL, NULL},
 #endif
     {"get", "show value of setting",           NULL, get_exec, get_completion},
     {"help",   "print this help message",      help,              NULL, NULL},

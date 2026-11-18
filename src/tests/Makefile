@@ -11,11 +11,14 @@ CPPFLAGS += -I../main -DCONFIG_IDF_TARGET_ESP32S3
 CXXFLAGS ?= -O2 -g
 CXXFLAGS += -std=c++17 -Wall -Wextra -Wno-unused-parameter -Wno-sign-compare -MMD -MP
 
-PROGRAMS := testjson testdraw testhistory testsettings testhardware testextio testjlx testusbserial testusbhost testpypilot testsignalk testoutputrouting testrs422
+PROGRAMS := testjson testdraw testhistory testsettings testhardware testextio testjlx testusbserial testusbhost testpypilot testsignalk testoutputrouting testrs422 testais testroute testdisplaypages
 COMMON := ../main
 
-.PHONY: all check check-hardware check-full clean
+.PHONY: all check check-hardware check-full clean testdisplaypages
 all: $(PROGRAMS)
+
+testdisplaypages:
+	$(MAKE) -C ../linux ../tests/testdisplaypages
 
 testjson: testjson.o
 	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -o $@
@@ -61,6 +64,18 @@ testoutputrouting.o: testoutputrouting.cpp
 
 signalk_protocol.o: $(COMMON)/signalk_protocol.cpp
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -c $< -o $@
+
+testroute: testroute.o
+	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -o $@
+
+testroute.o: testroute.cpp
+	$(CXX) $(CPPFLAGS) -I../linux/include -I../linux $(CXXFLAGS) -c $< -o $@
+
+testais: testais.o
+	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -o $@
+
+testais.o: testais.cpp
+	$(CXX) $(CPPFLAGS) -I../linux/include -I../linux $(CXXFLAGS) -c $< -o $@
 
 testpypilot: testpypilot.o
 	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -o $@
@@ -115,10 +130,14 @@ check: all check-hardware
 	./testusbserial
 	./testusbhost
 	./testpypilot
+	./testais
+	./testroute
 	./testsignalk
 	./testoutputrouting
 	./testrs422
 	./testhistory --quick
+	$(PYTHON) ../linux/check_command_font.py
+	$(PYTHON) ../linux/check_display_pages.py --quick
 
 check-full: check
 	./testhistory --full

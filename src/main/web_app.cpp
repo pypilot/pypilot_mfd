@@ -159,11 +159,22 @@ std::string web_display_pages_html()
 {
     std::string pages;
 #ifdef CONFIG_IDF_TARGET_ESP32S3
-    for(const auto &page : display_pages) {
-        std::string name(1, page.name);
+    for(const auto &page : display_get_pages()) {
+        const std::string &name = page.name;
         pages += "<span><input type='checkbox' name='" + name + "' id='page" + name + "'";
         if(page.enabled) pages += " checked";
-        pages += "><label for='page" + name + "'><b>" + name + "</b> " + page.description + "</label></span>\n";
+        if(!page.dashboard_id.empty()) pages += " data-dashboard='" + page.dashboard_id + "'";
+        auto escape = [](const std::string &s) {
+            std::string out;
+            for(char c : s) {
+                if(c == '&') out += "&amp;";
+                else if(c == '<') out += "&lt;";
+                else if(c == '>') out += "&gt;";
+                else out += c;
+            }
+            return out;
+        };
+        pages += "><label for='page" + name + "'><b>" + name + "</b> " + escape(page.description) + "</label></span>\n";
     }
 #endif
     return pages;
@@ -199,12 +210,6 @@ bool web_apply_message(const std::string &message, std::string &error)
     if(doc.HasMember("command")) serial_process_line(doc["command"].GetString());
     settings_read(doc);
     settings_store();
-#ifdef CONFIG_IDF_TARGET_ESP32S3
-    // Page checkboxes use the same setting as the console/menu.
-    if(doc.HasMember("enabled_pages"))
-        for(auto &page : display_pages)
-            page.enabled = settings.enabled_pages.find(page.name) != std::string::npos;
-#endif
     return true;
 }
 
@@ -228,6 +233,7 @@ WebAsset web_asset(std::string path)
         const char *type = suffix == ".html" ? "text/html; charset=utf-8" :
             suffix == ".js" ? "text/javascript; charset=utf-8" :
             suffix == ".css" ? "text/css; charset=utf-8" :
+            suffix == ".json" ? "application/json; charset=utf-8" :
             suffix == ".ico" ? "image/x-icon" : "application/octet-stream";
         return {reinterpret_cast<const char *>(file.data), size_t(file.size), type};
     }

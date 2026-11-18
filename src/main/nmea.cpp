@@ -20,6 +20,7 @@
 #include "settings.h"
 #include "display.h"
 #include "nmea.h"
+#include "route_nmea.h"
 #include "zeroconf.h"
 #include "ais.h"
 #include "history.h"
@@ -199,38 +200,11 @@ bool nmea_parse_line(const char *line, data_source_e source, OutputSource origin
         nmea_data_update(AIR_TEMPERATURE, air_temp, source);
     } else
 
-    if(prefix(line, "RMB")) {
+    if(prefix(line, "RMB") || prefix(line, "APB")) {
         if(!display_data_accepts(ROUTE_INFO, source)) return true;
-        float xte;
-        char xte_dir;
-        char from_wpt[16], to_wpt[16];
-        float wpt_lat, wpt_lon;
-        char wpt_lat_sign, wpt_lon_sign;
-        float rng, brg, vel;
-        char status;
-        int ret = sscanf(c1, ",A,%f,%c,%15[^,],%15[^,],%f,%c,%f,%c,%f,%f,%f,%c,A,",
-                         &xte, &xte_dir, from_wpt, to_wpt,
-                         &wpt_lat, &wpt_lat_sign, &wpt_lon, &wpt_lon_sign, &rng, &brg, &vel, &status);
-        if(ret >= 2) {
-            if(xte_dir == 'L')
-                xte = -xte;
-            route_info.xte = xte;
-        }
-            
-        if(ret >= 4) {
-            route_info.from_wpt = from_wpt;
-            route_info.to_wpt = to_wpt;
-        }
-
-        if(ret >= 8) {
-            if(wpt_lat_sign == 'S')
-                wpt_lat = -wpt_lat;
-            if(wpt_lon_sign == 'W')
-                wpt_lon = -wpt_lon;
-            route_info.wpt_lat = wpt_lat;
-            route_info.wpt_lon = wpt_lon;
-        }
-        nmea_data_update(ROUTE_INFO, 0, source);
+        auto parsed = route_parse_nmea(line,source);
+        if(parsed == route_parse_result::updated) nmea_data_update(ROUTE_INFO,0,source);
+        return parsed != route_parse_result::invalid;
     } else
 
     if(prefix(line, "RMC")) {
@@ -330,51 +304,6 @@ bool nmea_parse_line(const char *line, data_source_e source, OutputSource origin
         nmea_data_update(RUDDER_ANGLE, angle, source);
     } else
 
-    if(prefix(line, "APB")) {
-        if(!display_data_accepts(ROUTE_INFO, source)) return true;
-        const char *c3 = comma(c1, 2);
-        float xte;
-        char dir;
-        if(sscanf(c3, ",%f,%c,", &xte, &dir) != 2)
-            return false;
-        if(dir == 'L')
-            xte = -xte;
-        else if(dir != 'R')
-            return false;
-
-        route_info.xte = xte;
-
-        const char *c8 = comma(c3, 5);
-        float bearing_origin_destination;
-        char unit;
-        if(sscanf(c8, ",%f,%c,", &bearing_origin_destination, &unit) != 2)
-            return false;
-
-        const char *c10 = comma(c8, 9);
-        const char *c11 = comma(c10, 1);
-        char wptid[32];
-        int wptlen = c11-c10-2;
-        if(wptlen > sizeof wptid - 1)
-            wptlen = sizeof wptid - 1;
-        memcpy(wptid, c10+1, wptlen);
-        wptid[wptlen] = '\0';
-
-        float bearing_position_destination;
-        char unit_pres;
-        if(sscanf(c11, ",%f,%c,", &bearing_position_destination, &unit_pres) != 2 || unit_pres != 'T')
-            return false;
-
-        const char *c13 = comma(c10, 1);
-        float heading_to_steer_destination;
-        char unit_hdg;
-        if(sscanf(c13, ",%f,%c,", &heading_to_steer_destination, &unit_hdg) != 2 || unit_hdg != 'T')
-            return false;
-
-        route_info.target_bearing = heading_to_steer_destination;
-        nmea_data_update(ROUTE_INFO, 0, source);
-
-
-    } else
         return false;
 
     return true;

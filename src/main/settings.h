@@ -148,6 +148,7 @@ struct ChoiceLogLevel : SettingsChoice { ChoiceLogLevel(const char *s) :
     X(ChoicePowerButton, power_button, "screenoff")      \
     \
     X(std::string, enabled_pages, "ABCD")                \
+    X(std::string, disabled_dashboard_pages, "")         \
     X(int, cur_page, 0)                                  \
     \
     /* alarms */ \
@@ -221,6 +222,11 @@ bool settings_get_string(const std::string &key, std::string &result);
 bool settings_set_value(const std::string &key, const std::string &value);
 // Empty for settings that are not source lists.
 std::vector<std::string> settings_source_options(const std::string &key);
+#ifdef CONFIG_IDF_TARGET_ESP32S3
+// Refresh numbered page labels while retaining enable/disable choices by ID.
+void settings_dashboard_pages(const std::vector<std::string> &ids);
+bool settings_page_enabled(const std::string &name);
+#endif
 bool settings_get_transmitter(const std::string &mac, const std::string &key, std::string &output, std::string *type=0);
 
 extern settings_t settings;

@@ -18,6 +18,43 @@
 // decode nmea AIS packets as well as compute cpa and tcpa
 std::map<int, ship> ships;
 
+int ais_range_index(float range)
+{
+    for (int i = 0; i < ais_range_count; ++i) if (ais_ranges[i] == range) return i;
+    return -1;
+}
+
+ais_own_ship ais_get_own_ship()
+{
+    ais_own_ship own;
+    display_data_get(LATITUDE, own.lat);
+    display_data_get(LONGITUDE, own.lon);
+    display_data_get(GPS_SPEED, own.sog);
+    display_data_get(GPS_HEADING, own.cog);
+    return own;
+}
+
+bool ship::fresh(uint64_t now) const
+{
+    return timestamp && now >= timestamp && now - timestamp <= 600000000ULL &&
+           std::isfinite(lat) && std::isfinite(lon) && std::abs(lat) <= 90 && std::abs(lon) <= 180;
+}
+
+bool ship::approaching(float range) const
+{
+    return std::isfinite(dist) && dist <= range && std::isfinite(cpa) &&
+           std::isfinite(tcpa) && tcpa > 0;
+}
+
+static bool velocity(float speed, float course, float &x, float &y)
+{
+    if (!std::isfinite(speed) || speed < 0) return false;
+    if (!speed) { x = y = 0; return true; }
+    if (!std::isfinite(course)) return false;
+    x = speed * sinf(deg2rad(course)); y = speed * cosf(deg2rad(course));
+    return true;
+}
+
 float ship::simple_x(float slon)
 {
     return cosf(deg2rad(lat))*resolv(lon-slon) * 60;
@@ -30,42 +67,23 @@ float ship::simple_y(float slat)
 
 void ship::compute(float slat, float slon, float ssog, float scog, uint64_t t0)
 {
-     const int64_t dt_us = int64_t(t0) - int64_t(timestamp);
-     const float dt = float(dt_us) * (1.0f / 3600000000.0f);
-    
-    // now compute cpa and tcpa
-    //if 'rot' in ais_data:
-    //acog += ais_data['rot']/60*5
-    float x = simple_x(slon);
-    float y = simple_y(slat);
-    dist = hypot(x, y);
-
-    // velocity vectors in x, y
-    float rcog = deg2rad(cog), rscog = deg2rad(scog);
-    float bvx = ssog*sinf(rscog), bvy = ssog*cosf(rscog);
-    float avx = sog*sinf(rcog), avy = sog*cosf(rcog);
-
-    // update from now to time difference since last ais fix
-    x += avx*dt;
-    y += avy*dt;
-
-    // relative velocity of ais target
-    float vx = avx - bvx, vy = avy - bvy;
-
-    // the formula for time of closest approach is when the
-    // derivative of the distance with respect to time is zero
-    // dd/dt = 2*t*vx^2 + 2*vx*x + 2*t*vy^2 + 2*vy*y
-    float v2 = (vx*vx + vy*vy), t;
-    if(v2 < 1e-4f) // tracks are nearly parallel courses
-        t = 0;
-    else
-        t = (vx*x + vy*y)/v2;
-
-    // closest point of approach distance in nautical miles
-    cpa = hypotf(t*vx - x, t*vy - y);
-    
-    // time till closest point of approach is in hours, convert to seconds
-    tcpa = t * 3600;
+    cpa = tcpa = dist = east = north = NAN;
+    if (!std::isfinite(slat) || !std::isfinite(slon) || !std::isfinite(lat) || !std::isfinite(lon)) return;
+    east = simple_x(slon); north = simple_y(slat);
+    float avx = 0, avy = 0, bvx = 0, bvy = 0;
+    bool target_motion = velocity(sog, cog, avx, avy);
+    if (target_motion) {
+        const float dt = t0 > timestamp ? (t0 - timestamp) / 3600000000.0f : 0;
+        east += avx * dt; north += avy * dt;
+    }
+    dist = hypotf(east, north);
+    if (!target_motion || !velocity(ssog, scog, bvx, bvy)) return;
+    const float vx = avx - bvx, vy = avy - bvy, v2 = vx*vx + vy*vy;
+    if (v2 < 1e-4f) return; // Parallel tracks have no distinct future closest approach.
+    // Minimize |position + relative_velocity * t|^2. Closing ships have t > 0.
+    const float hours = -(east*vx + north*vy) / v2;
+    cpa = hypotf(east + hours*vx, north + hours*vy);
+    tcpa = hours * 3600;
 }
 
 static const char *skip(const char *line, int count)

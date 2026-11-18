@@ -11,6 +11,7 @@ import argparse
 import gzip
 import io
 import os
+import re
 import sys
 
 parser = argparse.ArgumentParser(description="Embed web assets in a C++ header")
@@ -34,7 +35,7 @@ for filename in args.files:
 
     fname = os.path.basename(filename)
     fname = fname.removesuffix(".gz")
-    varname = fname.replace('.', '_')
+    varname = 'asset_' + re.sub(r'[^a-zA-Z0-9_]', '_', fname)
 
     print('const unsigned char ' + varname + '[] = {');
     for byte in data:

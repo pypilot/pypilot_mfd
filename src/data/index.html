@@ -9,6 +9,8 @@ version 3 of the License, or (at your option) any later version.
 <!DOCTYPE html> <html>
 <head><meta name='viewport' content='width=device-width, initial-scale=1.0, user-scalable=no'>
 <title>pypilot mfd</title>
+<link rel="stylesheet" href="/theme.css">
+<script src="/theme.js"></script>
 <link rel='stylesheet' type='text/css' href='styles.css'>
 <link rel="stylesheet" href="/navigation.css">
 </head>
@@ -18,8 +20,10 @@ version 3 of the License, or (at your option) any later version.
   <a href="/mfd.html">Display</a>
   <a href="/alarms.html">Alarms</a>
   <a href="/data.html">Live Data</a>
-  <a href="/history.html">History</a>
+  <a href="/dashboard.html">Dashboard</a>
 </nav>
+<div class="theme-toolbar"><label>Theme <select id="theme" data-theme-control aria-label="Color theme"><option value="dark">Dark</option><option value="day">Day</option><option value="night">Night</option></select></label></div>
+
   <div class='container'>
     <div class='box'>
       <h2>Wireless Wind Sensors</h2>
@@ -76,12 +80,11 @@ version 3 of the License, or (at your option) any later version.
         </div>
     </div>
     
-    <div class='box'>
+    <div class='box compact-section data-section'>
       <h2>Wired Data</h2>
       <div class='col1-grid'>
         <div class='box-frame'>
-          <h3 class='box-title'>USB Device</h3>
-          <p>NMEA0183</p>
+          <h3 class='box-title'>USB Device <span class='protocol'>NMEA0183</span></h3>
           <div class='col2-grid'>
             <span><input type='checkbox' id='input_usb'><label for='input_usb'>Input</label></span>
             <span><input type='checkbox' id='output_usb'><label for='output_usb'>Output</label></span>
@@ -91,8 +94,7 @@ version 3 of the License, or (at your option) any later version.
 
         </div>
         <div class='box-frame'>
-          <h3 class='box-title'>USB Host</h3>
-          <p>NMEA0183</p>
+          <h3 class='box-title'>USB Host <span class='protocol'>NMEA0183</span></h3>
           <div class='col2-grid'>
             <span><input type='checkbox' id='input_usb_host'><label for='input_usb_host'>Input</label></span>
             <span><input type='checkbox' id='output_usb_host'><label for='output_usb_host'>Output</label></span>
@@ -102,8 +104,7 @@ version 3 of the License, or (at your option) any later version.
           <p>USB host status: <span id='usb_host_status'>Waiting for status</span></p><p>USB host power is always on. Disable Input and Output for power only. Auto baud needs incoming NMEA; use a manual rate for output-only devices.</p>
         </div>
         <div class='box-frame'>
-          <h3 class='box-title'>RS422 1</h3>
-          <p>NMEA0183</p>
+          <h3 class='box-title'>RS422 1 <span class='protocol'>NMEA0183</span></h3>
           <div class='col2-grid'>
             <span><input type='checkbox' id='input_rs422_1'><label for='input_rs422_1'>Input</label></span>
             <span><input type='checkbox' id='output_rs422_1'><label for='output_rs422_1'>Output</label></span>
@@ -113,8 +114,7 @@ version 3 of the License, or (at your option) any later version.
           <p id='rs422_1_status'></p>
         </div>
         <div class='box-frame'>
-          <h3 class='box-title'>RS422 2</h3>
-          <p>NMEA0183</p>
+          <h3 class='box-title'>RS422 2 <span class='protocol'>NMEA0183</span></h3>
           <div class='col2-grid'>
             <span><input type='checkbox' id='input_rs422_2'><label for='input_rs422_2'>Input</label></span>
             <span><input type='checkbox' id='output_rs422_2'><label for='output_rs422_2'>Output</label></span>
@@ -124,18 +124,16 @@ version 3 of the License, or (at your option) any later version.
           <p id='rs422_2_status'></p>
         </div>
       </div>
-      <div class='col3-grid'>
-        <div></div>
+      <div class='section-actions'>
         <input class='button' type='button' value='Submit' onclick='on_wired_data()' />
       </div>
     </div>
 
-    <div class='box'>
+    <div class='box compact-section data-section'>
       <h2>WIFI Data</h2>
       <div class='col1-grid'>
         <div class='box-frame'>
           <h3 class='box-title'>pypilot</h3>
-          <br>
           <div class='col3-grid'>
             <input type='checkbox' id='input_pypilot'>
             <label for='input_pypilot'>Input</label>
@@ -144,8 +142,7 @@ version 3 of the License, or (at your option) any later version.
           <span>pypilot server: <span id='pypilot_addr'></span></span>
         </div>
         <div class='box-frame'>
-          <h3 class='box-title'>pypilot NMEA0183</h3>
-          <br>
+          <h3 class='box-title'>pypilot <span class='protocol'>NMEA0183</span></h3>
           <div class='col3-grid'>
             <input type='checkbox' id='input_nmea_pypilot'>
             <label for='input_nmea_pypilot'>Input</label>
@@ -157,8 +154,7 @@ version 3 of the License, or (at your option) any later version.
           <fieldset id='output_nmea_pypilot_sources' hidden><legend>Forward data from</legend></fieldset>
         </div>
         <div class='box-frame'>
-          <h3 class='box-title'>signalk-server NMEA0183</h3>
-          <br>
+          <h3 class='box-title'>signalk-server <span class='protocol'>NMEA0183</span></h3>
           <div class='col3-grid'>
             <input type='checkbox' id='input_nmea_signalk'>
             <label for='input_nmea_signalk'>Input</label>
@@ -170,8 +166,7 @@ version 3 of the License, or (at your option) any later version.
           <fieldset id='output_nmea_signalk_sources' hidden><legend>Forward data from</legend></fieldset>
         </div>
         <div class='box-frame'>
-          <h3 class='box-title'>TCP client NMEA0183</h3>
-          <br>
+          <h3 class='box-title'>TCP client <span class='protocol'>NMEA0183</span></h3>
           <div class='col3-grid'>
             <input type='checkbox' id='input_nmea_tcp_client'></input>
             <label for='input_nmea_tcp_client'>Input</label>
@@ -187,8 +182,7 @@ version 3 of the License, or (at your option) any later version.
           <fieldset id='output_nmea_tcp_client_sources' hidden><legend>Forward data from</legend></fieldset>
         </div>
         <div class='box-frame'>
-          <h3 class='box-title'>TCP server NMEA0183</h3>
-          <br>
+          <h3 class='box-title'>TCP server <span class='protocol'>NMEA0183</span></h3>
           <div class='col3-grid'>
             <input type='checkbox' id='input_nmea_tcp_server'></input>
             <label for='input_nmea_tcp_server'>Input</label>
@@ -201,7 +195,6 @@ version 3 of the License, or (at your option) any later version.
         </div>
         <div class='box-frame'>
           <h3 class='box-title'>Signal K</h3>
-          <br>
           <div class='col3-grid'>
             <input type='checkbox' id='input_signalk'></input>  
             <label for='input_signalk'>Input</label>
@@ -214,8 +207,7 @@ version 3 of the License, or (at your option) any later version.
           <span>Output may require <a id='signalk_access_approval' target='_blank' rel='noopener'>access approval</a> in your Signal K server.</span>
           <span id='signalk_output_status' role='status'></span>
         </div>
-        <div class='col3-grid'>
-          <div></div>
+        <div class='section-actions'>
           <input class='button' type='button' value='Submit' onclick='on_wifi_data()' />
         </div>
       </div>

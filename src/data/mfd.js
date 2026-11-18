@@ -15,7 +15,7 @@ function on_display_pages() {
     let div = gei("display_pages");
 
     const enabled_pages = Array.from(div.querySelectorAll("input:checked"))
-        .map(el => el.name).join('');
+        .map(el => el.name).join(',');
     websocket.send(JSON.stringify({enabled_pages}));
 }
 

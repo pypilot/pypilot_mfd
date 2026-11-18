@@ -344,7 +344,7 @@ struct RamPoint {
 using Points = std::map<Key, RamPoint>;
 
 struct Accumulator {
-    double sum = 0;
+    double sum = 0, sin_sum = 0, cos_sum = 0;
     uint64_t count = 0;
     float low = NAN, high = NAN;
     float previous_low = NAN, previous_high = NAN;
@@ -352,7 +352,7 @@ struct Accumulator {
     int64_t previous_time = UNKNOWN, last_mean = UNKNOWN, last_gap = UNKNOWN;
     int64_t last_input = UNKNOWN;
     bool missing = false, resume_gap = false;
-    void clear_bucket() { sum = 0; count = 0; low = high = NAN; }
+    void clear_bucket() { sum = sin_sum = cos_sum = 0; count = 0; low = high = NAN; }
     void clear_turns() { previous_low = previous_high = older_low = older_high = NAN; }
 };
 
@@ -1167,6 +1167,11 @@ void History::put(unsigned item, float value)
 {
     read_clock();
     if (!std::isfinite(value)) value = NAN;
+    const bool circular = items[item] == WIND_ANGLE || items[item] == TRUE_WIND_ANGLE ||
+                          items[item] == GPS_HEADING || items[item] == COMPASS_HEADING;
+    const double radians = value * (3.14159265358979323846 / 180);
+    const double sine = circular ? std::sin(radians) : 0;
+    const double cosine = circular ? std::cos(radians) : 0;
     for (int bin = MINUTE_5; bin <= YEAR; ++bin) {
         Series &s = series[item][bin];
         Accumulator &a = s.input;
@@ -1199,6 +1204,9 @@ void History::put(unsigned item, float value)
         }
         a.missing = false;
         a.sum += value;
+        if (circular) {
+            a.sin_sum += sine; a.cos_sum += cosine;
+        }
         ++a.count;
         if (std::isnan(a.low) || value < a.low) a.low = value;
         if (std::isnan(a.high) || value > a.high) a.high = value;
@@ -1208,7 +1216,13 @@ void History::put(unsigned item, float value)
             emit(item, bin, SAMPLE_HIGH, a.previous_time, a.previous_high);
         if (a.older_low > a.previous_low && a.previous_low <= a.low)
             emit(item, bin, SAMPLE_LOW, a.previous_time, a.previous_low);
-        emit(item, bin, VALUE, now, static_cast<float>(a.sum / static_cast<double>(a.count)));
+        double mean = a.sum / static_cast<double>(a.count);
+        if (circular) {
+            mean = std::hypot(a.sin_sum, a.cos_sum) < 1e-8 ? value :
+                std::atan2(a.sin_sum, a.cos_sum) * (180 / 3.14159265358979323846);
+            if ((items[item] == GPS_HEADING || items[item] == COMPASS_HEADING) && mean < 0) mean += 360;
+        }
+        emit(item, bin, VALUE, now, static_cast<float>(mean));
         a.older_low = a.previous_low; a.previous_low = a.low;
         a.older_high = a.previous_high; a.previous_high = a.high;
         a.previous_time = a.last_mean = now;
@@ -1413,48 +1427,57 @@ std::string history_get_label(history_range_e range)
     }
 }
 
-std::string history_get_data(display_item_e item, history_range_e range)
+history_snapshot history_get_snapshot(display_item_e item, history_range_e range)
 {
     std::lock_guard<std::mutex> guard(history_mutex);
+    history_snapshot out;
     int index = item_index(item);
-    if (!history || index < 0 || range < MINUTE_5 || range > YEAR) return "{}";
-    // Build JSON directly from the ordered records; do not mutate the view
-    // returned to the display by history_find().
+    if (index < 0 || range < MINUTE_5 || range > YEAR) return out;
+    out.supported = true;
+    out.duration = durations[range];
+    if (!history) return out;
     history->read_clock();
+    out.now = history->now;
     Series &s = history->series[index][range];
     history->prune(s, range);
-    if (s.points[VALUE].empty()) return "{}";
-    float high = NAN, low = NAN;
     auto bound = [&](float v) {
         if (!std::isfinite(v)) return;
-        if (std::isnan(high) || v > high) high = v;
-        if (std::isnan(low) || v < low) low = v;
+        if (std::isnan(out.high) || v > out.high) out.high = v;
+        if (std::isnan(out.low) || v < out.low) out.low = v;
     };
     for (const Points &points : s.points)
         for (const auto &p : points)
-            if (p.first.first <= history->now) bound(p.second.value);
-    if (s.input.last_mean != UNKNOWN && history->now - s.input.last_mean < durations[range]) {
+            if (p.first.first <= out.now) bound(p.second.value);
+    if (s.input.last_mean != UNKNOWN && out.now - s.input.last_mean < durations[range]) {
         bound(s.input.low); bound(s.input.high);
         bound(s.input.previous_low); bound(s.input.previous_high);
     }
+    for (const auto &p : s.points[VALUE])
+        if (p.first.first <= out.now)
+            out.points.push_back({p.first.first, p.first.second, p.second.value});
+    return out;
+}
+
+std::string history_get_data(display_item_e item, history_range_e range)
+{
+    // Preserve the legacy JSON API; both transports use the same snapshot reader.
+    const auto s = history_get_snapshot(item, range);
+    if (s.points.empty()) return "{}";
     rapidjson::StringBuffer buffer;
     rapidjson::Writer<rapidjson::StringBuffer> writer(buffer);
     writer.SetMaxDecimalPlaces(item == BAROMETRIC_PRESSURE ? 5 : 2);
     writer.StartObject();
-    writer.Key("data");
-    writer.StartArray();
-    for (auto it = s.points[VALUE].rbegin(); it != s.points[VALUE].rend(); ++it) {
-        if (it->first.first > history->now) continue;
-        writer.StartArray();
-        writer.Int64(it->first.first);
-        if (std::isfinite(it->second.value)) writer.Double(it->second.value);
+    writer.Key("data"); writer.StartArray();
+    for (auto it = s.points.rbegin(); it != s.points.rend(); ++it) {
+        writer.StartArray(); writer.Int64(it->time);
+        if (std::isfinite(it->value)) writer.Double(it->value);
         else writer.Bool(false);
         writer.EndArray();
     }
     writer.EndArray();
-    writer.Key("high"); writer.Double(std::isfinite(high) ? high : 0);
-    writer.Key("low"); writer.Double(std::isfinite(low) ? low : 0);
-    writer.Key("total_time"); writer.Int64(durations[range]);
+    writer.Key("high"); writer.Double(std::isfinite(s.high) ? s.high : 0);
+    writer.Key("low"); writer.Double(std::isfinite(s.low) ? s.low : 0);
+    writer.Key("total_time"); writer.Int64(s.duration);
     writer.EndObject();
     return buffer.GetString();
 }

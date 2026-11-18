@@ -7,7 +7,9 @@ version 3 of the License, or (at your option) any later version.
 -->
 <!DOCTYPE html>
 <html><head><meta name='viewport' content='width=device-width, initial-scale=1.0'>
-<title>pypilot mfd - Display</title><link rel='stylesheet' href='styles.css'>
+<title>pypilot mfd - Display</title><link rel="stylesheet" href="/theme.css">
+<script src="/theme.js"></script>
+<link rel='stylesheet' href='styles.css'>
 <link rel="stylesheet" href="/navigation.css">
 </head>
 <body>
@@ -16,13 +18,16 @@ version 3 of the License, or (at your option) any later version.
   <a href="/mfd.html" aria-current="page">Display</a>
   <a href="/alarms.html">Alarms</a>
   <a href="/data.html">Live Data</a>
-  <a href="/history.html">History</a>
+  <a href="/dashboard.html">Dashboard</a>
 </nav>
+<div class="theme-toolbar"><label>Theme <select id="theme" data-theme-control aria-label="Color theme"><option value="dark">Dark</option><option value="day">Day</option><option value="night">Night</option></select></label></div>
+
 <div class='container'>
 
 
     <div class='box'>
       <h2>Display Pages</h2>
+      <p class="hint">A–Y are built-in pages. Numbered pages use your saved <a href="/dashboard.html">dashboard layouts</a> on the LCD.</p>
         <div class='col3-grid'>
           <div> </div>
           <input class='button' type='button' onclick='cmd("display_auto")' style='width: 100%' value='Auto-enable pages'>

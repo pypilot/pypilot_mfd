@@ -1,0 +1,262 @@
+/* Copyright (C) 2026 Sean D'Epagnier <seandepagnier@gmail.com>
+ *
+ * This Program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public
+ * License as published by the Free Software Foundation; either
+ * version 3 of the License, or (at your option) any later version.
+ */
+export function palette() {
+    const s = getComputedStyle(document.body), p = {};
+    for (const k of ['card', 'fg', 'muted', 'line', 'accent', 'aws', 'tws', 'port', 'starboard'])
+        p[k] = s.getPropertyValue('--' + k).trim();
+    return p;
+}
+export function setup(canvas, p) {
+    const r = canvas.getBoundingClientRect(), d = Math.min(devicePixelRatio || 1, 2);
+    if (r.width < 2 || r.height < 2)
+        return null;
+    const w = Math.round(r.width * d), h = Math.round(r.height * d);
+    if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+    }
+    const c = canvas.getContext('2d');
+    c.setTransform(d, 0, 0, d, 0, 0);
+    c.clearRect(0, 0, r.width, r.height);
+    c.fillStyle = p.card;
+    c.fillRect(0, 0, r.width, r.height);
+    return {c, w : r.width, h : r.height};
+}
+export function text(c, value, x, y, size, color, align = 'left', maxWidth = Infinity) {
+    c.font = '500 ' + size + 'px system-ui, sans-serif';
+    if (c.measureText(String(value)).width > maxWidth)
+        c.font = '500 ' + Math.max(6, size * maxWidth / c.measureText(String(value)).width) +
+                 'px system-ui, sans-serif';
+    c.fillStyle = color;
+    c.textAlign = align;
+    c.textBaseline = 'middle';
+    c.fillText(String(value), x, y);
+}
+export const formatted = (value, meta) =>
+    Number.isFinite(value) ? value.toFixed(meta?.decimals ?? 1) : '—';
+// snprintf uses round-to-even at an exact halfway value. Keep the native float
+// first so values such as 12.5 use the same displayed digit on LCD and browser.
+export function nativeFixed(value, digits) {
+    if (!Number.isFinite(value)) return '---';
+    const scale=10**digits, scaled=value*scale, low=Math.floor(scaled), fraction=scaled-low;
+    const rounded=fraction<.5?low:fraction>.5?low+1:low%2===0?low:low+1;
+    const text=(rounded/scale).toFixed(digits);
+    return !rounded && (value<0 || Object.is(value,-0)) ? '-'+text : text;
+}
+export const signed = angle => ((angle + 180) % 360 + 360) % 360 - 180;
+function line(c, x, y, x2, y2, color, width = 1) {
+    c.beginPath();
+    c.moveTo(x, y);
+    c.lineTo(x2, y2);
+    c.strokeStyle = color;
+    c.lineWidth = width;
+    c.stroke();
+}
+// Canvas counterparts of the native text_display/gauge/stat_display classes.
+// Layout is handled separately by the port of grid_display::fit.
+export const nativeLabel = (widget, meta) => widget.label || meta.native_label || meta.label;
+export const rangeLabel = range => ({'5m':'5m', '1h':'1h', '1d':'1d', '1m':'1m', '1y':'1y'})[range] || '5m';
+export function niceNumber(v, dir = 1) {
+    let scale = 1;
+    while (v > 10) { v /= 10; scale *= 10; }
+    const n = dir > 0 ? (v < 1 ? 1 : v < 2 ? 2 : v < 3 ? 3 : v < 5 ? 5 : 10)
+                      : (v > 5 ? 5 : v > 3 ? 3 : v > 2 ? 2 : v > 1 ? 1 : 0);
+    return n * scale;
+}
+const speedItems = ['wind_speed', 'true_wind_speed', 'gps_speed', 'water_speed'];
+const windItems = ['wind_angle', 'true_wind_angle'];
+const directionalItems = [...windItems, 'heel', 'rudder', 'rate_of_turn'];
+export function nativeText(widget, meta, reading, width, options = {}) {
+    if (typeof reading?.text === 'string') return {value:reading.text, units:reading.units || ''};
+    if (!Number.isFinite(reading?.value)) return {value:'---', units:''};
+    let v = Math.fround(reading.value / (meta.native_scale || 1)), units = meta.units || '', digits = meta.decimals;
+    if (speedItems.includes(widget.item)) { digits = v < 10 ? 1 : 0; units = 'kt'; }
+    else if (directionalItems.includes(widget.item)) {
+        units = '°';
+        digits = windItems.includes(widget.item) ? 0 : 1;
+        v = options.use_360 && windItems.includes(widget.item) ? ((v % 360) + 360) % 360 : Math.abs(v);
+    } else if (widget.item.includes('temperature')) {
+        if (options.use_fahrenheit) v = Math.fround(Math.fround(Math.fround(v*9)/5)+32);
+        units = options.use_fahrenheit ? '°F' : '°C'; digits = 1;
+    } else if (widget.item === 'depth') {
+        if (options.use_depth_ft) v = Math.fround(v*3.28);
+        units = options.use_depth_ft ? 'ft' : 'm'; digits = 1;
+    } else if (widget.item === 'pressure') {
+        if (options.use_inHg) v = Math.fround(v/33.8639);
+        units = width > 50 ? ' ' : '';
+        if (width > 100) units += options.use_inHg ? ' inHg' : ' mbar';
+        digits = width > 100 ? 5 : width > 50 ? 4 : 3;
+    } else if (widget.item === 'humidity' || widget.item === 'battery_voltage') digits = 2;
+    else if (widget.item === 'air_quality') { units = 'idx'; digits = 0; }
+    return {value: nativeFixed(v,digits ?? 1), units};
+}
+function measure(c, s, size) {
+    c.font = '500 ' + size + 'px system-ui, sans-serif';
+    return c.measureText(s).width;
+}
+// Scale text with the usable page's linear dimensions, rather than its device
+// resolution or the tiny remainder left after fitting a square gauge.
+export const dashboardFontSize = (width, height) =>
+    Math.max(12, Math.min(32, Math.sqrt(width * height) / 40));
+let measurementContext;
+export function minimumTextSize(widget, meta, width, height) {
+    if (!['numeric', 'stats', 'pypilot'].includes(widget.type)) return {w:0, h:0};
+    measurementContext ||= document.createElement('canvas').getContext('2d');
+    const font = dashboardFontSize(width, height), label = nativeLabel(widget, meta);
+    if (widget.type === 'stats')
+        return {w:Math.ceil(measure(measurementContext, label + ' Min/Max', font) + font),
+                h:Math.ceil(font * 5)};
+    return {w:Math.ceil(Math.max(measure(measurementContext, label, font),
+                                measure(measurementContext, '-888.8', font * 1.3)) + font),
+            h:Math.ceil(font * 2.9)};
+}
+// Native text can place the value beside its label or underneath it. The
+// browser uses scalable fonts, but uses the same available rectangle/conditions.
+export function drawNativeText(c, widget, meta, reading, p, box, options = {}, centered = false) {
+    let {x = 0, y = 0, w, h} = box;
+    if (w < 1 || h < 1) return;
+    if (!centered && options.fontSize) {
+        const inset = Math.min(options.fontSize/4, w/8, h/8);
+        x += inset; y += inset; w -= inset*2; h -= inset*2;
+    }
+    const label = nativeLabel(widget, meta), large = options.rgb ?? w > 300;
+    let labelFont = options.fontSize || (large ? 30 : 13);
+    if (!options.fontSize && (measure(c, label, labelFont) > w/2 || labelFont > h/2)) labelFont = large ? 21 : 9;
+    labelFont = Math.max(4, Math.min(labelFont, h/2));
+    const lw = centered ? 0 : measure(c, label, labelFont) + (options.fontSize || 0)*.4;
+    const lh = centered ? 0 : labelFont;
+    const formatted = nativeText(widget, meta, reading, w, options);
+    const value = formatted.value + (w >= 30 && Math.trunc(w/h) >= 3 ? formatted.units : '');
+    const directional = !centered && directionalItems.includes(widget.item) &&
+                        !(windItems.includes(widget.item) && options.use_360);
+    const arrow = directional && options.fontSize ? w*.15 : 0, valueWidth = w-arrow*2;
+    let size = Math.max(4, Math.floor(directionalItems.includes(widget.item) ? h*.8 : h)), tw;
+    do {
+        tw = measure(c, value, size) + 2;
+        if ((tw + lw < valueWidth || size + lh < h) && tw < valueWidth && size < h) break;
+    } while (--size > 4);
+    const below = size + lh < h;
+    const vx = centered ? x : below ? x + w/2 : x + w - tw/2 - 1 - arrow;
+    const vy = centered ? y : below ? y + (lh + h)/2 : y + h/2;
+    text(c, value, vx, vy, size, p.fg, 'center', valueWidth);
+    if (!centered && lh && (below ? lw < w : lw < w-tw) && lh < h)
+        text(c, label, below ? x+w/2 : x+lw/2+1, below ? y+lh/2 : y+h/2,
+             labelFont, p.muted, 'center', w);
+    if (directional) {
+        const v = reading?.value;
+        if (Number.isFinite(v) && v) {
+            const offset = below ? 0 : lw, width = w-offset;
+            const a = v > 0 ? .95 : .05, b = v > 0 ? .85 : .15;
+            const x1 = x+offset+width*a, x2 = x+offset+width*b, x3 = x+offset+width*(a*2+b)/3;
+            line(c,x1,y+h/2,x2,y+h/2,p.fg,1+h/30);
+            line(c,x1,y+h/2,x3,y+h*.35,p.fg,1+h/30);
+            line(c,x1,y+h/2,x3,y+h*.65,p.fg,1+h/30);
+        }
+    }
+}
+export function numeric(canvas, widget, meta, reading, p, options = {}) {
+    const g = setup(canvas, p);
+    if (!g) return;
+    drawNativeText(g.c, widget, meta, reading, p, g, options);
+    canvas.setAttribute('aria-label', nativeLabel(widget,meta) + ': ' + nativeText(widget,meta,reading,g.w,options).value);
+}
+export function statistics(canvas, widget, meta, state, p, options = {}) {
+    const g = setup(canvas, p);
+    if (!g) return;
+    const {c,w,h} = g, quarter = h/4, scale = meta.native_scale || 1;
+    const low = Number.isFinite(state?.low) ? state.low/scale : NaN;
+    const high = Number.isFinite(state?.high) ? state.high/scale : NaN;
+    const rows = [nativeLabel(widget,meta) + ' Min/Max',
+                  'low: ' + nativeFixed(Math.fround(low),1),
+                  'high: ' + nativeFixed(Math.fround(high),1), rangeLabel(widget.range)];
+    rows.forEach((s,i) => {
+        if (i === 3 && options.rangeControl) return; // The range button occupies this row.
+        text(c,s,w/2,quarter*i+quarter*.4,Math.max(4,quarter*.8),
+             i ? p.accent : p.muted,'center',Math.max(1,w-(options.fontSize || 0)));
+    });
+}
+const instruments = new WeakMap();
+export function instrument(canvas, widget, meta, values, p, options = {}) {
+    const g = setup(canvas,p);
+    if (!g) return;
+    const {c,w,h} = g, r = Math.min(w,h)/2, cx = w/2, cy = h/2;
+    const v = values.get(widget.item)?.value, wind = widget.type === 'wind' || windItems.includes(widget.item);
+    let state = instruments.get(canvas);
+    if (!state) { state = {max:5, lower:0, time:0, nx:0, ny:0, drawn:performance.now()}; instruments.set(canvas,state); }
+    let min = 0, max = 100, minAngle = -135, maxAngle = 135;
+    if (wind || meta.circular) { min=-180; max=180; minAngle=-180; maxAngle=180; }
+    else if (speedItems.includes(widget.item)) {
+        const next = niceNumber(Number.isFinite(v) ? v : NaN);
+        if (next > state.max) { state.max = next; state.lower = niceNumber(next,-1); }
+        if (v > state.lower) state.time = performance.now();
+        if (performance.now()-state.time > 60000) { state.max=state.lower; state.lower=niceNumber(state.max,-1); }
+        state.max = Math.max(5,state.max); max = state.max;
+    } else if (widget.item === 'heel' || widget.item === 'pitch') { min=-40; max=40; }
+    else if (widget.item === 'rudder') { min=-60; max=60; minAngle=-60; maxAngle=60; }
+    else if (widget.item === 'rate_of_turn') { min=-10; max=10; minAngle=-90; maxAngle=90; }
+    const triangle = (points,color) => {
+        c.beginPath(); c.moveTo(...points[0]); points.slice(1).forEach(p => c.lineTo(...p));
+        c.closePath(); c.fillStyle=color; c.fill();
+    };
+    const point = (angle,radius) => [cx + Math.sin(angle*Math.PI/180)*radius, cy - Math.cos(angle*Math.PI/180)*radius];
+    c.lineWidth = Math.max(1,Math.trunc(r/30)+1); c.strokeStyle=p.starboard;
+    c.beginPath(); c.arc(cx,cy,Math.max(0,r-c.lineWidth/2),0,Math.PI*2); c.stroke();
+    // Labels occupy the outside corners of the square, not a separate header.
+    const label = nativeLabel(widget,meta), words = label.split(' '), first=words[0], last=words.length>1?words.at(-1):'';
+    let fs = options.rgb ? 36 : 18;
+    while (fs > 5) {
+        const x1=-w/2+measure(c,first,fs), x2=w/2-measure(c,last,fs), y=-h/2+fs*9/8;
+        if(x1<0 && x2>0 && x1*x1+y*y>r*r*.9 && x2*x2+y*y>r*r*.9) break;
+        fs--;
+    }
+    text(c,first,0,fs/2,fs,p.accent,'left',w/2);
+    text(c,last,w-1,fs/2,fs,p.accent,'right',w/2);
+    const heading = ['heading','gps_heading'].includes(widget.item);
+    if (Number.isFinite(v) && heading) {
+        drawNativeText(c,widget,meta,values.get(widget.item),{...p,fg:p.aws},
+            {x:cx,y:cy+h*.16,w:w/1.8,h:h/3},options,true);
+        const hull=[0,-.5,.15,-.35,.2,-.25,.15,.45,-.15,.45,-.2,-.25,-.15,-.35,0,-.5];
+        const a=v*Math.PI/180,cos=Math.cos(a),sin=Math.sin(a);
+        c.beginPath();
+        for (let i=0;i<hull.length;i+=2) {
+            const x=(cos*hull[i]-sin*hull[i+1])*r+cx, y=(cos*hull[i+1]+sin*hull[i])*r+cy;
+            if (i) c.lineTo(x,y); else c.moveTo(x,y);
+        }
+        c.strokeStyle=p.fg;c.lineWidth=Math.max(1,r/25);c.stroke();
+    } else if (Number.isFinite(v)) {
+        const angle = (minAngle+(v-min)/(max-min)*(maxAngle-minAngle))*Math.PI/180;
+        const sin=Math.sin(angle), cos=Math.cos(angle), u=1+Math.trunc(w/30);
+        const decay=Math.pow(15/16,Math.max(1,(performance.now()-state.drawn)/50));
+        state.nx=(-r/2*sin)*(1-decay)+state.nx*decay;
+        state.ny=(r/3*cos)*(1-decay)+state.ny*decay;
+        drawNativeText(c,widget,meta,values.get(widget.item),{...p,fg:p.aws},
+            {x:cx+state.nx,y:cy+state.ny,w:w/1.8,h:h/3},options,true);
+        triangle([[cx-u*cos,cy-u*sin],[cx+r*sin,cy-r*cos],[cx+u*cos,cy+u*sin]],p.port);
+    }
+    state.drawn=performance.now();
+    const step=Math.max(1,Math.trunc((max-min)/8+.5));
+    for (let val=min;val<=max;val+=step) {
+        if (maxAngle>=160 && val>160) break;
+        const angle=minAngle+(val-min)/(max-min)*(maxAngle-minAngle), rad=angle*Math.PI/180;
+        const tip=point(angle,r-w/12), edge=point(angle,r-1), dx=3*Math.cos(rad),dy=3*Math.sin(rad);
+        triangle([[edge[0]-dx,edge[1]-dy],tip,[edge[0]+dx,edge[1]+dy]],p.muted);
+        if (w>60) {
+            const [tx,ty]=point(angle,r-w/10), size=options.rgb?21:(w>90?8:7), s=String(Math.abs(val));
+            text(c,s,tx,ty+(ty>cy+h/4?-size/2:ty<cy-h/4?size/2:0),size,p.muted,
+                 tx>cx+w/4?'right':tx<cx-w/4?'left':'center',w/3);
+        }
+    }
+    if (wind) {
+        const trueAngle=values.get('true_wind_angle')?.value;
+        if (Number.isFinite(trueAngle)) {
+            const angle=trueAngle*Math.PI/180, x=r*Math.sin(angle), y=-r*Math.cos(angle);
+            const dx=r/15*Math.cos(angle), dy=r/15*Math.sin(angle);
+            triangle([[cx+x+dx,cy+y+dy],[cx+x*.6,cy+y*.6],[cx+x-dx,cy+y-dy]],p.tws);
+        }
+    }
+}

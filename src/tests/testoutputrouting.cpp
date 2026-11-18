@@ -9,6 +9,7 @@
 #include <cassert>
 #include <vector>
 #include "../main/nmea.cpp"
+#include "../main/route_nmea.cpp"
 
 settings_t settings;
 route_info_t route_info;

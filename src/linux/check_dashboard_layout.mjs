@@ -1,0 +1,118 @@
+/* Copyright (C) 2026 Sean D'Epagnier <seandepagnier@gmail.com>
+ *
+ * This Program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public
+ * License as published by the Free Software Foundation; either
+ * version 3 of the License, or (at your option) any later version.
+ */
+// Optional pure layout checks: node linux/check_dashboard_layout.mjs
+import fs from 'node:fs';
+import assert from 'node:assert/strict';
+const source = fs.readFileSync(new URL('../data/dashboard-layout.js', import.meta.url), 'utf8');
+const layout = await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
+function bounded(grid) {
+    if (!layout.isGrid(grid)) return;
+    assert(grid.rows >= 1 && grid.rows <= 12 && grid.cols >= 1 && grid.cols <= 12);
+    assert.equal(grid.cells.length, grid.rows * grid.cols);
+    assert(grid.cells.length <= 64);
+    grid.cells.forEach(bounded);
+}
+for (let count = 1; count <= 64; count++) {
+    for (const ratio of [.01, .1, .66, 1.1, 1.6, 4, 100]) {
+        const grid = {rows: 8, cols: 8, cells: Array.from({length: 64}, (_, i) => i < count ? String(i) : null)};
+        const result = layout.rearrange(grid, ratio);
+        bounded(result);
+        assert.deepEqual(layout.usedWidgets(result), layout.usedWidgets(grid));
+    }
+}
+const nested = {rows: 1, cols: 2, cells: [{rows: 1, cols: 2, cells: ['a', 'b']}, 'c']};
+assert.equal(layout.swap(nested, [0], [0, 1]), false);
+assert.equal(layout.swap(nested, [], [1]), false);
+assert(layout.swap(nested, [0, 1], [1]));
+assert.equal(nested.cells[1], 'b');
+assert.equal(nested.cells[0].cells[1], 'c');
+assert.equal(layout.aspectFor(700, 1000), 'portrait');
+assert.equal(layout.aspectFor(701, 1000), 'square');
+assert.equal(layout.aspectFor(1400, 1000), 'landscape');
+console.log('PASS bounded aspect rearrangement, preserved widgets, cross-grid swaps and ancestor rejection');
+
+// Compare the JavaScript fit against geometry measured from the real native
+// pages, not against another copy of the fractional-track implementation.
+if (process.argv[2]) {
+    const {config, cases} = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+    function canonical(node) {
+        if (!node || node.empty) return null;
+        const result = {rect:node.rect || [node.x,node.y,node.w,node.h], expanding:node.expanding};
+        if (node.cells) Object.assign(result, {rows:node.rows, cols:node.cols, cells:node.cells.map(canonical)});
+        return result;
+    }
+    for (const native of cases)
+        for (const actual of native.pages) {
+            const definition=config.pages.find(p=>p.id===actual.id);
+            const tree=layout.fitLayout(layout.rootFor(definition,actual.aspect), definition.widgets,native.width,native.height);
+            assert.deepEqual(canonical(tree),canonical(actual.grid),actual.id+' '+native.width+'x'+native.height);
+        }
+    console.log('PASS JavaScript/native page fitting in '+cases.length+' display configurations');
+}
+
+const sizes = {rows:2,cols:1,fill:false,cells:[{widget:'a',height:1/3},'b']};
+assert.deepEqual(layout.usedWidgets(sizes), new Set(['a','b']));
+assert.equal(layout.rearrange(sizes,1.6).fill,false);
+const sized=layout.fitLayout(sizes,{a:{type:'numeric'},b:{type:'history'}},300,600);
+assert.equal(sized.cells[0].h,200);
+assert.equal(sized.cells[1].h,400);
+const independent=layout.fitLayout({rows:1,cols:2,cells:['a',{rows:1,cols:1,fill:false,cells:['b']}]},
+                                  {a:{type:'gauge'},b:{type:'gauge'}},800,480);
+assert.equal(independent.cells[0].w,480);
+assert.equal(independent.cells[1].w,320);
+console.log('PASS independent grid expansion, per-aspect sizes, and preserved placement properties');
+
+// A wide page used to leave A's statistics and D's lower grid only 5-10px high.
+// Browser text minima must survive nested non-expanding grids and give gauges
+// the remaining space without changing the default native geometry above.
+const presets=JSON.parse(fs.readFileSync(new URL('../data/dashboard-presets.json',import.meta.url),'utf8'));
+const minimum=widget=>widget.type==='stats' ? {w:180,h:80} : widget.type==='numeric' ? {w:110,h:40} : {w:0,h:0};
+for (const [width,height] of [[1280,620],[1920,980],[1100,900],[390,840],[840,390],[1920,400]]) {
+    for (const page of presets.pages) {
+        const tree=layout.fitLayout(layout.rootFor(page,layout.aspectFor(width,height)),page.widgets,width,height,minimum);
+        function check(d,bounds) {
+            assert(d.w>=0 && d.h>=0 && d.x>=bounds.x && d.y>=bounds.y &&
+                   d.x+d.w<=bounds.x+bounds.w && d.y+d.h<=bounds.y+bounds.h,
+                   `${page.id} ${width}x${height}: out of bounds ${JSON.stringify(d)}`);
+            if (d.cells) d.cells.forEach(c=>check(c,d));
+            else if (d.widget) {
+                const min=minimum(page.widgets[d.widget]);
+                assert(d.w>=min.w && d.h>=min.h,`${page.id} ${d.widget}: compact text lost its minimum`);
+            }
+        }
+        check(tree,{x:0,y:0,w:width,h:height});
+    }
+}
+const compact=layout.fitLayout({rows:2,cols:1,cells:['value','stats']},
+    {value:{type:'numeric'},stats:{type:'stats'}},200,120,minimum);
+assert.equal(compact.cells[0].h,40);
+assert.equal(compact.cells[1].h,80);
+console.log('PASS readable page text reservations, nested grids and bounds across desktop/phone aspects');
+
+const widgetsSource=fs.readFileSync(new URL('../data/dashboard-widgets.js',import.meta.url),'utf8');
+const widgets=await import('data:text/javascript;base64,'+Buffer.from(widgetsSource).toString('base64'));
+assert.equal(widgets.nativeText({item:'wind_speed'},{},{value:null},100).value,'---');
+assert.equal(widgets.nativeText({item:'wind_speed'},{},{value:0},100).value,'0.0');
+assert.equal(widgets.niceNumber(12.3),20);
+assert.equal(widgets.niceNumber(20,-1),10);
+assert(widgets.dashboardFontSize(390,844)>=12);
+assert(widgets.dashboardFontSize(1920,1080)>widgets.dashboardFontSize(390,844));
+assert.equal(widgets.dashboardFontSize(800,480),widgets.dashboardFontSize(480,800));
+console.log('PASS native-style missing readings and speed scale steps');
+
+assert.equal(widgets.nativeFixed(12.5,0),'12');
+assert.equal(widgets.nativeFixed(13.5,0),'14');
+assert.equal(widgets.nativeFixed(-12.5,0),'-12');
+assert.equal(widgets.nativeFixed(-.5,0),'-0');
+assert.equal(widgets.nativeFixed(2.25,1),'2.2');
+assert.equal(widgets.nativeText({item:'pypilot_command'},{},{value:null,text:'standby'},100).value,'standby');
+assert.deepEqual(widgets.nativeText({item:'latitude'},{},{value:37.8,text:'37,47,59.95',units:'°N'},100),
+                 {value:'37,47,59.95',units:'°N'});
+assert(layout.defaultExpanding({type:'pypilot',item:'pypilot_heading'}));
+assert(!layout.defaultExpanding({type:'pypilot',item:'pypilot_profile'}));
+console.log('PASS native rounding, shared coordinate/pypilot text and pypilot expansion defaults');

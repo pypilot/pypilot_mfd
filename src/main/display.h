@@ -6,9 +6,13 @@
  * version 3 of the License, or (at your option) any later version.
  */
 
+#pragma once
+#include "settings.h"
 #include <string>
 #include <list>
 #include <vector>
+#include <memory>
+#include <cmath>
 
 enum display_item_e { WIND_SPEED,
                       WIND_ANGLE,
@@ -54,27 +58,30 @@ void display_items(std::list<display_item_e> &items);
 std::string display_get_item_label(display_item_e item);
 
 struct page_info {
-    page_info(char n, std::string &d) : name(n), description(d), enabled(false) {}
-    char name;
-    std::string &description;
+    page_info(const std::string &n, const std::string &d, const std::string &id = "")
+        : name(n), description(d), dashboard_id(id), enabled(false) {}
+    std::string name;
+    std::string description, dashboard_id;
     bool enabled;
 };
 
 struct route_info_t {
     std::string from_wpt, to_wpt;
-    float target_bearing;
-    float wpt_lat, wpt_lon;
-    float xte, brg;
+    float target_bearing = NAN;
+    float wpt_lat = NAN, wpt_lon = NAN;
+    float xte = NAN, brg = NAN;
 };
 
 struct display {
     display()
         : x(0), y(0), w(0), h(0), expanding(true) {}
     display(int _x, int _y, int _w, int _h)
-        : x(_x), y(_y), w(_w), h(_h) {}
+        : x(_x), y(_y), w(_w), h(_h), expanding(true) {}
+    virtual ~display() = default;
     virtual void render() = 0;
     virtual void fit() {}
     virtual void getAllItems(std::list<display_item_e> &items) {}
+    virtual void cycle_range() {}
 
     int x, y, w, h;
     bool expanding;
@@ -87,6 +94,7 @@ struct grid_display : public display {
     void render();
     void add(display *item);
     void getAllItems(std::list<display_item_e> &items_);
+    void cycle_range() override;
 
     int cols, rows;
     std::list<display*> items;
@@ -100,8 +108,23 @@ struct page : public grid_display {
     std::string description;
 };
 
+// Construct the same widgets used by the built-in pages. A negative range
+// follows the LCD's range selector; dashboard widgets can choose their own.
+std::unique_ptr<display> display_make_widget(const std::string &type, display_item_e item,
+                                           const std::string &label = "", int range = -1,
+                                           bool vertical = false, const std::string &field = "");
+
 extern route_info_t route_info;
 
-extern std::vector<page_info> display_pages;
+std::vector<page_info> display_get_pages();
+bool display_select_dashboard(const std::string &id);
+std::string display_dashboard_geometry();
 extern bool landscape;
 extern int page_width, page_height;
+
+#ifdef __linux__
+std::string display_builtin_layouts();
+// Deterministic host comparison: normal page/status rendering, no frame timer.
+// Masking the status strip removes the intentionally different page identifier.
+void display_render_page_for_test(size_t index, bool mask_status = true);
+#endif

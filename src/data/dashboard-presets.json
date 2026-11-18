@@ -1,0 +1,3068 @@
+{
+  "_copyright": "Copyright (C) 2026 Sean D'Epagnier <seandepagnier@gmail.com>. This Program is free software; you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation; either version 3 of the License, or (at your option) any later version.",
+  "version": 1,
+  "pages": [
+    {
+      "id": "display_a",
+      "name": "Display A",
+      "widgets": {
+        "wind_wind_angle": {
+          "type": "wind",
+          "item": "wind_angle",
+          "label": "Wind Angle"
+        },
+        "gauge_wind_speed": {
+          "type": "gauge",
+          "item": "wind_speed",
+          "label": "Wind Speed"
+        },
+        "stats_wind_speed": {
+          "range": "5m",
+          "type": "stats",
+          "item": "wind_speed",
+          "label": "Wind Speed"
+        }
+      },
+      "layouts": {
+        "landscape": {
+          "fill": true,
+          "rows": 1,
+          "cols": 2,
+          "cells": [
+            {
+              "fill": true,
+              "widget": "wind_wind_angle"
+            },
+            {
+              "fill": false,
+              "rows": 2,
+              "cols": 1,
+              "cells": [
+                {
+                  "fill": true,
+                  "widget": "gauge_wind_speed"
+                },
+                {
+                  "fill": false,
+                  "widget": "stats_wind_speed"
+                }
+              ]
+            }
+          ]
+        },
+        "portrait": {
+          "fill": true,
+          "rows": 2,
+          "cols": 1,
+          "cells": [
+            {
+              "fill": true,
+              "widget": "wind_wind_angle"
+            },
+            {
+              "fill": false,
+              "rows": 1,
+              "cols": 2,
+              "cells": [
+                {
+                  "fill": true,
+                  "widget": "gauge_wind_speed"
+                },
+                {
+                  "fill": false,
+                  "widget": "stats_wind_speed"
+                }
+              ]
+            }
+          ]
+        },
+        "square": {
+          "fill": true,
+          "rows": 1,
+          "cols": 2,
+          "cells": [
+            {
+              "fill": true,
+              "widget": "wind_wind_angle"
+            },
+            {
+              "fill": false,
+              "rows": 2,
+              "cols": 1,
+              "cells": [
+                {
+                  "fill": true,
+                  "widget": "gauge_wind_speed"
+                },
+                {
+                  "fill": false,
+                  "widget": "stats_wind_speed"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "display_b",
+      "name": "Display B",
+      "widgets": {
+        "gauge_wind_speed": {
+          "type": "gauge",
+          "item": "wind_speed",
+          "label": "Wind Speed"
+        },
+        "numeric_wind_angle": {
+          "type": "numeric",
+          "item": "wind_angle",
+          "label": "Wind Angle"
+        },
+        "stats_wind_speed": {
+          "range": "5m",
+          "type": "stats",
+          "item": "wind_speed",
+          "label": "Wind Speed"
+        }
+      },
+      "layouts": {
+        "landscape": {
+          "fill": true,
+          "rows": 1,
+          "cols": 2,
+          "cells": [
+            {
+              "fill": true,
+              "widget": "gauge_wind_speed"
+            },
+            {
+              "fill": false,
+              "rows": 2,
+              "cols": 1,
+              "cells": [
+                {
+                  "fill": false,
+                  "widget": "numeric_wind_angle"
+                },
+                {
+                  "fill": false,
+                  "widget": "stats_wind_speed"
+                }
+              ]
+            }
+          ]
+        },
+        "portrait": {
+          "fill": true,
+          "rows": 2,
+          "cols": 1,
+          "cells": [
+            {
+              "fill": true,
+              "widget": "gauge_wind_speed"
+            },
+            {
+              "fill": false,
+              "rows": 2,
+              "cols": 1,
+              "cells": [
+                {
+                  "fill": false,
+                  "widget": "numeric_wind_angle"
+                },
+                {
+                  "fill": false,
+                  "widget": "stats_wind_speed"
+                }
+              ]
+            }
+          ]
+        },
+        "square": {
+          "fill": true,
+          "rows": 1,
+          "cols": 2,
+          "cells": [
+            {
+              "fill": true,
+              "widget": "gauge_wind_speed"
+            },
+            {
+              "fill": false,
+              "rows": 2,
+              "cols": 1,
+              "cells": [
+                {
+                  "fill": false,
+                  "widget": "numeric_wind_angle"
+                },
+                {
+                  "fill": false,
+                  "widget": "stats_wind_speed"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "display_c",
+      "name": "Display C",
+      "widgets": {
+        "history_wind_speed": {
+          "range": "5m",
+          "orientation": "horizontal",
+          "type": "history",
+          "item": "wind_speed",
+          "label": "Wind Speed"
+        }
+      },
+      "layouts": {
+        "landscape": {
+          "fill": true,
+          "rows": 1,
+          "cols": 1,
+          "cells": [
+            {
+              "fill": true,
+              "widget": "history_wind_speed"
+            }
+          ]
+        },
+        "portrait": {
+          "fill": true,
+          "rows": 1,
+          "cols": 1,
+          "cells": [
+            {
+              "fill": true,
+              "widget": "history_wind_speed"
+            }
+          ]
+        },
+        "square": {
+          "fill": true,
+          "rows": 1,
+          "cols": 1,
+          "cells": [
+            {
+              "fill": true,
+              "widget": "history_wind_speed"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "display_d",
+      "name": "Display D",
+      "widgets": {
+        "wind_wind_angle": {
+          "type": "wind",
+          "item": "wind_angle",
+          "label": "Wind Angle"
+        },
+        "gauge_wind_speed": {
+          "type": "gauge",
+          "item": "wind_speed",
+          "label": "Wind Speed"
+        },
+        "numeric_pressure": {
+          "type": "numeric",
+          "item": "pressure",
+          "label": "Baro Pressure"
+        },
+        "numeric_air_temperature": {
+          "type": "numeric",
+          "item": "air_temperature",
+          "label": "Air Temp"
+        },
+        "numeric_humidity": {
+          "type": "numeric",
+          "item": "humidity",
+          "label": "Rel Humidity"
+        },
+        "numeric_battery_voltage": {
+          "type": "numeric",
+          "item": "battery_voltage",
+          "label": "Battery Voltage"
+        },
+        "numeric_air_quality": {
+          "type": "numeric",
+          "item": "air_quality",
+          "label": "Air Quality"
+        }
+      },
+      "layouts": {
+        "landscape": {
+          "fill": true,
+          "rows": 2,
+          "cols": 1,
+          "cells": [
+            {
+              "fill": true,
+              "rows": 1,
+              "cols": 2,
+              "cells": [
+                {
+                  "fill": true,
+                  "widget": "wind_wind_angle"
+                },
+                {
+                  "fill": true,
+                  "widget": "gauge_wind_speed"
+                }
+              ]
+            },
+            {
+              "fill": false,
+              "rows": 1,
+              "cols": 2,
+              "cells": [
+                {
+                  "fill": false,
+                  "width": 0.3333333333333333,
+                  "widget": "numeric_pressure"
+                },
+                {
+                  "fill": true,
+                  "rows": 2,
+                  "cols": 2,
+                  "cells": [
+                    {
+                      "fill": false,
+                      "widget": "numeric_air_temperature"
+                    },
+                    {
+                      "fill": false,
+                      "widget": "numeric_humidity"
+                    },
+                    {
+                      "fill": false,
+                      "widget": "numeric_battery_voltage"
+                    },
+                    {
+                      "fill": false,
+                      "widget": "numeric_air_quality"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "portrait": {
+          "fill": true,
+          "rows": 1,
+          "cols": 2,
+          "cells": [
+            {
+              "fill": true,
+              "rows": 2,
+              "cols": 1,
+              "cells": [
+                {
+                  "fill": true,
+                  "widget": "wind_wind_angle"
+                },
+                {
+                  "fill": true,
+                  "widget": "gauge_wind_speed"
+                }
+              ]
+            },
+            {
+              "fill": false,
+              "rows": 4,
+              "cols": 1,
+              "cells": [
+                {
+                  "fill": false,
+                  "widget": "numeric_air_temperature"
+                },
+                {
+                  "fill": false,
+                  "widget": "numeric_humidity"
+                },
+                {
+                  "fill": false,
+                  "widget": "numeric_battery_voltage"
+                },
+                {
+                  "fill": false,
+                  "widget": "numeric_air_quality"
+                }
+              ]
+            }
+          ]
+        },
+        "square": {
+          "fill": true,
+          "rows": 2,
+          "cols": 1,
+          "cells": [
+            {
+              "fill": true,
+              "rows": 1,
+              "cols": 2,
+              "cells": [
+                {
+                  "fill": true,
+                  "widget": "wind_wind_angle"
+                },
+                {
+                  "fill": true,
+                  "widget": "gauge_wind_speed"
+                }
+              ]
+            },
+            {
+              "fill": false,
+              "rows": 1,
+              "cols": 2,
+              "cells": [
+                {
+                  "fill": false,
+                  "width": 0.3333333333333333,
+                  "widget": "numeric_pressure"
+                },
+                {
+                  "fill": true,
+                  "rows": 2,
+                  "cols": 2,
+                  "cells": [
+                    {
+                      "fill": false,
+                      "widget": "numeric_air_temperature"
+                    },
+                    {
+                      "fill": false,
+                      "widget": "numeric_humidity"
+                    },
+                    {
+                      "fill": false,
+                      "widget": "numeric_battery_voltage"
+                    },
+                    {
+                      "fill": false,
+                      "widget": "numeric_air_quality"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "display_e",
+      "name": "Display E",
+      "widgets": {
+        "numeric_wind_angle": {
+          "type": "numeric",
+          "item": "wind_angle",
+          "label": "Wind Angle"
+        },
+        "numeric_wind_speed": {
+          "type": "numeric",
+          "item": "wind_speed",
+          "label": "Wind Speed"
+        },
+        "numeric_heading": {
+          "type": "numeric",
+          "item": "heading",
+          "label": "Compass Heading"
+        },
+        "numeric_rate_of_turn": {
+          "type": "numeric",
+          "item": "rate_of_turn",
+          "label": "Rate of Turn"
+        },
+        "numeric_pitch": {
+          "type": "numeric",
+          "item": "pitch",
+          "label": "Pitch"
+        },
+        "numeric_heel": {
+          "type": "numeric",
+          "item": "heel",
+          "label": "Heel"
+        }
+      },
+      "layouts": {
+        "landscape": {
+          "fill": true,
+          "rows": 1,
+          "cols": 2,
+          "cells": [
+            {
+              "fill": true,
+              "rows": 2,
+              "cols": 1,
+              "cells": [
+                {
+                  "fill": false,
+                  "widget": "numeric_wind_angle"
+                },
+                {
+                  "fill": false,
+                  "widget": "numeric_wind_speed"
+                }
+              ]
+            },
+            {
+              "fill": true,
+              "rows": 4,
+              "cols": 1,
+              "cells": [
+                {
+                  "fill": false,
+                  "widget": "numeric_heading"
+                },
+                {
+                  "fill": false,
+                  "widget": "numeric_rate_of_turn"
+                },
+                {
+                  "fill": false,
+                  "widget": "numeric_pitch"
+                },
+                {
+                  "fill": false,
+                  "widget": "numeric_heel"
+                }
+              ]
+            }
+          ]
+        },
+        "portrait": {
+          "fill": true,
+          "rows": 2,
+          "cols": 1,
+          "cells": [
+            {
+              "fill": true,
+              "rows": 1,
+              "cols": 2,
+              "cells": [
+                {
+                  "fill": false,
+                  "widget": "numeric_wind_angle"
+                },
+                {
+                  "fill": false,
+                  "widget": "numeric_wind_speed"
+                }
+              ]
+            },
+            {
+              "fill": true,
+              "rows": 2,
+              "cols": 2,
+              "cells": [
+                {
+                  "fill": false,
+                  "widget": "numeric_heading"
+                },
+                {
+                  "fill": false,
+                  "widget": "numeric_rate_of_turn"
+                },
+                {
+                  "fill": false,
+                  "widget": "numeric_pitch"
+                },
+                {
+                  "fill": false,
+                  "widget": "numeric_heel"
+                }
+              ]
+            }
+          ]
+        },
+        "square": {
+          "fill": true,
+          "rows": 1,
+          "cols": 2,
+          "cells": [
+            {
+              "fill": true,
+              "rows": 2,
+              "cols": 1,
+              "cells": [
+                {
+                  "fill": false,
+                  "widget": "numeric_wind_angle"
+                },
+                {
+                  "fill": false,
+                  "widget": "numeric_wind_speed"
+                }
+              ]
+            },
+            {
+              "fill": true,
+              "rows": 4,
+              "cols": 1,
+              "cells": [
+                {
+                  "fill": false,
+                  "widget": "numeric_heading"
+                },
+                {
+                  "fill": false,
+                  "widget": "numeric_rate_of_turn"
+                },
+                {
+                  "fill": false,
+                  "widget": "numeric_pitch"
+                },
+                {
+                  "fill": false,
+                  "widget": "numeric_heel"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "display_f",
+      "name": "Display F",
+      "widgets": {
+        "gauge_heading": {
+          "type": "gauge",
+          "item": "heading",
+          "label": "Compass Heading"
+        },
+        "gauge_rate_of_turn": {
+          "type": "gauge",
+          "item": "rate_of_turn",
+          "label": "Rate of Turn"
+        },
+        "numeric_pitch": {
+          "type": "numeric",
+          "item": "pitch",
+          "label": "Pitch"
+        },
+        "numeric_heel": {
+          "type": "numeric",
+          "item": "heel",
+          "label": "Heel"
+        }
+      },
+      "layouts": {
+        "landscape": {
+          "fill": true,
+          "rows": 1,
+          "cols": 2,
+          "cells": [
+            {
+              "fill": true,
+              "widget": "gauge_heading"
+            },
+            {
+              "fill": false,
+              "rows": 2,
+              "cols": 1,
+              "cells": [
+                {
+                  "fill": true,
+                  "widget": "gauge_rate_of_turn"
+                },
+                {
+                  "fill": false,
+                  "rows": 2,
+                  "cols": 1,
+                  "cells": [
+                    {
+                      "fill": false,
+                      "widget": "numeric_pitch"
+                    },
+                    {
+                      "fill": false,
+                      "widget": "numeric_heel"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "portrait": {
+          "fill": true,
+          "rows": 2,
+          "cols": 1,
+          "cells": [
+            {
+              "fill": true,
+              "widget": "gauge_heading"
+            },
+            {
+              "fill": false,
+              "rows": 1,
+              "cols": 2,
+              "cells": [
+                {
+                  "fill": true,
+                  "widget": "gauge_rate_of_turn"
+                },
+                {
+                  "fill": false,
+                  "rows": 2,
+                  "cols": 1,
+                  "cells": [
+                    {
+                      "fill": false,
+                      "widget": "numeric_pitch"
+                    },
+                    {
+                      "fill": false,
+                      "widget": "numeric_heel"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "square": {
+          "fill": true,
+          "rows": 1,
+          "cols": 2,
+          "cells": [
+            {
+              "fill": true,
+              "widget": "gauge_heading"
+            },
+            {
+              "fill": false,
+              "rows": 2,
+              "cols": 1,
+              "cells": [
+                {
+                  "fill": true,
+                  "widget": "gauge_rate_of_turn"
+                },
+                {
+                  "fill": false,
+                  "rows": 2,
+                  "cols": 1,
+                  "cells": [
+                    {
+                      "fill": false,
+                      "widget": "numeric_pitch"
+                    },
+                    {
+                      "fill": false,
+                      "widget": "numeric_heel"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "display_g",
+      "name": "Display G",
+      "widgets": {
+        "gauge_gps_heading": {
+          "type": "gauge",
+          "item": "gps_heading",
+          "label": "GPS Heading"
+        },
+        "gauge_gps_speed": {
+          "type": "gauge",
+          "item": "gps_speed",
+          "label": "GPS Speed"
+        },
+        "numeric_latitude": {
+          "type": "numeric",
+          "item": "latitude",
+          "label": "Lat"
+        },
+        "numeric_longitude": {
+          "type": "numeric",
+          "item": "longitude",
+          "label": "Lon"
+        }
+      },
+      "layouts": {
+        "landscape": {
+          "fill": true,
+          "rows": 2,
+          "cols": 2,
+          "cells": [
+            {
+              "fill": true,
+              "widget": "gauge_gps_heading"
+            },
+            {
+              "fill": true,
+              "widget": "gauge_gps_speed"
+            },
+            {
+              "fill": false,
+              "widget": "numeric_latitude"
+            },
+            {
+              "fill": false,
+              "widget": "numeric_longitude"
+            }
+          ]
+        },
+        "portrait": {
+          "fill": true,
+          "rows": 2,
+          "cols": 1,
+          "cells": [
+            {
+              "fill": true,
+              "widget": "gauge_gps_heading"
+            },
+            {
+              "fill": true,
+              "widget": "gauge_gps_speed"
+            }
+          ]
+        },
+        "square": {
+          "fill": true,
+          "rows": 2,
+          "cols": 2,
+          "cells": [
+            {
+              "fill": true,
+              "widget": "gauge_gps_heading"
+            },
+            {
+              "fill": true,
+              "widget": "gauge_gps_speed"
+            },
+            {
+              "fill": false,
+              "widget": "numeric_latitude"
+            },
+            {
+              "fill": false,
+              "widget": "numeric_longitude"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "display_h",
+      "name": "Display H",
+      "widgets": {
+        "gauge_gps_speed": {
+          "type": "gauge",
+          "item": "gps_speed",
+          "label": "GPS Speed"
+        },
+        "numeric_gps_heading": {
+          "type": "numeric",
+          "item": "gps_heading",
+          "label": "GPS Heading"
+        },
+        "stats_gps_speed": {
+          "range": "5m",
+          "type": "stats",
+          "item": "gps_speed",
+          "label": "GPS Speed"
+        },
+        "numeric_time": {
+          "type": "numeric",
+          "item": "time",
+          "label": "Time"
+        }
+      },
+      "layouts": {
+        "landscape": {
+          "fill": true,
+          "rows": 1,
+          "cols": 2,
+          "cells": [
+            {
+              "fill": true,
+              "widget": "gauge_gps_speed"
+            },
+            {
+              "fill": false,
+              "rows": 3,
+              "cols": 1,
+              "cells": [
+                {
+                  "fill": false,
+                  "widget": "numeric_gps_heading"
+                },
+                {
+                  "fill": false,
+                  "widget": "stats_gps_speed"
+                },
+                {
+                  "fill": false,
+                  "widget": "numeric_time"
+                }
+              ]
+            }
+          ]
+        },
+        "portrait": {
+          "fill": true,
+          "rows": 2,
+          "cols": 1,
+          "cells": [
+            {
+              "fill": true,
+              "widget": "gauge_gps_speed"
+            },
+            {
+              "fill": false,
+              "rows": 3,
+              "cols": 1,
+              "cells": [
+                {
+                  "fill": false,
+                  "widget": "numeric_gps_heading"
+                },
+                {
+                  "fill": false,
+                  "widget": "stats_gps_speed"
+                },
+                {
+                  "fill": false,
+                  "widget": "numeric_time"
+                }
+              ]
+            }
+          ]
+        },
+        "square": {
+          "fill": true,
+          "rows": 1,
+          "cols": 2,
+          "cells": [
+            {
+              "fill": true,
+              "widget": "gauge_gps_speed"
+            },
+            {
+              "fill": false,
+              "rows": 3,
+              "cols": 1,
+              "cells": [
+                {
+                  "fill": false,
+                  "widget": "numeric_gps_heading"
+                },
+                {
+                  "fill": false,
+                  "widget": "stats_gps_speed"
+                },
+                {
+                  "fill": false,
+                  "widget": "numeric_time"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "display_i",
+      "name": "Display I",
+      "widgets": {
+        "wind_wind_angle": {
+          "type": "wind",
+          "item": "wind_angle",
+          "label": "Wind Angle"
+        },
+        "gauge_wind_speed": {
+          "type": "gauge",
+          "item": "wind_speed",
+          "label": "Wind Speed"
+        },
+        "numeric_wind_angle": {
+          "type": "numeric",
+          "item": "wind_angle",
+          "label": "Wind Angle"
+        },
+        "numeric_gps_speed": {
+          "type": "numeric",
+          "item": "gps_speed",
+          "label": "GPS Speed"
+        },
+        "numeric_gps_heading": {
+          "type": "numeric",
+          "item": "gps_heading",
+          "label": "GPS Heading"
+        },
+        "gauge_gps_speed": {
+          "type": "gauge",
+          "item": "gps_speed",
+          "label": "GPS Speed"
+        }
+      },
+      "layouts": {
+        "landscape": {
+          "fill": true,
+          "rows": 1,
+          "cols": 2,
+          "cells": [
+            {
+              "fill": true,
+              "widget": "wind_wind_angle"
+            },
+            {
+              "fill": false,
+              "rows": 4,
+              "cols": 1,
+              "cells": [
+                {
+                  "fill": true,
+                  "widget": "gauge_wind_speed"
+                },
+                {
+                  "fill": false,
+                  "widget": "numeric_wind_angle"
+                },
+                {
+                  "fill": false,
+                  "widget": "numeric_gps_speed"
+                },
+                {
+                  "fill": false,
+                  "widget": "numeric_gps_heading"
+                }
+              ]
+            }
+          ]
+        },
+        "portrait": {
+          "fill": true,
+          "rows": 2,
+          "cols": 1,
+          "cells": [
+            {
+              "fill": true,
+              "widget": "wind_wind_angle"
+            },
+            {
+              "fill": false,
+              "rows": 1,
+              "cols": 2,
+              "cells": [
+                {
+                  "fill": true,
+                  "widget": "gauge_wind_speed"
+                },
+                {
+                  "fill": true,
+                  "widget": "gauge_gps_speed"
+                }
+              ]
+            }
+          ]
+        },
+        "square": {
+          "fill": true,
+          "rows": 1,
+          "cols": 2,
+          "cells": [
+            {
+              "fill": true,
+              "widget": "wind_wind_angle"
+            },
+            {
+              "fill": false,
+              "rows": 4,
+              "cols": 1,
+              "cells": [
+                {
+                  "fill": true,
+                  "widget": "gauge_wind_speed"
+                },
+                {
+                  "fill": false,
+                  "widget": "numeric_wind_angle"
+                },
+                {
+                  "fill": false,
+                  "widget": "numeric_gps_speed"
+                },
+                {
+                  "fill": false,
+                  "widget": "numeric_gps_heading"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "display_j",
+      "name": "Display J",
+      "widgets": {
+        "gauge_wind_speed": {
+          "type": "gauge",
+          "item": "wind_speed",
+          "label": "Wind Speed"
+        },
+        "gauge_gps_speed": {
+          "type": "gauge",
+          "item": "gps_speed",
+          "label": "GPS Speed"
+        }
+      },
+      "layouts": {
+        "landscape": {
+          "fill": true,
+          "rows": 1,
+          "cols": 2,
+          "cells": [
+            {
+              "fill": true,
+              "widget": "gauge_wind_speed"
+            },
+            {
+              "fill": true,
+              "widget": "gauge_gps_speed"
+            }
+          ]
+        },
+        "portrait": {
+          "fill": true,
+          "rows": 2,
+          "cols": 1,
+          "cells": [
+            {
+              "fill": true,
+              "widget": "gauge_wind_speed"
+            },
+            {
+              "fill": true,
+              "widget": "gauge_gps_speed"
+            }
+          ]
+        },
+        "square": {
+          "fill": true,
+          "rows": 1,
+          "cols": 2,
+          "cells": [
+            {
+              "fill": true,
+              "widget": "gauge_wind_speed"
+            },
+            {
+              "fill": true,
+              "widget": "gauge_gps_speed"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "display_k",
+      "name": "Display K",
+      "widgets": {
+        "gauge_gps_speed": {
+          "type": "gauge",
+          "item": "gps_speed",
+          "label": "GPS Speed"
+        },
+        "history_gps_speed": {
+          "range": "5m",
+          "orientation": "horizontal",
+          "type": "history",
+          "item": "gps_speed",
+          "label": "GPS Speed"
+        }
+      },
+      "layouts": {
+        "landscape": {
+          "fill": true,
+          "rows": 1,
+          "cols": 2,
+          "cells": [
+            {
+              "fill": true,
+              "widget": "gauge_gps_speed"
+            },
+            {
+              "fill": false,
+              "widget": "history_gps_speed"
+            }
+          ]
+        },
+        "portrait": {
+          "fill": true,
+          "rows": 2,
+          "cols": 1,
+          "cells": [
+            {
+              "fill": true,
+              "widget": "gauge_gps_speed"
+            },
+            {
+              "fill": false,
+              "widget": "history_gps_speed"
+            }
+          ]
+        },
+        "square": {
+          "fill": true,
+          "rows": 1,
+          "cols": 2,
+          "cells": [
+            {
+              "fill": true,
+              "widget": "gauge_gps_speed"
+            },
+            {
+              "fill": false,
+              "widget": "history_gps_speed"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "display_l",
+      "name": "Display L",
+      "widgets": {
+        "numeric_gps_heading": {
+          "type": "numeric",
+          "item": "gps_heading",
+          "label": "GPS Heading"
+        },
+        "numeric_gps_speed": {
+          "type": "numeric",
+          "item": "gps_speed",
+          "label": "GPS Speed"
+        },
+        "numeric_latitude": {
+          "type": "numeric",
+          "item": "latitude",
+          "label": "Lat"
+        },
+        "numeric_longitude": {
+          "type": "numeric",
+          "item": "longitude",
+          "label": "Lon"
+        },
+        "numeric_time": {
+          "type": "numeric",
+          "item": "time",
+          "label": "Time"
+        }
+      },
+      "layouts": {
+        "landscape": {
+          "fill": true,
+          "rows": 2,
+          "cols": 1,
+          "cells": [
+            {
+              "fill": false,
+              "widget": "numeric_gps_heading"
+            },
+            {
+              "fill": false,
+              "widget": "numeric_gps_speed"
+            }
+          ]
+        },
+        "portrait": {
+          "fill": true,
+          "rows": 3,
+          "cols": 1,
+          "cells": [
+            {
+              "fill": false,
+              "widget": "numeric_gps_heading"
+            },
+            {
+              "fill": false,
+              "widget": "numeric_gps_speed"
+            },
+            {
+              "fill": false,
+              "rows": 3,
+              "cols": 1,
+              "cells": [
+                {
+                  "fill": false,
+                  "widget": "numeric_latitude"
+                },
+                {
+                  "fill": false,
+                  "widget": "numeric_longitude"
+                },
+                {
+                  "fill": false,
+                  "widget": "numeric_time"
+                }
+              ]
+            }
+          ]
+        },
+        "square": {
+          "fill": true,
+          "rows": 2,
+          "cols": 1,
+          "cells": [
+            {
+              "fill": false,
+              "widget": "numeric_gps_heading"
+            },
+            {
+              "fill": false,
+              "widget": "numeric_gps_speed"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "display_m",
+      "name": "Display M",
+      "widgets": {
+        "wind_wind_angle": {
+          "type": "wind",
+          "item": "wind_angle",
+          "label": "Wind Angle"
+        },
+        "gauge_wind_speed": {
+          "type": "gauge",
+          "item": "wind_speed",
+          "label": "Wind Speed"
+        },
+        "numeric_pressure": {
+          "type": "numeric",
+          "item": "pressure",
+          "label": "Baro Pressure"
+        },
+        "numeric_air_temperature": {
+          "type": "numeric",
+          "item": "air_temperature",
+          "label": "Air Temp"
+        },
+        "numeric_heading": {
+          "type": "numeric",
+          "item": "heading",
+          "label": "Compass Heading"
+        },
+        "numeric_rate_of_turn": {
+          "type": "numeric",
+          "item": "rate_of_turn",
+          "label": "Rate of Turn"
+        },
+        "numeric_heel": {
+          "type": "numeric",
+          "item": "heel",
+          "label": "Heel"
+        },
+        "numeric_gps_heading": {
+          "type": "numeric",
+          "item": "gps_heading",
+          "label": "GPS Heading"
+        },
+        "numeric_gps_speed": {
+          "type": "numeric",
+          "item": "gps_speed",
+          "label": "GPS Speed"
+        },
+        "numeric_latitude": {
+          "type": "numeric",
+          "item": "latitude",
+          "label": "Lat"
+        },
+        "numeric_longitude": {
+          "type": "numeric",
+          "item": "longitude",
+          "label": "Lon"
+        },
+        "numeric_pitch": {
+          "type": "numeric",
+          "item": "pitch",
+          "label": "Pitch"
+        }
+      },
+      "layouts": {
+        "landscape": {
+          "fill": true,
+          "rows": 2,
+          "cols": 1,
+          "cells": [
+            {
+              "fill": true,
+              "rows": 1,
+              "cols": 2,
+              "cells": [
+                {
+                  "fill": true,
+                  "widget": "wind_wind_angle"
+                },
+                {
+                  "fill": true,
+                  "widget": "gauge_wind_speed"
+                }
+              ]
+            },
+            {
+              "fill": false,
+              "rows": 3,
+              "cols": 3,
+              "cells": [
+                {
+                  "fill": false,
+                  "widget": "numeric_pressure"
+                },
+                {
+                  "fill": false,
+                  "widget": "numeric_air_temperature"
+                },
+                {
+                  "fill": false,
+                  "widget": "numeric_heading"
+                },
+                {
+                  "fill": false,
+                  "widget": "numeric_rate_of_turn"
+                },
+                {
+                  "fill": false,
+                  "widget": "numeric_heel"
+                },
+                {
+                  "fill": false,
+                  "widget": "numeric_gps_heading"
+                },
+                {
+                  "fill": false,
+                  "widget": "numeric_gps_speed"
+                },
+                {
+                  "fill": false,
+                  "widget": "numeric_latitude"
+                },
+                {
+                  "fill": false,
+                  "widget": "numeric_longitude"
+                }
+              ]
+            }
+          ]
+        },
+        "portrait": {
+          "fill": true,
+          "rows": 2,
+          "cols": 1,
+          "cells": [
+            {
+              "fill": true,
+              "rows": 1,
+              "cols": 2,
+              "cells": [
+                {
+                  "fill": true,
+                  "widget": "wind_wind_angle"
+                },
+                {
+                  "fill": true,
+                  "widget": "gauge_wind_speed"
+                }
+              ]
+            },
+            {
+              "fill": false,
+              "rows": 5,
+              "cols": 2,
+              "cells": [
+                {
+                  "fill": false,
+                  "widget": "numeric_pressure"
+                },
+                {
+                  "fill": false,
+                  "widget": "numeric_air_temperature"
+                },
+                {
+                  "fill": false,
+                  "widget": "numeric_heading"
+                },
+                {
+                  "fill": false,
+                  "widget": "numeric_rate_of_turn"
+                },
+                {
+                  "fill": false,
+                  "widget": "numeric_pitch"
+                },
+                {
+                  "fill": false,
+                  "widget": "numeric_heel"
+                },
+                {
+                  "fill": false,
+                  "widget": "numeric_gps_heading"
+                },
+                {
+                  "fill": false,
+                  "widget": "numeric_gps_speed"
+                },
+                {
+                  "fill": false,
+                  "widget": "numeric_latitude"
+                },
+                {
+                  "fill": false,
+                  "widget": "numeric_longitude"
+                }
+              ]
+            }
+          ]
+        },
+        "square": {
+          "fill": true,
+          "rows": 2,
+          "cols": 1,
+          "cells": [
+            {
+              "fill": true,
+              "rows": 1,
+              "cols": 2,
+              "cells": [
+                {
+                  "fill": true,
+                  "widget": "wind_wind_angle"
+                },
+                {
+                  "fill": true,
+                  "widget": "gauge_wind_speed"
+                }
+              ]
+            },
+            {
+              "fill": false,
+              "rows": 3,
+              "cols": 3,
+              "cells": [
+                {
+                  "fill": false,
+                  "widget": "numeric_pressure"
+                },
+                {
+                  "fill": false,
+                  "widget": "numeric_air_temperature"
+                },
+                {
+                  "fill": false,
+                  "widget": "numeric_heading"
+                },
+                {
+                  "fill": false,
+                  "widget": "numeric_rate_of_turn"
+                },
+                {
+                  "fill": false,
+                  "widget": "numeric_heel"
+                },
+                {
+                  "fill": false,
+                  "widget": "numeric_gps_heading"
+                },
+                {
+                  "fill": false,
+                  "widget": "numeric_gps_speed"
+                },
+                {
+                  "fill": false,
+                  "widget": "numeric_latitude"
+                },
+                {
+                  "fill": false,
+                  "widget": "numeric_longitude"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "display_n",
+      "name": "Display N",
+      "widgets": {
+        "numeric_depth": {
+          "type": "numeric",
+          "item": "depth",
+          "label": "Depth"
+        },
+        "history_depth": {
+          "range": "5m",
+          "orientation": "horizontal",
+          "type": "history",
+          "item": "depth",
+          "label": "Depth"
+        }
+      },
+      "layouts": {
+        "landscape": {
+          "fill": true,
+          "rows": 1,
+          "cols": 2,
+          "cells": [
+            {
+              "fill": false,
+              "widget": "numeric_depth"
+            },
+            {
+              "fill": true,
+              "widget": "history_depth"
+            }
+          ]
+        },
+        "portrait": {
+          "fill": true,
+          "rows": 2,
+          "cols": 1,
+          "cells": [
+            {
+              "fill": false,
+              "height": 0.3333333333333333,
+              "widget": "numeric_depth"
+            },
+            {
+              "fill": true,
+              "widget": "history_depth"
+            }
+          ]
+        },
+        "square": {
+          "fill": true,
+          "rows": 1,
+          "cols": 2,
+          "cells": [
+            {
+              "fill": false,
+              "widget": "numeric_depth"
+            },
+            {
+              "fill": true,
+              "widget": "history_depth"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "display_o",
+      "name": "Display O",
+      "widgets": {
+        "gauge_rudder": {
+          "type": "gauge",
+          "item": "rudder",
+          "label": "Rudder Angle"
+        },
+        "gauge_heading": {
+          "type": "gauge",
+          "item": "heading",
+          "label": "Compass Heading"
+        }
+      },
+      "layouts": {
+        "landscape": {
+          "fill": true,
+          "rows": 1,
+          "cols": 2,
+          "cells": [
+            {
+              "fill": true,
+              "widget": "gauge_rudder"
+            },
+            {
+              "fill": true,
+              "widget": "gauge_heading"
+            }
+          ]
+        },
+        "portrait": {
+          "fill": true,
+          "rows": 2,
+          "cols": 1,
+          "cells": [
+            {
+              "fill": true,
+              "widget": "gauge_rudder"
+            },
+            {
+              "fill": true,
+              "widget": "gauge_heading"
+            }
+          ]
+        },
+        "square": {
+          "fill": true,
+          "rows": 1,
+          "cols": 2,
+          "cells": [
+            {
+              "fill": true,
+              "widget": "gauge_rudder"
+            },
+            {
+              "fill": true,
+              "widget": "gauge_heading"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "display_p",
+      "name": "Display P",
+      "widgets": {
+        "wind_wind_angle": {
+          "type": "wind",
+          "item": "wind_angle",
+          "label": "Wind Angle"
+        },
+        "gauge_wind_speed": {
+          "type": "gauge",
+          "item": "wind_speed",
+          "label": "Wind Speed"
+        },
+        "numeric_pressure": {
+          "type": "numeric",
+          "item": "pressure",
+          "label": "Baro Pressure"
+        },
+        "numeric_air_temperature": {
+          "type": "numeric",
+          "item": "air_temperature",
+          "label": "Air Temp"
+        },
+        "numeric_pitch": {
+          "type": "numeric",
+          "item": "pitch",
+          "label": "Pitch"
+        },
+        "numeric_heel": {
+          "type": "numeric",
+          "item": "heel",
+          "label": "Heel"
+        },
+        "gauge_rudder": {
+          "type": "gauge",
+          "item": "rudder",
+          "label": "Rudder Angle"
+        },
+        "gauge_heading": {
+          "type": "gauge",
+          "item": "heading",
+          "label": "Compass Heading"
+        }
+      },
+      "layouts": {
+        "landscape": {
+          "fill": true,
+          "rows": 1,
+          "cols": 3,
+          "cells": [
+            {
+              "fill": true,
+              "rows": 2,
+              "cols": 1,
+              "cells": [
+                {
+                  "fill": true,
+                  "widget": "wind_wind_angle"
+                },
+                {
+                  "fill": true,
+                  "widget": "gauge_wind_speed"
+                }
+              ]
+            },
+            {
+              "fill": true,
+              "rows": 4,
+              "cols": 1,
+              "cells": [
+                {
+                  "fill": false,
+                  "widget": "numeric_pressure"
+                },
+                {
+                  "fill": false,
+                  "widget": "numeric_air_temperature"
+                },
+                {
+                  "fill": false,
+                  "widget": "numeric_pitch"
+                },
+                {
+                  "fill": false,
+                  "widget": "numeric_heel"
+                }
+              ]
+            },
+            {
+              "fill": true,
+              "rows": 2,
+              "cols": 1,
+              "cells": [
+                {
+                  "fill": true,
+                  "widget": "gauge_rudder"
+                },
+                {
+                  "fill": true,
+                  "widget": "gauge_heading"
+                }
+              ]
+            }
+          ]
+        },
+        "portrait": {
+          "fill": true,
+          "rows": 4,
+          "cols": 2,
+          "cells": [
+            {
+              "fill": true,
+              "widget": "wind_wind_angle"
+            },
+            {
+              "fill": true,
+              "widget": "gauge_wind_speed"
+            },
+            {
+              "fill": true,
+              "widget": "gauge_rudder"
+            },
+            {
+              "fill": true,
+              "widget": "gauge_heading"
+            },
+            {
+              "fill": false,
+              "widget": "numeric_pressure"
+            },
+            {
+              "fill": false,
+              "widget": "numeric_air_temperature"
+            },
+            {
+              "fill": false,
+              "widget": "numeric_pitch"
+            },
+            {
+              "fill": false,
+              "widget": "numeric_heel"
+            }
+          ]
+        },
+        "square": {
+          "fill": true,
+          "rows": 1,
+          "cols": 3,
+          "cells": [
+            {
+              "fill": true,
+              "rows": 2,
+              "cols": 1,
+              "cells": [
+                {
+                  "fill": true,
+                  "widget": "wind_wind_angle"
+                },
+                {
+                  "fill": true,
+                  "widget": "gauge_wind_speed"
+                }
+              ]
+            },
+            {
+              "fill": true,
+              "rows": 4,
+              "cols": 1,
+              "cells": [
+                {
+                  "fill": false,
+                  "widget": "numeric_pressure"
+                },
+                {
+                  "fill": false,
+                  "widget": "numeric_air_temperature"
+                },
+                {
+                  "fill": false,
+                  "widget": "numeric_pitch"
+                },
+                {
+                  "fill": false,
+                  "widget": "numeric_heel"
+                }
+              ]
+            },
+            {
+              "fill": true,
+              "rows": 2,
+              "cols": 1,
+              "cells": [
+                {
+                  "fill": true,
+                  "widget": "gauge_rudder"
+                },
+                {
+                  "fill": true,
+                  "widget": "gauge_heading"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "display_q",
+      "name": "Display Q",
+      "widgets": {
+        "gauge_water_speed": {
+          "type": "gauge",
+          "item": "water_speed",
+          "label": "Water Speed"
+        },
+        "history_water_speed": {
+          "range": "5m",
+          "orientation": "horizontal",
+          "type": "history",
+          "item": "water_speed",
+          "label": "Water Speed"
+        },
+        "numeric_water_temperature": {
+          "type": "numeric",
+          "item": "water_temperature",
+          "label": "Water Temp"
+        }
+      },
+      "layouts": {
+        "landscape": {
+          "fill": true,
+          "rows": 1,
+          "cols": 2,
+          "cells": [
+            {
+              "fill": true,
+              "widget": "gauge_water_speed"
+            },
+            {
+              "fill": true,
+              "rows": 2,
+              "cols": 1,
+              "cells": [
+                {
+                  "fill": true,
+                  "widget": "history_water_speed"
+                },
+                {
+                  "fill": false,
+                  "widget": "numeric_water_temperature"
+                }
+              ]
+            }
+          ]
+        },
+        "portrait": {
+          "fill": true,
+          "rows": 2,
+          "cols": 1,
+          "cells": [
+            {
+              "fill": true,
+              "widget": "gauge_water_speed"
+            },
+            {
+              "fill": true,
+              "rows": 2,
+              "cols": 1,
+              "cells": [
+                {
+                  "fill": true,
+                  "widget": "history_water_speed"
+                },
+                {
+                  "fill": false,
+                  "widget": "numeric_water_temperature"
+                }
+              ]
+            }
+          ]
+        },
+        "square": {
+          "fill": true,
+          "rows": 1,
+          "cols": 2,
+          "cells": [
+            {
+              "fill": true,
+              "widget": "gauge_water_speed"
+            },
+            {
+              "fill": true,
+              "rows": 2,
+              "cols": 1,
+              "cells": [
+                {
+                  "fill": true,
+                  "widget": "history_water_speed"
+                },
+                {
+                  "fill": false,
+                  "widget": "numeric_water_temperature"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "display_r",
+      "name": "Display R",
+      "widgets": {
+        "gauge_water_speed": {
+          "type": "gauge",
+          "item": "water_speed",
+          "label": "Water Speed"
+        },
+        "gauge_gps_speed": {
+          "type": "gauge",
+          "item": "gps_speed",
+          "label": "GPS Speed"
+        }
+      },
+      "layouts": {
+        "landscape": {
+          "fill": true,
+          "rows": 1,
+          "cols": 2,
+          "cells": [
+            {
+              "fill": true,
+              "widget": "gauge_water_speed"
+            },
+            {
+              "fill": true,
+              "widget": "gauge_gps_speed"
+            }
+          ]
+        },
+        "portrait": {
+          "fill": true,
+          "rows": 2,
+          "cols": 1,
+          "cells": [
+            {
+              "fill": true,
+              "widget": "gauge_water_speed"
+            },
+            {
+              "fill": true,
+              "widget": "gauge_gps_speed"
+            }
+          ]
+        },
+        "square": {
+          "fill": true,
+          "rows": 1,
+          "cols": 2,
+          "cells": [
+            {
+              "fill": true,
+              "widget": "gauge_water_speed"
+            },
+            {
+              "fill": true,
+              "widget": "gauge_gps_speed"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "display_s",
+      "name": "Display S",
+      "widgets": {
+        "numeric_water_speed": {
+          "type": "numeric",
+          "item": "water_speed",
+          "label": "Water Speed"
+        },
+        "stats_water_speed": {
+          "range": "5m",
+          "type": "stats",
+          "item": "water_speed",
+          "label": "Water Speed"
+        },
+        "numeric_gps_speed": {
+          "type": "numeric",
+          "item": "gps_speed",
+          "label": "GPS Speed"
+        },
+        "stats_gps_speed": {
+          "range": "5m",
+          "type": "stats",
+          "item": "gps_speed",
+          "label": "GPS Speed"
+        }
+      },
+      "layouts": {
+        "landscape": {
+          "fill": true,
+          "rows": 2,
+          "cols": 2,
+          "cells": [
+            {
+              "fill": false,
+              "widget": "numeric_water_speed"
+            },
+            {
+              "fill": false,
+              "widget": "stats_water_speed"
+            },
+            {
+              "fill": false,
+              "widget": "numeric_gps_speed"
+            },
+            {
+              "fill": false,
+              "widget": "stats_gps_speed"
+            }
+          ]
+        },
+        "portrait": {
+          "fill": true,
+          "rows": 4,
+          "cols": 1,
+          "cells": [
+            {
+              "fill": false,
+              "widget": "numeric_water_speed"
+            },
+            {
+              "fill": false,
+              "widget": "stats_water_speed"
+            },
+            {
+              "fill": false,
+              "widget": "numeric_gps_speed"
+            },
+            {
+              "fill": false,
+              "widget": "stats_gps_speed"
+            }
+          ]
+        },
+        "square": {
+          "fill": true,
+          "rows": 2,
+          "cols": 2,
+          "cells": [
+            {
+              "fill": false,
+              "widget": "numeric_water_speed"
+            },
+            {
+              "fill": false,
+              "widget": "stats_water_speed"
+            },
+            {
+              "fill": false,
+              "widget": "numeric_gps_speed"
+            },
+            {
+              "fill": false,
+              "widget": "stats_gps_speed"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "display_t",
+      "name": "Display T",
+      "widgets": {
+        "numeric_wind_angle": {
+          "type": "numeric",
+          "item": "wind_angle",
+          "label": "Wind Angle"
+        },
+        "numeric_wind_speed": {
+          "type": "numeric",
+          "item": "wind_speed",
+          "label": "Wind Speed"
+        },
+        "numeric_pressure": {
+          "type": "numeric",
+          "item": "pressure",
+          "label": "Baro Pressure"
+        },
+        "numeric_air_temperature": {
+          "type": "numeric",
+          "item": "air_temperature",
+          "label": "Air Temp"
+        },
+        "numeric_pitch": {
+          "type": "numeric",
+          "item": "pitch",
+          "label": "Pitch"
+        },
+        "numeric_heel": {
+          "type": "numeric",
+          "item": "heel",
+          "label": "Heel"
+        },
+        "numeric_heading": {
+          "type": "numeric",
+          "item": "heading",
+          "label": "Compass Heading"
+        },
+        "numeric_rate_of_turn": {
+          "type": "numeric",
+          "item": "rate_of_turn",
+          "label": "Rate of Turn"
+        },
+        "numeric_gps_heading": {
+          "type": "numeric",
+          "item": "gps_heading",
+          "label": "GPS Heading"
+        },
+        "numeric_gps_speed": {
+          "type": "numeric",
+          "item": "gps_speed",
+          "label": "GPS Speed"
+        },
+        "numeric_latitude": {
+          "type": "numeric",
+          "item": "latitude",
+          "label": "Lat"
+        },
+        "numeric_longitude": {
+          "type": "numeric",
+          "item": "longitude",
+          "label": "Lon"
+        },
+        "numeric_depth": {
+          "type": "numeric",
+          "item": "depth",
+          "label": "Depth"
+        },
+        "numeric_rudder": {
+          "type": "numeric",
+          "item": "rudder",
+          "label": "Rudder Angle"
+        },
+        "numeric_water_speed": {
+          "type": "numeric",
+          "item": "water_speed",
+          "label": "Water Speed"
+        },
+        "numeric_water_temperature": {
+          "type": "numeric",
+          "item": "water_temperature",
+          "label": "Water Temp"
+        }
+      },
+      "layouts": {
+        "landscape": {
+          "fill": true,
+          "rows": 5,
+          "cols": 3,
+          "cells": [
+            {
+              "fill": false,
+              "widget": "numeric_wind_angle"
+            },
+            {
+              "fill": false,
+              "widget": "numeric_wind_speed"
+            },
+            {
+              "fill": false,
+              "widget": "numeric_pressure"
+            },
+            {
+              "fill": false,
+              "widget": "numeric_air_temperature"
+            },
+            {
+              "fill": false,
+              "widget": "numeric_pitch"
+            },
+            {
+              "fill": false,
+              "widget": "numeric_heel"
+            },
+            {
+              "fill": false,
+              "widget": "numeric_heading"
+            },
+            {
+              "fill": false,
+              "widget": "numeric_rate_of_turn"
+            },
+            {
+              "fill": false,
+              "widget": "numeric_gps_heading"
+            },
+            {
+              "fill": false,
+              "widget": "numeric_gps_speed"
+            },
+            {
+              "fill": false,
+              "widget": "numeric_latitude"
+            },
+            {
+              "fill": false,
+              "widget": "numeric_longitude"
+            },
+            {
+              "fill": false,
+              "widget": "numeric_depth"
+            },
+            {
+              "fill": false,
+              "widget": "numeric_rudder"
+            },
+            {
+              "fill": false,
+              "widget": "numeric_water_speed"
+            }
+          ]
+        },
+        "portrait": {
+          "fill": true,
+          "rows": 8,
+          "cols": 2,
+          "cells": [
+            {
+              "fill": false,
+              "widget": "numeric_wind_angle"
+            },
+            {
+              "fill": false,
+              "widget": "numeric_wind_speed"
+            },
+            {
+              "fill": false,
+              "widget": "numeric_pressure"
+            },
+            {
+              "fill": false,
+              "widget": "numeric_air_temperature"
+            },
+            {
+              "fill": false,
+              "widget": "numeric_pitch"
+            },
+            {
+              "fill": false,
+              "widget": "numeric_heel"
+            },
+            {
+              "fill": false,
+              "widget": "numeric_heading"
+            },
+            {
+              "fill": false,
+              "widget": "numeric_rate_of_turn"
+            },
+            {
+              "fill": false,
+              "widget": "numeric_gps_heading"
+            },
+            {
+              "fill": false,
+              "widget": "numeric_gps_speed"
+            },
+            {
+              "fill": false,
+              "widget": "numeric_latitude"
+            },
+            {
+              "fill": false,
+              "widget": "numeric_longitude"
+            },
+            {
+              "fill": false,
+              "widget": "numeric_depth"
+            },
+            {
+              "fill": false,
+              "widget": "numeric_rudder"
+            },
+            {
+              "fill": false,
+              "widget": "numeric_water_speed"
+            },
+            {
+              "fill": false,
+              "widget": "numeric_water_temperature"
+            }
+          ]
+        },
+        "square": {
+          "fill": true,
+          "rows": 5,
+          "cols": 3,
+          "cells": [
+            {
+              "fill": false,
+              "widget": "numeric_wind_angle"
+            },
+            {
+              "fill": false,
+              "widget": "numeric_wind_speed"
+            },
+            {
+              "fill": false,
+              "widget": "numeric_pressure"
+            },
+            {
+              "fill": false,
+              "widget": "numeric_air_temperature"
+            },
+            {
+              "fill": false,
+              "widget": "numeric_pitch"
+            },
+            {
+              "fill": false,
+              "widget": "numeric_heel"
+            },
+            {
+              "fill": false,
+              "widget": "numeric_heading"
+            },
+            {
+              "fill": false,
+              "widget": "numeric_rate_of_turn"
+            },
+            {
+              "fill": false,
+              "widget": "numeric_gps_heading"
+            },
+            {
+              "fill": false,
+              "widget": "numeric_gps_speed"
+            },
+            {
+              "fill": false,
+              "widget": "numeric_latitude"
+            },
+            {
+              "fill": false,
+              "widget": "numeric_longitude"
+            },
+            {
+              "fill": false,
+              "widget": "numeric_depth"
+            },
+            {
+              "fill": false,
+              "widget": "numeric_rudder"
+            },
+            {
+              "fill": false,
+              "widget": "numeric_water_speed"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "display_u",
+      "name": "Display U",
+      "widgets": {
+        "route": {
+          "type": "route",
+          "item": "route_course"
+        },
+        "numeric_route_xte": {
+          "type": "numeric",
+          "item": "route_xte",
+          "label": "XTE"
+        },
+        "numeric_route_bearing": {
+          "type": "numeric",
+          "item": "route_bearing",
+          "label": "BRG"
+        },
+        "numeric_route_vmg": {
+          "type": "numeric",
+          "item": "route_vmg",
+          "label": "VMG"
+        },
+        "numeric_route_range": {
+          "type": "numeric",
+          "item": "route_range",
+          "label": "RNG"
+        },
+        "numeric_route_ttg": {
+          "type": "numeric",
+          "item": "route_ttg",
+          "label": "TTG"
+        }
+      },
+      "layouts": {
+        "landscape": {
+          "fill": true,
+          "rows": 1,
+          "cols": 2,
+          "cells": [
+            {
+              "fill": true,
+              "widget": "route"
+            },
+            {
+              "fill": false,
+              "rows": 5,
+              "cols": 1,
+              "cells": [
+                {
+                  "fill": false,
+                  "widget": "numeric_route_xte"
+                },
+                {
+                  "fill": false,
+                  "widget": "numeric_route_bearing"
+                },
+                {
+                  "fill": false,
+                  "widget": "numeric_route_vmg"
+                },
+                {
+                  "fill": false,
+                  "widget": "numeric_route_range"
+                },
+                {
+                  "fill": false,
+                  "widget": "numeric_route_ttg"
+                }
+              ]
+            }
+          ]
+        },
+        "portrait": {
+          "fill": true,
+          "rows": 2,
+          "cols": 1,
+          "cells": [
+            {
+              "fill": true,
+              "widget": "route"
+            },
+            {
+              "fill": false,
+              "rows": 3,
+              "cols": 2,
+              "cells": [
+                {
+                  "fill": false,
+                  "widget": "numeric_route_xte"
+                },
+                {
+                  "fill": false,
+                  "widget": "numeric_route_bearing"
+                },
+                {
+                  "fill": false,
+                  "widget": "numeric_route_vmg"
+                },
+                {
+                  "fill": false,
+                  "widget": "numeric_route_range"
+                },
+                {
+                  "fill": false,
+                  "widget": "numeric_route_ttg"
+                },
+                null
+              ]
+            }
+          ]
+        },
+        "square": {
+          "fill": true,
+          "rows": 1,
+          "cols": 2,
+          "cells": [
+            {
+              "fill": true,
+              "widget": "route"
+            },
+            {
+              "fill": false,
+              "rows": 5,
+              "cols": 1,
+              "cells": [
+                {
+                  "fill": false,
+                  "widget": "numeric_route_xte"
+                },
+                {
+                  "fill": false,
+                  "widget": "numeric_route_bearing"
+                },
+                {
+                  "fill": false,
+                  "widget": "numeric_route_vmg"
+                },
+                {
+                  "fill": false,
+                  "widget": "numeric_route_range"
+                },
+                {
+                  "fill": false,
+                  "widget": "numeric_route_ttg"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "display_v",
+      "name": "Display V",
+      "widgets": {
+        "ais": {
+          "range_nm": 1.0,
+          "type": "ais",
+          "item": "ais"
+        }
+      },
+      "layouts": {
+        "landscape": {
+          "fill": true,
+          "rows": 1,
+          "cols": 2,
+          "cells": [
+            {
+              "fill": true,
+              "widget": "ais"
+            },
+            null
+          ]
+        },
+        "portrait": {
+          "fill": true,
+          "rows": 1,
+          "cols": 1,
+          "cells": [
+            {
+              "fill": true,
+              "widget": "ais"
+            }
+          ]
+        },
+        "square": {
+          "fill": true,
+          "rows": 1,
+          "cols": 2,
+          "cells": [
+            {
+              "fill": true,
+              "widget": "ais"
+            },
+            null
+          ]
+        }
+      }
+    },
+    {
+      "id": "display_w",
+      "name": "Display W",
+      "widgets": {
+        "pypilot_heading": {
+          "type": "pypilot",
+          "item": "pypilot_heading",
+          "label": "heading"
+        },
+        "pypilot_command": {
+          "type": "pypilot",
+          "item": "pypilot_command",
+          "label": "command"
+        },
+        "pypilot_mode": {
+          "type": "pypilot",
+          "item": "pypilot_mode",
+          "label": "mode"
+        },
+        "pypilot_profile": {
+          "type": "pypilot",
+          "item": "pypilot_profile",
+          "label": "profile"
+        },
+        "pypilot_runtime": {
+          "type": "pypilot",
+          "item": "pypilot_runtime",
+          "label": "runtime"
+        },
+        "pypilot_watts": {
+          "type": "pypilot",
+          "item": "pypilot_watts",
+          "label": "watts"
+        },
+        "pypilot_amp_hours": {
+          "type": "pypilot",
+          "item": "pypilot_amp_hours",
+          "label": "amp hours"
+        },
+        "pypilot_rudder": {
+          "type": "pypilot",
+          "item": "pypilot_rudder",
+          "label": "rudder"
+        },
+        "pypilot_voltage": {
+          "type": "pypilot",
+          "item": "pypilot_voltage",
+          "label": "voltage"
+        },
+        "pypilot_motor_temp": {
+          "type": "pypilot",
+          "item": "pypilot_motor_temp",
+          "label": "motor T"
+        },
+        "pypilot_controller_temp": {
+          "type": "pypilot",
+          "item": "pypilot_controller_temp",
+          "label": "controller T"
+        }
+      },
+      "layouts": {
+        "landscape": {
+          "fill": true,
+          "rows": 2,
+          "cols": 1,
+          "cells": [
+            {
+              "fill": true,
+              "rows": 1,
+              "cols": 2,
+              "cells": [
+                {
+                  "fill": true,
+                  "widget": "pypilot_heading"
+                },
+                {
+                  "fill": true,
+                  "widget": "pypilot_command"
+                }
+              ]
+            },
+            {
+              "fill": true,
+              "rows": 5,
+              "cols": 2,
+              "cells": [
+                {
+                  "fill": false,
+                  "widget": "pypilot_mode"
+                },
+                {
+                  "fill": false,
+                  "widget": "pypilot_profile"
+                },
+                {
+                  "fill": false,
+                  "widget": "pypilot_runtime"
+                },
+                {
+                  "fill": false,
+                  "widget": "pypilot_watts"
+                },
+                {
+                  "fill": false,
+                  "widget": "pypilot_amp_hours"
+                },
+                {
+                  "fill": false,
+                  "widget": "pypilot_rudder"
+                },
+                {
+                  "fill": false,
+                  "widget": "pypilot_voltage"
+                },
+                {
+                  "fill": false,
+                  "widget": "pypilot_motor_temp"
+                },
+                {
+                  "fill": false,
+                  "widget": "pypilot_controller_temp"
+                },
+                null
+              ]
+            }
+          ]
+        },
+        "portrait": {
+          "fill": true,
+          "rows": 2,
+          "cols": 1,
+          "cells": [
+            {
+              "fill": true,
+              "rows": 2,
+              "cols": 1,
+              "cells": [
+                {
+                  "fill": true,
+                  "widget": "pypilot_heading"
+                },
+                {
+                  "fill": true,
+                  "widget": "pypilot_command"
+                }
+              ]
+            },
+            {
+              "fill": true,
+              "rows": 9,
+              "cols": 1,
+              "cells": [
+                {
+                  "fill": false,
+                  "widget": "pypilot_mode"
+                },
+                {
+                  "fill": false,
+                  "widget": "pypilot_profile"
+                },
+                {
+                  "fill": false,
+                  "widget": "pypilot_runtime"
+                },
+                {
+                  "fill": false,
+                  "widget": "pypilot_watts"
+                },
+                {
+                  "fill": false,
+                  "widget": "pypilot_amp_hours"
+                },
+                {
+                  "fill": false,
+                  "widget": "pypilot_rudder"
+                },
+                {
+                  "fill": false,
+                  "widget": "pypilot_voltage"
+                },
+                {
+                  "fill": false,
+                  "widget": "pypilot_motor_temp"
+                },
+                {
+                  "fill": false,
+                  "widget": "pypilot_controller_temp"
+                }
+              ]
+            }
+          ]
+        },
+        "square": {
+          "fill": true,
+          "rows": 2,
+          "cols": 1,
+          "cells": [
+            {
+              "fill": true,
+              "rows": 1,
+              "cols": 2,
+              "cells": [
+                {
+                  "fill": true,
+                  "widget": "pypilot_heading"
+                },
+                {
+                  "fill": true,
+                  "widget": "pypilot_command"
+                }
+              ]
+            },
+            {
+              "fill": true,
+              "rows": 5,
+              "cols": 2,
+              "cells": [
+                {
+                  "fill": false,
+                  "widget": "pypilot_mode"
+                },
+                {
+                  "fill": false,
+                  "widget": "pypilot_profile"
+                },
+                {
+                  "fill": false,
+                  "widget": "pypilot_runtime"
+                },
+                {
+                  "fill": false,
+                  "widget": "pypilot_watts"
+                },
+                {
+                  "fill": false,
+                  "widget": "pypilot_amp_hours"
+                },
+                {
+                  "fill": false,
+                  "widget": "pypilot_rudder"
+                },
+                {
+                  "fill": false,
+                  "widget": "pypilot_voltage"
+                },
+                {
+                  "fill": false,
+                  "widget": "pypilot_motor_temp"
+                },
+                {
+                  "fill": false,
+                  "widget": "pypilot_controller_temp"
+                },
+                null
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "display_x",
+      "name": "Display X",
+      "widgets": {
+        "history_pressure": {
+          "range": "5m",
+          "orientation": "horizontal",
+          "type": "history",
+          "item": "pressure",
+          "label": "Baro Pressure"
+        },
+        "numeric_air_temperature": {
+          "type": "numeric",
+          "item": "air_temperature",
+          "label": "Air Temp"
+        }
+      },
+      "layouts": {
+        "landscape": {
+          "fill": true,
+          "rows": 2,
+          "cols": 1,
+          "cells": [
+            {
+              "fill": true,
+              "widget": "history_pressure"
+            },
+            {
+              "fill": false,
+              "widget": "numeric_air_temperature"
+            }
+          ]
+        },
+        "portrait": {
+          "fill": true,
+          "rows": 2,
+          "cols": 1,
+          "cells": [
+            {
+              "fill": true,
+              "widget": "history_pressure"
+            },
+            {
+              "fill": false,
+              "widget": "numeric_air_temperature"
+            }
+          ]
+        },
+        "square": {
+          "fill": true,
+          "rows": 2,
+          "cols": 1,
+          "cells": [
+            {
+              "fill": true,
+              "widget": "history_pressure"
+            },
+            {
+              "fill": false,
+              "widget": "numeric_air_temperature"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "display_y",
+      "name": "Display Y",
+      "widgets": {
+        "gps_wind": {
+          "type": "gps_wind",
+          "item": "gps_heading"
+        }
+      },
+      "layouts": {
+        "landscape": {
+          "fill": true,
+          "rows": 1,
+          "cols": 1,
+          "cells": [
+            {
+              "fill": true,
+              "widget": "gps_wind"
+            }
+          ]
+        },
+        "portrait": {
+          "fill": true,
+          "rows": 1,
+          "cols": 1,
+          "cells": [
+            {
+              "fill": true,
+              "widget": "gps_wind"
+            }
+          ]
+        },
+        "square": {
+          "fill": true,
+          "rows": 1,
+          "cols": 1,
+          "cells": [
+            {
+              "fill": true,
+              "widget": "gps_wind"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,607 @@
+/* Copyright (C) 2026 Sean D'Epagnier <seandepagnier@gmail.com>
+ *
+ * This Program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public
+ * License as published by the Free Software Foundation; either
+ * version 3 of the License, or (at your option) any later version.
+ */
+#include "web_dashboard.h"
+#include "web_dashboard_ais.h"
+#include "dashboard_layout.h"
+#include "settings.h"
+#include "display.h"
+#include "display_fields.h"
+#include "hardware.h"
+#include "history.h"
+#include <esp_timer.h>
+#include <rapidjson/writer.h>
+#include <rapidjson/stringbuffer.h>
+#include <algorithm>
+#include <cmath>
+#include <ctime>
+#include <map>
+#include <mutex>
+#include <set>
+#include <atomic>
+
+namespace
+{
+using Writer = rapidjson::Writer<rapidjson::StringBuffer>;
+std::mutex mutex;
+std::string layout, epoch;
+uint64_t config_revision = 1;
+struct Series {
+    history_snapshot snapshot;
+    uint64_t revision = 0;
+    std::string delta;
+};
+struct Client {
+    std::set<std::string> values;
+    std::map<std::string, std::string> last_values;
+    std::map<std::string, uint64_t> histories;
+    uint64_t config = 0;
+    dashboard_ais_client ais;
+};
+std::map<std::string, Series> series;
+std::map<uint64_t, Client> clients;
+const char *ranges[] = {"5m", "1h", "1d", "1m", "1y"};
+int range_index(const std::string &range)
+{
+    for (int i = 0; i < 5; i++)
+        if (range == ranges[i])
+            return i;
+    return -1;
+}
+std::string error_json(const std::string &error)
+{
+    rapidjson::StringBuffer b;
+    Writer w(b);
+    w.StartObject();
+    w.Key("error");
+    w.String(error.c_str());
+    w.EndObject();
+    return b.GetString();
+}
+void number(Writer &w, double v)
+{
+    if (std::isfinite(v))
+        w.Double(v);
+    else
+        w.Null();
+}
+bool equal(float a, float b) { return a == b || (std::isnan(a) && std::isnan(b)); }
+bool equal(const history_sample &a, const history_sample &b)
+{
+    return a.time == b.time && a.sequence == b.sequence && equal(a.value, b.value);
+}
+void point(Writer &w, const history_sample &p, double scale)
+{
+    w.StartArray();
+    w.Int64(p.time);
+    number(w, p.value * scale);
+    w.Uint64(p.sequence);
+    w.EndArray();
+}
+bool key_parts(const std::string &key, const dashboard_measurement *&m, int &range)
+{
+    auto slash = key.find('/');
+    if (slash == std::string::npos)
+        return false;
+    m = dashboard_measurement_find(key.substr(0, slash));
+    range = range_index(key.substr(slash + 1));
+    return m && m->history && range >= 0;
+}
+Series &refresh(const std::string &key)
+{
+    auto &s = series[key];
+    const dashboard_measurement *m = nullptr;
+    int range = 0;
+    key_parts(key, m, range);
+    auto next =
+        history_get_snapshot(static_cast<display_item_e>(m->item), static_cast<history_range_e>(range));
+    bool same = s.revision && equal(s.snapshot.high, next.high) && equal(s.snapshot.low, next.low) &&
+                s.snapshot.points.size() == next.points.size() &&
+                std::equal(next.points.begin(), next.points.end(), s.snapshot.points.begin(),
+                           [](const auto &a, const auto &b) { return equal(a, b); });
+    if (same) {
+        s.snapshot.now = next.now;
+        return s;
+    }
+    size_t drop = 0, overlap = 0;
+    // Only prefix expiry + suffix append can be applied as a delta. A clock
+    // correction, eviction within the series or restore requests a fresh GET.
+    if (!next.points.empty()) {
+        while (drop < s.snapshot.points.size() && !equal(s.snapshot.points[drop], next.points[0]))
+            ++drop;
+        while (drop + overlap < s.snapshot.points.size() && overlap < next.points.size() &&
+               equal(s.snapshot.points[drop + overlap], next.points[overlap]))
+            ++overlap;
+    } else
+        drop = s.snapshot.points.size();
+    bool reset = drop + overlap != s.snapshot.points.size();
+    rapidjson::StringBuffer b;
+    Writer w(b);
+    w.SetMaxDecimalPlaces(5);
+    w.StartObject();
+    w.Key("key");
+    w.String(key.c_str());
+    w.Key("base");
+    w.Uint64(s.revision);
+    w.Key("revision");
+    w.Uint64(++s.revision);
+    w.Key("now");
+    w.Int64(next.now);
+    if (reset) {
+        w.Key("reset");
+        w.Bool(true);
+    } else {
+        if (drop) {
+            w.Key("drop");
+            w.Uint64(drop);
+        }
+        if (overlap < next.points.size()) {
+            w.Key("append");
+            w.StartArray();
+            for (size_t i = overlap; i < next.points.size(); ++i)
+                point(w, next.points[i], m->scale);
+            w.EndArray();
+        }
+        if (!equal(s.snapshot.high, next.high)) {
+            w.Key("high");
+            number(w, next.high * m->scale);
+        }
+        if (!equal(s.snapshot.low, next.low)) {
+            w.Key("low");
+            number(w, next.low * m->scale);
+        }
+    }
+    w.EndObject();
+    s.delta = b.GetString();
+    s.snapshot = std::move(next);
+    return s;
+}
+void collect_unused()
+{
+    for (auto it = series.begin(); it != series.end();) {
+        bool used = false;
+        for (const auto &c : clients)
+            if (c.second.histories.count(it->first)) {
+                used = true;
+                break;
+            }
+        if (!used)
+            it = series.erase(it);
+        else
+            ++it;
+    }
+}
+std::string snapshot_json(const std::string &key, Series &s)
+{
+    const dashboard_measurement *m = nullptr;
+    int range = 0;
+    key_parts(key, m, range);
+    rapidjson::StringBuffer b;
+    Writer w(b);
+    w.SetMaxDecimalPlaces(5);
+    w.StartObject();
+    w.Key("epoch");
+    w.String(epoch.c_str());
+    w.Key("key");
+    w.String(key.c_str());
+    w.Key("revision");
+    w.Uint64(s.revision);
+    w.Key("now");
+    w.Int64(s.snapshot.now);
+    w.Key("duration");
+    w.Int64(s.snapshot.duration);
+    w.Key("data");
+    w.StartArray();
+    for (const auto &p : s.snapshot.points)
+        point(w, p, m->scale);
+    w.EndArray();
+    w.Key("high");
+    number(w, s.snapshot.high * m->scale);
+    w.Key("low");
+    number(w, s.snapshot.low * m->scale);
+    w.EndObject();
+    return b.GetString();
+}
+std::string value_json(const dashboard_measurement &m)
+{
+    float value = 0;
+    std::string source;
+    uint64_t time = 0;
+    bool valid = display_data_get(static_cast<display_item_e>(m.item), value, source, time);
+    // Staleness must not depend on the LCD being on (its poll owns data_timeout).
+    int64_t timeout = (m.item == BAROMETRIC_PRESSURE || m.item == AIR_TEMPERATURE ||
+                       m.item == RELATIVE_HUMIDITY || m.item == AIR_QUALITY || m.item == BATTERY_VOLTAGE)
+                          ? 30000000
+                          : (m.item == ROUTE_INFO || m.item == PYPILOT) ? 10000000 : 5000000;
+    valid = valid && esp_timer_get_time() - time < timeout;
+    std::string formatted, units;
+    const bool field = m.item == ROUTE_INFO || m.item == PYPILOT || m.item == TIME ||
+                       m.item == LATITUDE || m.item == LONGITUDE;
+    if (field) {
+        if (valid) valid = display_field_value(m.id,value,formatted,&units);
+        else formatted = "---";
+    }
+    rapidjson::StringBuffer b;
+    Writer w(b);
+    // Keep enough precision to recover the native float before formatting
+    // coordinates, time and values close to a display rounding boundary.
+    w.SetMaxDecimalPlaces(8);
+    w.StartObject();
+    w.Key("value");
+    number(w, valid ? double(value) * m.scale : NAN);
+    w.Key("source");
+    w.String(valid ? source.c_str() : "");
+    if (field) { w.Key("text"); w.String(formatted.c_str()); }
+    if (!units.empty()) { w.Key("units"); w.String(units.c_str()); }
+    w.EndObject();
+    return b.GetString();
+}
+} // namespace
+void web_dashboard_setup()
+{
+    std::lock_guard<std::mutex> guard(mutex);
+    if (!layout.empty())
+        return;
+    layout = dashboard_load_layout();
+    epoch = std::to_string(std::time(nullptr)) + "-" + std::to_string(esp_timer_get_time());
+}
+dashboard_response web_dashboard_get(const std::string &uri)
+{
+    std::lock_guard<std::mutex> guard(mutex);
+    if (uri == "/api/dashboard" || uri.rfind("/api/dashboard?", 0) == 0) {
+        rapidjson::StringBuffer b;
+        Writer w(b);
+        w.StartObject();
+        w.Key("revision");
+        w.Uint64(config_revision);
+        w.Key("epoch");
+        w.String(epoch.c_str());
+        w.Key("config");
+        w.RawValue(layout.c_str(), layout.size(), rapidjson::kObjectType);
+        w.Key("display"); w.StartObject();
+        w.Key("rgb"); w.Bool(hardware_is_rgb());
+        w.Key("use_360"); w.Bool(settings.use_360);
+        w.Key("use_fahrenheit"); w.Bool(settings.use_fahrenheit);
+        w.Key("use_depth_ft"); w.Bool(settings.use_depth_ft);
+        w.Key("use_inHg"); w.Bool(settings.use_inHg);
+        w.Key("lat_lon_format"); w.String(std::string(settings.lat_lon_format).c_str());
+        w.EndObject();
+        w.Key("limits"); w.StartObject();
+        w.Key("pages"); w.Uint(dashboard_max_pages); w.Key("bytes"); w.Uint(dashboard_max_bytes);
+        w.EndObject();
+        w.Key("measurements");
+        w.StartArray();
+        for (size_t i = 0; i < dashboard_measurement_count; ++i) {
+            const auto &m = dashboard_measurements[i];
+            w.StartObject();
+            w.Key("id");
+            w.String(m.id);
+            w.Key("label");
+            w.String(m.label);
+            w.Key("native_label");
+            const auto *pypilot = display_pypilot_field(m.id);
+            w.String(pypilot ? pypilot->label : m.item == ROUTE_INFO ? m.label :
+                     display_get_item_label(display_item_e(m.item)).c_str());
+            w.Key("native_scale"); w.Double(m.scale);
+            w.Key("units");
+            w.String(m.units);
+            w.Key("decimals");
+            w.Int(m.decimals);
+            w.Key("circular");
+            w.Bool(m.circular);
+            w.Key("history");
+            w.Bool(m.history);
+            w.Key("types"); w.StartArray();
+            for (const char *type : {"numeric","stats","history","wind","heel","gauge","ais","route","pypilot","gps_wind"})
+                if (dashboard_widget_allowed(type,m)) w.String(type);
+            w.EndArray();
+            w.EndObject();
+        }
+        w.EndArray();
+        w.EndObject();
+        return {200, b.GetString()};
+    }
+    if (uri.rfind("/api/history?", 0) == 0) {
+        std::string item, range;
+        size_t start = uri.find('?') + 1;
+        while (start < uri.size()) {
+            auto end = uri.find('&', start);
+            auto pair = uri.substr(start, end - start);
+            auto eq = pair.find('=');
+            if (eq != std::string::npos) {
+                if (pair.substr(0, eq) == "item")
+                    item = pair.substr(eq + 1);
+                if (pair.substr(0, eq) == "range")
+                    range = pair.substr(eq + 1);
+            }
+            if (end == std::string::npos)
+                break;
+            start = end + 1;
+        }
+        std::string key = item + "/" + range;
+        const dashboard_measurement *m = nullptr;
+        int r = 0;
+        if (!key_parts(key, m, r))
+            return {400, error_json("Unknown history measurement or range")};
+        if (!series.count(key) && series.size() >= 24)
+            return {429, error_json("Too many active histories")};
+        auto &s = refresh(key);
+        auto out = snapshot_json(key, s);
+        collect_unused();
+        return {200, out};
+    }
+    return {404, error_json("Not found")};
+}
+std::string web_dashboard_open(uint64_t client)
+{
+    std::lock_guard<std::mutex> guard(mutex);
+    if (clients.size() >= 4 && !clients.count(client))
+        return error_json("Too many dashboard clients");
+    clients[client] = Client{};
+    clients[client].config = config_revision;
+    return "{\"hello\":1,\"epoch\":\"" + epoch + "\"}";
+}
+void web_dashboard_close(uint64_t client)
+{
+    std::lock_guard<std::mutex> guard(mutex);
+    clients.erase(client);
+    collect_unused();
+}
+std::string web_dashboard_receive(uint64_t client, const std::string &message)
+{
+    std::lock_guard<std::mutex> guard(mutex);
+    auto it = clients.find(client);
+    if (it == clients.end())
+        return error_json("Dashboard connection unavailable");
+    rapidjson::Document d;
+    if (message.size() > dashboard_max_bytes ||
+        d.Parse<rapidjson::kParseIterativeFlag | rapidjson::kParseValidateEncodingFlag>(message.data(),
+                                                                                        message.size())
+            .HasParseError() ||
+        !d.IsObject() || !d.HasMember("op") || !d["op"].IsString())
+        return error_json("Invalid dashboard message");
+    std::string op = d["op"].GetString();
+    if (op == "subscribe") {
+        if (!d.HasMember("values") || !d["values"].IsArray() || d["values"].Size() > 32 ||
+            !d.HasMember("histories") || !d["histories"].IsArray() || d["histories"].Size() > 24)
+            return error_json("Invalid subscription");
+        std::set<std::string> values, histories;
+        for (const auto &v : d["values"].GetArray()) {
+            if (!v.IsString() || !dashboard_measurement_find(v.GetString()))
+                return error_json("Unknown measurement");
+            values.insert(v.GetString());
+        }
+        for (const auto &h : d["histories"].GetArray()) {
+            const dashboard_measurement *m = nullptr;
+            int r = 0;
+            if (!h.IsString() || !key_parts(h.GetString(), m, r))
+                return error_json("Unknown history");
+            histories.insert(h.GetString());
+        }
+        std::set<std::string> all = histories;
+        for (const auto &c : clients)
+            if (c.first != client)
+                for (const auto &h : c.second.histories)
+                    all.insert(h.first);
+        if (all.size() > 24)
+            return error_json("Too many active histories");
+        auto &c = it->second;
+        c.values = std::move(values);
+        c.ais = dashboard_ais_client{};
+        c.last_values.clear();
+        c.histories.clear();
+        collect_unused();
+        for (const auto &key : histories)
+            c.histories[key] = refresh(key).revision;
+        return "{\"subscribed\":true}";
+    }
+    if (op == "save") {
+        if (!d.HasMember("epoch") || !d["epoch"].IsString() || d["epoch"].GetString() != epoch)
+            return error_json("MFD restarted. Reload the dashboard before saving.");
+        if (!d.HasMember("revision") || !d["revision"].IsUint64() ||
+            d["revision"].GetUint64() != config_revision)
+            return error_json("Dashboard changed in another browser. Reload before saving.");
+        std::string error;
+        if (!d.HasMember("config") || !dashboard_validate_layout(d["config"], error))
+            return error_json(error.empty() ? "Missing configuration" : error);
+        rapidjson::StringBuffer b;
+        Writer w(b);
+        d["config"].Accept(w);
+        if (!dashboard_store_layout(b.GetString(), error))
+            return error_json(error);
+        layout = b.GetString();
+        ++config_revision;
+        it->second.config = config_revision;
+        return "{\"saved\":true,\"revision\":" + std::to_string(config_revision) + "}";
+    }
+    return error_json("Unknown dashboard operation");
+}
+std::vector<dashboard_message> web_dashboard_poll()
+{
+    std::lock_guard<std::mutex> guard(mutex);
+    std::vector<dashboard_message> output;
+    static int64_t last = 0;
+    int64_t now = esp_timer_get_time();
+    if (now - last < 200000)
+        return output;
+    last = now;
+    if (clients.empty())
+        return output;
+    for (auto &s : series)
+        refresh(s.first);
+    std::map<std::string, std::string> values;
+    dashboard_ais_snapshot ais;
+    bool have_ais = false;
+    for (auto &entry : clients) {
+        auto &c = entry.second;
+        rapidjson::StringBuffer b;
+        Writer w(b);
+        bool changed = false;
+        w.StartObject();
+        w.Key("values");
+        w.StartObject();
+        for (const auto &id : c.values) {
+            if (id == "ais") continue;
+            if (!values.count(id))
+                values[id] = value_json(*dashboard_measurement_find(id));
+            if (c.last_values[id] == values[id])
+                continue;
+            c.last_values[id] = values[id];
+            changed = true;
+            w.Key(id.c_str());
+            w.RawValue(values[id].c_str(), values[id].size(), rapidjson::kObjectType);
+        }
+        w.EndObject();
+        w.Key("histories");
+        w.StartArray();
+        for (auto &h : c.histories) {
+            auto &s = series[h.first];
+            if (h.second == s.revision)
+                continue;
+            changed = true;
+            if (h.second + 1 == s.revision)
+                w.RawValue(s.delta.c_str(), s.delta.size(), rapidjson::kObjectType);
+            else {
+                w.StartObject();
+                w.Key("key");
+                w.String(h.first.c_str());
+                w.Key("reset");
+                w.Bool(true);
+                w.EndObject();
+            }
+            h.second = s.revision;
+        }
+        w.EndArray();
+        if (c.values.count("ais") && (c.ais.reset || now - c.ais.last_poll >= 1000000)) {
+            c.ais.last_poll = now;
+            if (!have_ais) { ais = dashboard_ais_collect(now); have_ais = true; }
+            auto update = dashboard_ais_update(c.ais, ais);
+            if (!update.empty()) {
+                changed = true; w.Key("ais");
+                w.RawValue(update.c_str(), update.size(), rapidjson::kObjectType);
+            }
+        }
+        if (c.config != config_revision) {
+            changed = true;
+            c.config = config_revision;
+            w.Key("config_changed");
+            w.Uint64(config_revision);
+        }
+        w.EndObject();
+        if (changed)
+            output.push_back({entry.first, b.GetString()});
+    }
+    return output;
+}
+
+#ifndef __linux__
+#include <esp_log.h>
+namespace
+{
+httpd_handle_t dashboard_server;
+esp_err_t dashboard_http(httpd_req_t *req)
+{
+    auto response = web_dashboard_get(req->uri);
+    if (response.status == 400)
+        httpd_resp_set_status(req, "400 Bad Request");
+    if (response.status == 429)
+        httpd_resp_set_status(req, "429 Too Many Requests");
+    httpd_resp_set_type(req, "application/json");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+    return httpd_resp_send(req, response.body.data(), response.body.size());
+}
+esp_err_t dashboard_ws(httpd_req_t *req)
+{
+    int fd = httpd_req_to_sockfd(req);
+    std::string response;
+    if (req->method == HTTP_GET)
+        response = web_dashboard_open(fd);
+    else {
+        httpd_ws_frame_t frame = {};
+        esp_err_t err = httpd_ws_recv_frame(req, &frame, 0);
+        if (err != ESP_OK)
+            return err;
+        if (frame.type == HTTPD_WS_TYPE_CLOSE) {
+            web_dashboard_close(fd);
+            return ESP_OK;
+        }
+        if (frame.type != HTTPD_WS_TYPE_TEXT || frame.len > dashboard_max_bytes || !frame.final) {
+            web_dashboard_close(fd);
+            httpd_sess_trigger_close(dashboard_server, fd);
+            return ESP_FAIL;
+        }
+        std::string message(frame.len, '\0');
+        frame.payload = reinterpret_cast<uint8_t *>(message.data());
+        err = httpd_ws_recv_frame(req, &frame, frame.len);
+        if (err != ESP_OK)
+            return err;
+        response = web_dashboard_receive(fd, message);
+    }
+    httpd_ws_frame_t out = {};
+    out.type = HTTPD_WS_TYPE_TEXT;
+    out.final = true;
+    out.payload = reinterpret_cast<uint8_t *>(response.data());
+    out.len = response.size();
+    return httpd_ws_send_frame(req, &out);
+}
+} // namespace
+void web_dashboard_register(httpd_handle_t server)
+{
+    dashboard_server = server;
+    web_dashboard_setup();
+    httpd_uri_t api = {};
+    api.uri = "/api/dashboard";
+    api.method = HTTP_GET;
+    api.handler = dashboard_http;
+    ESP_ERROR_CHECK(httpd_register_uri_handler(server, &api));
+    api.uri = "/api/history";
+    ESP_ERROR_CHECK(httpd_register_uri_handler(server, &api));
+    api.uri = "/ws_dashboard";
+    api.handler = dashboard_ws;
+    api.is_websocket = true;
+    ESP_ERROR_CHECK(httpd_register_uri_handler(server, &api));
+}
+void web_dashboard_esp_poll()
+{
+    if (!dashboard_server)
+        return;
+    // Serialize replies and live frames on the HTTP task, with at most one
+    // pending batch. Never interleave a frame header with another writer.
+    static std::atomic<bool> pending{false};
+    if (pending.exchange(true))
+        return;
+    auto messages = web_dashboard_poll();
+    if (messages.empty()) {
+        pending = false;
+        return;
+    }
+    auto *batch = new std::vector<dashboard_message>(std::move(messages));
+    auto send = [](void *arg) {
+        auto *batch = static_cast<std::vector<dashboard_message> *>(arg);
+        for (auto &message : *batch) {
+            int fd = static_cast<int>(message.client);
+            if (httpd_ws_get_fd_info(dashboard_server, fd) != HTTPD_WS_CLIENT_WEBSOCKET) {
+                web_dashboard_close(fd);
+                continue;
+            }
+            httpd_ws_frame_t frame = {};
+            frame.type = HTTPD_WS_TYPE_TEXT;
+            frame.final = true;
+            frame.payload = reinterpret_cast<uint8_t *>(message.body.data());
+            frame.len = message.body.size();
+            if (httpd_ws_send_frame_async(dashboard_server, fd, &frame) != ESP_OK)
+                web_dashboard_close(fd);
+        }
+        delete batch;
+        pending = false;
+    };
+    if (httpd_queue_work(dashboard_server, send, batch) != ESP_OK) {
+        delete batch;
+        pending = false;
+    }
+}
+#endif

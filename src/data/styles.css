@@ -7,8 +7,9 @@
  */
 
 body {
-    font-family: Arial, sans-serif;
-    background-color: rgba(25, 255, 190);
+    font-family: system-ui, sans-serif;
+    background-color: var(--bg);
+    color: var(--fg);
     max-width: 600px;
     margin: 0 auto;
 }
@@ -34,11 +35,8 @@ table {
 
 .box {
   border-radius: 42px;
-  box-shadow:
-    1px 1px 0 1px #f9f9fb,
-    -1px 0 28px 0 rgba(34, 33, 81, 0.01),
-    28px 28px 28px 0 rgba(34, 33, 81, 0.25);
-  background-color: rgba(255, 255, 255);
+  box-shadow: 0 0 0 1px var(--line), 0 8px 24px #0002;
+  background-color: var(--card);
   padding: 0px;
   width: 100%;
 }
@@ -84,7 +82,7 @@ form {
 /* Container for the box frame */
 .box-frame {
     position: relative;  /* Enables absolute positioning for the title */
-    border: 2px solid #000; /* Creates a solid border */
+    border: 2px solid var(--line); /* Creates a solid border */
     padding: 20px;          /* Adds space inside the border */
     margin: 20px;           /* Adds space outside the border */
     border-radius: 10px;    /* Optional: Rounds the corners of the border */
@@ -96,9 +94,9 @@ form {
     position: absolute;  /* Allows positioning inside the relative parent */
     top: -20px;          /* Moves the title above the box border */
     left: 20px;          /* Adjust as needed to position horizontally */
-    background: #fff;    /* Matches the background of the box */
+    background: var(--card);    /* Matches the background of the box */
     padding: 0 10px;     /* Adds space around the title */
-    border: 2px solid #000; /* Creates a border effect for the title */
+    border: 2px solid var(--line); /* Creates a border effect for the title */
     border-radius: 10px; /* Optional: Rounds the corners of the title border */
     font-size: 24px;     /* Sets the font size for the title */
     z-index: 1;          /* Ensures the title is above the box */
@@ -106,11 +104,11 @@ form {
 
 /* CSS */
 .button {
-  background-color: #fbeee0;
-  border: 2px solid #422800;
+  background-color: var(--card);
+  border: 2px solid var(--line);
   border-radius: 30px;
-  box-shadow: #422800 4px 4px 0 0;
-  color: #422800;
+  box-shadow: var(--line) 4px 4px 0 0;
+  color: var(--fg);
   cursor: pointer;
   font-weight: 600;
   font-size: 1em;
@@ -121,11 +119,11 @@ form {
 }
 
 .button:hover {
-  background-color: #fff;
+  background-color: var(--bg);
 }
 
 .button:active {
-  box-shadow: #422800 2px 2px 0 0;
+  box-shadow: var(--line) 2px 2px 0 0;
   transform: translate(2px, 2px);
 }
 
@@ -153,3 +151,52 @@ form {
   pointer-events: none;
   font-size: 12px;
 }
+
+a, a:visited { color: var(--accent); }
+h5 { color: var(--muted); }
+input, select, textarea, button { font: inherit; color: var(--fg); background: var(--card); border: 1px solid var(--line); border-radius: 5px; }
+input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]), select, textarea { padding: 5px; }
+input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
+button, input[type=button], input[type=submit] { cursor: pointer; }
+button:hover, .button:hover { border-color: var(--accent); }
+input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+:disabled { opacity: .55; }
+fieldset { border: 1px solid var(--line); border-radius: 6px; }
+::placeholder { color: var(--muted); }
+input::file-selector-button { font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 5px; padding: 6px 10px; }
+
+[hidden] { display: none !important; }
+.compact-section > h2 { margin: 0; padding: 16px 12px 8px; }
+.section-actions { display: flex; justify-content: center; padding: 8px 14px 14px; }
+.section-actions .button { min-width: 120px; }
+
+/* Keep data interfaces close together, with headings in the normal flow. */
+.data-section > .col1-grid { padding: 4px 14px 12px; gap: 12px; }
+.data-section .box-frame { margin: 0; padding: 12px; border-width: 1px; box-shadow: none; min-width: 0; }
+.data-section .box-title { position: static; margin: 0 0 8px; padding: 0; border: 0; font-size: 1.05rem; }
+.data-section .protocol { font-size: .85em; font-weight: 400; color: var(--muted); white-space: nowrap; }
+.data-section .box-frame > .col2-grid,
+.data-section .box-frame > .col3-grid { padding: 0; gap: 8px 12px; }
+.data-section .box-frame > .col2-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.data-section .box-frame > .col3-grid { grid-template-columns: auto auto minmax(0, 1fr); align-items: center; }
+.data-section .box-frame > .col2-grid > span { display: flex; align-items: center; gap: 5px; }
+.data-section input, .data-section select { max-width: 100%; box-sizing: border-box; }
+.data-section input[type=checkbox] { margin: 0; width: 1.1em; height: 1.1em; flex-shrink: 0; }
+.data-section .box-frame > p { margin: 8px 0 0; font-size: .875rem; line-height: 1.4; }
+.data-section .box-frame > p:empty { display: none; }
+.data-section .box-frame > span { display: block; margin-top: 8px; font-size: .875rem; }
+.data-section fieldset { margin: 10px 0 0; padding: 6px 8px; min-width: 0; }
+.data-section .data-grid { padding: 4px; gap: 6px 8px; grid-template-columns: auto minmax(0, 1fr); align-items: center; }
+.data-section .data-grid label { min-height: 26px; display: flex; align-items: center; }
+.data-section .section-actions { padding-top: 0; }
+
+/* One alarm frame; only enabled alarms expose their parameter fields. */
+.alarm-list { padding: 0 18px; }
+.alarm-row { padding: 5px 0; border-bottom: 1px solid var(--line); }
+.alarm-row:last-child { border-bottom: 0; }
+.alarm-toggle { display: flex; align-items: center; gap: 10px; min-height: 34px; cursor: pointer; }
+.alarm-toggle input { margin: 0; width: 1.1em; height: 1.1em; flex-shrink: 0; }
+.alarm-fields { display: grid; grid-template-columns: minmax(0, 1fr) 7.5em; align-items: center; gap: 8px 12px; padding: 6px 0 10px 28px; }
+.alarm-fields input { box-sizing: border-box; width: 100%; min-width: 0; }
+.alarm-fields label { font-size: .9rem; color: var(--muted); }
+.alarm-group-title { margin: 14px 0 2px; font-size: 1rem; color: var(--muted); }

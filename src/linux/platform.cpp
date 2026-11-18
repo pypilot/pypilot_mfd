@@ -7,6 +7,7 @@
  */
 
 #include <GL/freeglut.h>
+#include <GL/glx.h>
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -29,6 +30,7 @@
 #include "draw.h"
 #include "display.h"
 #include "history.h"
+#include "ais.h"
 #include "menu.h"
 #include "zeroconf.h"
 
@@ -39,8 +41,10 @@ namespace {
 const auto started = std::chrono::steady_clock::now();
 volatile sig_atomic_t quitting;
 int window, eeprom_fd = -1, log_level = ESP_LOG_WARN;
-bool screen_on = true, first_run, ui_ready;
+bool screen_on = true, first_run, app_ready, ui_ready;
+bool frame_pending, texture_dirty = true;
 std::vector<uint8_t> pixels;
+std::vector<uint8_t> presented_frame;
 std::array<int, 64> gpio{};
 std::array<void (*)(void *), 64> interrupts{};
 std::array<void *, 64> interrupt_args{};
@@ -103,8 +107,14 @@ void vTaskDelay(unsigned milliseconds)
         if (!linux_running()) return;
         auto left = until - std::chrono::steady_clock::now();
         if (left <= decltype(left)::zero()) break;
-        std::this_thread::sleep_for(std::min(left,
-            std::chrono::duration_cast<decltype(left)>(std::chrono::milliseconds(5))));
+        // Keep the frame cadence, but service console input as soon as it
+        // arrives. Dispatch on this thread, after setup and between frames.
+        auto wait = window ? std::min(left,
+            std::chrono::duration_cast<decltype(left)>(std::chrono::milliseconds(10))) : left;
+        if (app_ready)
+            linux_console_wait(std::chrono::ceil<std::chrono::milliseconds>(wait).count());
+        else
+            std::this_thread::sleep_for(wait);
     } while (true);
 }
 
@@ -134,7 +144,10 @@ void esp_deep_sleep_start()
 }
 void linux_display_power(bool on)
 {
-    if (screen_on != on) linux_trace("display %s", on ? "on" : "off");
+    if (screen_on != on) {
+        linux_trace("display %s", on ? "on" : "off");
+        frame_pending = true;
+    }
     screen_on = on;
 }
 
@@ -181,14 +194,14 @@ static void entry(int state)
 }
 static void close_window() { window = 0; linux_request_quit(); }
 
-static void convert_frame()
+static void convert_frame(const uint8_t *source)
 {
     pixels.resize(hardware.width * hardware.height * 3);
     for (int i = 0; i < hardware.width * hardware.height; ++i) {
         unsigned r = 0, g = 0, b = 0;
-        if (screen_on && framebuffer) {
+        if (screen_on && source) {
             if (hardware_is_rgb()) {
-                unsigned v = framebuffer[i];
+                unsigned v = source[i];
                 r = (v >> 5) & 7;
                 g = (v >> 2) & 7;
                 b = v & 3;
@@ -196,7 +209,7 @@ static void convert_frame()
                 g = (g << 5) | (g << 2) | (g >> 1);
                 b *= 85;
             } else {
-                unsigned v = (framebuffer[i / 4] >> (2 * (i % 4))) & 3;
+                unsigned v = (source[i / 4] >> (2 * (i % 4))) & 3;
                 r = g = b = (settings.invert ? 3 - v : v) * 85;
             }
         }
@@ -207,14 +220,22 @@ static void convert_frame()
 static void repaint()
 {
     glClear(GL_COLOR_BUFFER_BIT);
-    if (!pixels.empty()) {
+    if (screen_on && !presented_frame.empty()) {
         glEnable(GL_TEXTURE_2D);
         glBindTexture(GL_TEXTURE_2D, 0);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-        glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, hardware.width, hardware.height, 0,
-                     GL_RGB, GL_UNSIGNED_BYTE, pixels.data());
+        if (texture_dirty) {
+            // OpenGL accepts the native packed RGB332 pixels directly.
+            // Only mono and PPM screenshots need RGB24 expansion on the CPU.
+            if (hardware_is_rgb())
+                glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, hardware.width, hardware.height,
+                               GL_RGB, GL_UNSIGNED_BYTE_3_3_2, presented_frame.data());
+            else {
+                convert_frame(presented_frame.data());
+                glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, hardware.width, hardware.height,
+                               GL_RGB, GL_UNSIGNED_BYTE, pixels.data());
+            }
+            texture_dirty = false;
+        }
         glBegin(GL_QUADS);
         glTexCoord2f(0, 1); glVertex2f(0, 0);
         glTexCoord2f(1, 1); glVertex2f(1, 0);
@@ -236,6 +257,35 @@ static void reshape(int width, int height)
     glOrtho(0, 1, 0, 1, -1, 1);
     glMatrixMode(GL_MODELVIEW);
     glLoadIdentity();
+}
+
+static void configure_swap_interval()
+{
+    // app_main already limits the display to 20 Hz. Waiting for desktop
+    // vsync here can stall the entire application (including the console)
+    // when the compositor throttles an obscured/background window.
+    Display *display = glXGetCurrentDisplay();
+    GLXDrawable drawable = glXGetCurrentDrawable();
+    GLXContext context = glXGetCurrentContext();
+    if (!display || !drawable || !context) return;
+    int screen = DefaultScreen(display);
+    glXQueryContext(display, context, GLX_SCREEN, &screen);
+    const char *available = glXQueryExtensionsString(display, screen);
+    if (!available) return;
+    const std::string extensions = std::string(" ") + available + " ";
+    if (extensions.find(" GLX_EXT_swap_control ") != std::string::npos) {
+        auto swap_interval = reinterpret_cast<PFNGLXSWAPINTERVALEXTPROC>(
+            glXGetProcAddress(reinterpret_cast<const GLubyte *>("glXSwapIntervalEXT")));
+        if (swap_interval) {
+            swap_interval(display, drawable, 0);
+            return;
+        }
+    }
+    if (extensions.find(" GLX_MESA_swap_control ") != std::string::npos) {
+        auto swap_interval = reinterpret_cast<PFNGLXSWAPINTERVALMESAPROC>(
+            glXGetProcAddress(reinterpret_cast<const GLubyte *>("glXSwapIntervalMESA")));
+        if (swap_interval) swap_interval(0);
+    }
 }
 
 static bool storage_read(void *, uint32_t address, uint8_t *buffer, size_t count)
@@ -289,7 +339,7 @@ void linux_initialize(int, char **argv)
     if (!history_configure(history_storage_config{}, &backend))
         throw std::runtime_error("Cannot configure history storage");
 
-    if (!host_options.headless) {
+    if (host_options.render_display && !host_options.headless) {
         int argc = 1;
         char *glut_argv[] = {argv[0], nullptr};
         glutInit(&argc, glut_argv);
@@ -298,6 +348,13 @@ void linux_initialize(int, char **argv)
         double scale = host_options.scale ? host_options.scale : (host_options.rgb ? 1 : 3);
         glutInitWindowSize(int(hardware.width * scale), int(hardware.height * scale));
         window = glutCreateWindow(host_options.rgb ? "pypilot_mfd - RGB332" : "pypilot_mfd - JLX256160");
+        configure_swap_interval();
+        glBindTexture(GL_TEXTURE_2D, 0);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB8, hardware.width, hardware.height, 0,
+                     GL_RGB, GL_UNSIGNED_BYTE, nullptr);
         glutDisplayFunc(repaint);
         glutReshapeFunc(reshape);
         glutKeyboardFunc(key_down);
@@ -308,7 +365,6 @@ void linux_initialize(int, char **argv)
         glutCloseFunc(close_window);
         glutIgnoreKeyRepeat(1);
     }
-    linux_audio_setup();
 }
 
 static std::string resolve_ipv4(const std::string &host)
@@ -351,12 +407,62 @@ void linux_settings_loaded()
 }
 void linux_ui_ready()
 {
+    app_ready = true;
+    if (!host_options.render_display) return;
     ui_ready = true;
     in_menu = host_options.start_menu;
+    if (!host_options.dashboard_page.empty() && !display_select_dashboard(host_options.dashboard_page))
+        throw std::runtime_error("Unknown or disabled dashboard page: " + host_options.dashboard_page);
     // Initialize the menu's lazy selection before keyboard events can arrive.
     draw_clear(true);
     draw_color(WHITE);
     menu_render();
+    frame_pending = true;
+}
+
+static void demo_ais(double seconds, uint64_t now, float latitude, float longitude)
+{
+    // Local display targets, like the other demo readings. Closed tracks keep
+    // two boats on the 0.5 nmi plot and spread the others over the larger ranges.
+    static const struct {
+        const char *name, *type;
+        double radius, excursion, speed, phase, turn;
+    } targets[] = {
+        {"DEMO 1", "Pleasure Craft", .18, .04, 5, .3, 1},
+        {"DEMO 2", "Sailing",        .36, .06, 7, 2.2, -1},
+        {"DEMO 3", "Passenger",     1.40, .45, 12, 4.0, 1},
+        {"DEMO 4", "Cargo",         5.50, 1.50, 18, 5.4, -1}
+    };
+    const double radians = std::acos(-1.0) / 180;
+    const double simulated_seconds = seconds * 8; // Visible motion at the 10 nmi scale too.
+    for (size_t i = 0; i < std::size(targets); ++i) {
+        const auto &target = targets[i];
+        const int mmsi = 990000001 + i;
+        auto [it, inserted] = ships.try_emplace(mmsi);
+        ship &s = it->second;
+        if (inserted) {
+            s.mmsi = mmsi;
+            s.name = target.name;
+            s.shiptype = target.type;
+            s.status = i == 1 ? "Under way sailing" : "Under way using engine";
+            s.rot = NAN;
+        }
+        const double rate = target.turn * target.speed / (3600 * target.radius);
+        const double angle = target.phase + rate * simulated_seconds;
+        const double radius = target.radius + target.excursion * std::sin(2 * angle);
+        const double dr = 2 * target.excursion * std::cos(2 * angle);
+        const double x = radius * std::cos(angle), y = radius * std::sin(angle);
+        // Course and speed follow the track's tangent in simulated time.
+        const double vx = (dr * std::cos(angle) - radius * std::sin(angle)) * rate;
+        const double vy = (dr * std::sin(angle) + radius * std::cos(angle)) * rate;
+        s.lat = latitude + y / 60;
+        s.lon = longitude + x / (60 * std::cos(latitude * radians));
+        s.sog = std::hypot(vx, vy) * 3600;
+        s.cog = std::fmod(std::atan2(vx, vy) / radians + 360, 360);
+        s.hdg = s.cog;
+        s.timestamp = now;
+    }
+    display_data_update(AIS_DATA, 0, USB_NMEA_DATA);
 }
 
 static void demo_data()
@@ -367,12 +473,13 @@ static void demo_data()
     last = now;
     double t = now / 1000000.0;
     display_data_update(WIND_SPEED, 12 + 3 * std::sin(t / 5), USB_NMEA_DATA);
-    display_data_update(WIND_ANGLE, 35 + 15 * std::sin(t / 8), USB_NMEA_DATA);
+    display_data_update(WIND_ANGLE, 35 + 15 * std::sin(t / 8) + 40*std::cos(t/45), USB_NMEA_DATA);
     display_data_update(GPS_SPEED, 5.5 + .5 * std::sin(t / 9), USB_NMEA_DATA);
     display_data_update(GPS_HEADING, 125 + 5 * std::sin(t / 12), USB_NMEA_DATA);
     display_data_update(BAROMETRIC_PRESSURE, (1013 + std::sin(t / 30)) / 1000, USB_NMEA_DATA);
     display_data_update(AIR_TEMPERATURE, 22, USB_NMEA_DATA);
     display_data_update(RELATIVE_HUMIDITY, 65, USB_NMEA_DATA);
+    display_data_update(AIR_QUALITY, 1.0, USB_NMEA_DATA);
     display_data_update(BATTERY_VOLTAGE, 12.7, USB_NMEA_DATA);
     display_data_update(WATER_SPEED, 5.2, USB_NMEA_DATA);
     display_data_update(WATER_TEMPERATURE, 18, USB_NMEA_DATA);
@@ -380,6 +487,14 @@ static void demo_data()
     display_data_update(COMPASS_HEADING, 125, USB_NMEA_DATA);
     display_data_update(LATITUDE, 37.8, USB_NMEA_DATA);
     display_data_update(LONGITUDE, -122.4, USB_NMEA_DATA);
+    display_data_update(PITCH, 5*std::sin(t / 60), USB_NMEA_DATA);
+    display_data_update(HEEL, 5+3*std::cos(t / 6), USB_NMEA_DATA);
+    display_data_update(RATE_OF_TURN, std::sin(t/20)+3*std::cos(t / 6), USB_NMEA_DATA);
+    display_data_update(RUDDER_ANGLE, 10*std::cos(t / 40), USB_NMEA_DATA);
+    display_data_update(TIME, t, USB_NMEA_DATA);
+    float latitude, longitude;
+    if (display_data_get(LATITUDE, latitude) && display_data_get(LONGITUDE, longitude))
+        demo_ais(t, now, latitude, longitude);
 }
 
 bool linux_poll()
@@ -393,14 +508,38 @@ bool linux_poll()
 
 void linux_present()
 {
-    convert_frame();
-    if (window) glutPostRedisplay();
+    if (!window || !frame_pending) return;
+    frame_pending = false;
+    static bool previous_power, previous_invert;
+    bool changed = screen_on != previous_power ||
+                   (!hardware_is_rgb() && settings.invert != previous_invert);
+    previous_power = screen_on;
+    previous_invert = settings.invert;
+    if (screen_on && framebuffer) {
+        size_t size = hardware.width * hardware.height / (hardware_is_rgb() ? 1 : 4);
+        if (presented_frame.size() != size || std::memcmp(presented_frame.data(), framebuffer, size)) {
+            presented_frame.assign(framebuffer, framebuffer + size);
+            changed = true;
+        }
+    }
+    // Render at the firmware cadence, but do not upload/swap identical frames.
+    if (!changed) return;
+    texture_dirty = true;
+    glutPostRedisplay();
+}
+
+void linux_frame_complete()
+{
+    frame_pending = true;
+    static int rendered;
+    if (host_options.frames && ++rendered >= host_options.frames)
+        linux_request_quit();
 }
 
 void linux_write_screenshot(const std::string &path)
 {
     if (!ui_ready) throw std::runtime_error("No rendered frame to capture");
-    convert_frame();
+    convert_frame(framebuffer);
     FILE *file = fopen(path.c_str(), "wb");
     if (!file) throw std::runtime_error("Cannot open screenshot: " + path);
     fprintf(file, "P6\n%d %d\n255\n", hardware.width, hardware.height);

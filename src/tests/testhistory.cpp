@@ -323,6 +323,43 @@ void test_sampling_and_json()
         CHECK(snapshot(WIND_SPEED, bin).points.empty());
 }
 
+void test_web_snapshots_and_angles()
+{
+    Device d; d.boot();
+    auto empty = history_get_snapshot(WIND_SPEED, MINUTE_5);
+    CHECK(empty.supported && empty.duration == 300 && empty.points.empty());
+    CHECK(std::isnan(empty.high) && std::isnan(empty.low));
+    CHECK(!history_get_snapshot(LATITUDE, MINUTE_5).supported);
+    for (auto item : {WIND_ANGLE, TRUE_WIND_ANGLE, GPS_HEADING, COMPASS_HEADING}) {
+        history_put(item, 0); // First sample starts the averaging bucket.
+        d.advance(1); history_put(item, 359);
+        d.advance(1); history_put(item, 1);
+        d.advance(1); history_put(item, 0);
+        auto data = history_get_snapshot(item, MINUTE_5);
+        CHECK(data.points.size() >= 2);
+        CHECK(std::abs(std::remainder(data.points.back().value, 360.f)) < .001f);
+    }
+    history_put(WIND_SPEED, 10);
+    auto first = history_get_snapshot(WIND_SPEED, MINUTE_5);
+    d.advance(1); history_put(WIND_SPEED, 100);
+    auto second = history_get_snapshot(WIND_SPEED, MINUTE_5);
+    // An extremum changes before the next averaged plot sample is due.
+    CHECK(first.points.size() == second.points.size());
+    CHECK(first.points.back().sequence == second.points.back().sequence);
+    CHECK(first.high == 10 && second.high == 100);
+    CHECK(second.low == 10);
+    // Reading web snapshots must not invalidate the LCD's returned view.
+    int duration; float high, low;
+    auto *lcd = history_find(WIND_SPEED, MINUTE_5, duration, high, low);
+    CHECK(lcd && !lcd->empty());
+    auto count = lcd->size(); auto last = lcd->back().value;
+    history_get_snapshot(WIND_SPEED, MINUTE_5);
+    CHECK(lcd->size() == count && lcd->back().value == last);
+    d.advance(301);
+    auto expired = history_get_snapshot(WIND_SPEED, MINUTE_5);
+    CHECK(expired.points.empty() && std::isnan(expired.high) && std::isnan(expired.low));
+}
+
 void test_calendar_and_clock_corrections()
 {
     Device d;
@@ -864,6 +901,7 @@ int main(int argc, char **argv)
     const std::pair<const char *, std::function<void()>> tests[] = {
         {"eight reset/GPS/retained-clock combinations", test_reset_matrix},
         {"sampling, extrema, pressure, gaps, JSON, expiry", test_sampling_and_json},
+        {"web snapshots, independent extrema, circular means", test_web_snapshots_and_angles},
         {"calendar validation and GPS corrections", test_calendar_and_clock_corrections},
         {"timestamp wraps and long deep sleeps", test_wraps_and_sleep},
         {"capacity, eviction priority, indexed lookup, configuration", test_capacity_eviction_and_configuration},

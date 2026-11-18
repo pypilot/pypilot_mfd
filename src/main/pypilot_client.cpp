@@ -28,7 +28,7 @@ struct pypilotClient
     pypilotClient();
 
     bool connect(std::string, int port=23322);
-    void disconnect();
+    void disconnect(bool message=true);
     bool connected() { return sock >= 0 && !connecting; }
     //bool receive(std::string &name, JSONVar &value);
 
@@ -71,20 +71,21 @@ bool pypilotClient::connect(std::string h, int port)
 
     sock = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     if(sock < 0) return false;
-    if(!net_nonblocking(sock)) { disconnect(); return false; }
+    if(!net_nonblocking(sock)) { disconnect(false); return false; }
     int result = ::connect(sock, (sockaddr *)&address, sizeof address);
     if(result < 0 && errno != EINPROGRESS) {
-        disconnect();
+        disconnect(false);
         return false;
     }
     connecting = true;
     return true;
 }
 
-void pypilotClient::disconnect()
+void pypilotClient::disconnect(bool message)
 {
     if(sock >= 0) {
-        printf("pypilot client disconnect\n");
+        if(message)
+            printf("pypilot client disconnect\n");
         close(sock);
     }
     sock = -1;
@@ -147,7 +148,7 @@ void pypilotClient::poll()
     if(connecting) {
         int status = net_connect_status(sock);
         if(status < 0 || esp_timer_get_time() - connect_time >= 10000000) {
-            disconnect();
+            disconnect(false);
             return;
         }
         if(!status) return;

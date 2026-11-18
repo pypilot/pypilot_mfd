@@ -279,9 +279,9 @@ void rgb_draw_clear(bool display_on)
     memset(framebuffer, c, RGB_LCD_WIDTH*RGB_LCD_HEIGHT);
 }
 
-static uint32_t t0start;
 
 #ifndef __linux__
+//static uint32_t t0start;
 void rgb_draw_send_buffer()
 {
     //    uint32_t t1 = esp_timer_get_time();
@@ -298,7 +298,7 @@ void rgb_draw_send_buffer()
         
     //printf("frame %d %lu %lu\n", vsynccount, t1-t0start, t2-t1);
     vsynccount=0;
-    t0start = esp_timer_get_time();
+    //    t0start = esp_timer_get_time();
 }
 #endif
 

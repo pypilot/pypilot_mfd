@@ -22,6 +22,7 @@ std::atomic<int> frequency{0}, pattern{0}, volume{0};
 std::atomic<int64_t> deadline{0};
 #ifdef LINUX_AUDIO_SDL2
 SDL_AudioDeviceID device;
+bool initialized, failed;
 double phase;
 constexpr int sample_rate = 48000;
 void audio_callback(void *, Uint8 *bytes, int length)
@@ -52,7 +53,9 @@ void linux_audio_setup()
 {
     if (!host_options.sound) return;
 #ifdef LINUX_AUDIO_SDL2
+    if (device || failed) return;
     if (SDL_InitSubSystem(SDL_INIT_AUDIO) == 0) {
+        initialized = true;
         SDL_AudioSpec wanted{}, obtained{};
         wanted.freq = sample_rate;
         wanted.format = AUDIO_F32SYS;
@@ -61,14 +64,17 @@ void linux_audio_setup()
         wanted.callback = audio_callback;
         device = SDL_OpenAudioDevice(nullptr, 0, &wanted, &obtained, 0);
         if (device) {
-            SDL_PauseAudioDevice(device, 0);
             linux_trace("audio enabled, %d Hz", sample_rate);
             return;
         }
     }
     fprintf(stderr, "Audio unavailable: %s; continuing silently\n", SDL_GetError());
+    failed = true;
+    linux_audio_shutdown();
 #else
-    fprintf(stderr, "Built without SDL2 audio; continuing silently\n");
+    static bool reported;
+    if (!reported) fprintf(stderr, "Built without SDL2 audio; continuing silently\n");
+    reported = true;
 #endif
 }
 
@@ -76,7 +82,7 @@ void linux_audio_shutdown()
 {
 #ifdef LINUX_AUDIO_SDL2
     if (device) { SDL_CloseAudioDevice(device); device = 0; }
-    SDL_QuitSubSystem(SDL_INIT_AUDIO);
+    if (initialized) { SDL_QuitSubSystem(SDL_INIT_AUDIO); initialized = false; }
 #endif
 }
 
@@ -85,8 +91,23 @@ void buzzer_buzz(int freq, int duration, int mode)
     frequency = std::clamp(freq, 0, 20000);
     pattern = mode;
     volume = std::clamp(settings.buzzer_volume, 0, 10);
+    // Opening a device starts background audio threads even when silent.
+    // Defer that until a real beep; start its duration after initialization.
+    if (frequency > 0 && duration > 0 && volume > 0) linux_audio_setup();
     deadline = esp_timer_get_time() + int64_t(std::max(duration, 0)) * 1000;
+#ifdef LINUX_AUDIO_SDL2
+    if (device) SDL_PauseAudioDevice(device, 0);
+#endif
     linux_trace("buzzer %d Hz, %d ms, pattern %d, volume %d",
                 freq, duration, mode, int(volume.load()));
 }
-void buzzer_poll() { volume = std::clamp(settings.buzzer_volume, 0, 10); }
+void buzzer_poll()
+{
+    volume = std::clamp(settings.buzzer_volume, 0, 10);
+#ifdef LINUX_AUDIO_SDL2
+    // Keep nearby key beeps responsive, then stop the device and hotplug
+    // threads. Pausing alone still makes SDL feed silence to the sound server.
+    if (device && esp_timer_get_time() >= deadline + 2000000)
+        linux_audio_shutdown();
+#endif
+}

@@ -12,6 +12,8 @@
 #include <cstdint>
 #include <list>
 #include <string>
+#include <vector>
+#include <limits>
 
 struct history_element {
     float value;
@@ -26,6 +28,22 @@ void history_poll();
 void history_put(display_item_e item, float value);
 void history_set_time(uint32_t date, int hour, int minute, float second);
 std::string history_get_data(display_item_e item, history_range_e range);
+
+// Immutable, oldest-first snapshot for web readers. Sequence distinguishes a
+// gap and a reading recorded in the same second. Times use the backend clock.
+struct history_sample {
+    int64_t time;
+    uint64_t sequence;
+    float value;
+};
+struct history_snapshot {
+    bool supported = false;
+    int64_t now = 0, duration = 0;
+    float high = std::numeric_limits<float>::quiet_NaN();
+    float low = std::numeric_limits<float>::quiet_NaN();
+    std::vector<history_sample> points;
+};
+history_snapshot history_get_snapshot(display_item_e item, history_range_e range);
 
 std::list<history_element> *history_find(display_item_e item, int r, int &total_seconds, float &high, float &low, int64_t *now = nullptr);
 std::string history_get_label(history_range_e range);

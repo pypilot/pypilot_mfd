@@ -9,6 +9,8 @@
 #include "platform.h"
 #include "web.h"
 #include "web_app.h"
+#include "web_dashboard.h"
+#include "dashboard_layout.h"
 #include <boost/asio.hpp>
 #include <boost/beast.hpp>
 #include <atomic>
@@ -28,7 +30,7 @@ using Error = boost::system::error_code;
 
 namespace {
 constexpr size_t max_message = 16384, max_queue = 262144, max_events = 128;
-enum class EventType { connected, message, pages };
+enum class EventType { connected, message, pages, dashboard_message };
 struct Event { uint64_t id; EventType type; bool data; std::string text, address; };
 class Session;
 class Server {
@@ -66,7 +68,7 @@ public:
 class Session : public std::enable_shared_from_this<Session> {
     Server &server;
     websocket::stream<beast::tcp_stream> ws;
-    beast::flat_buffer buffer{max_message + 8192};
+    beast::flat_buffer buffer{dashboard_max_bytes + 8192};
     std::unique_ptr<http::request_parser<http::empty_body>> parser;
     http::request<http::empty_body> request;
     net::steady_timer request_timer;
@@ -76,7 +78,7 @@ class Session : public std::enable_shared_from_this<Session> {
     std::string address;
 public:
     const uint64_t id;
-    bool data = false;
+    bool data = false, dashboard = false;
     Session(Server &s, tcp::socket socket, uint64_t number)
         : server(s), ws(std::move(socket)), request_timer(s.io), id(number) {
         Error error;
@@ -91,7 +93,10 @@ public:
         Error error;
         beast::get_lowest_layer(ws).socket().shutdown(tcp::socket::shutdown_both, error);
         beast::get_lowest_layer(ws).socket().close(error);
-        if(upgraded) --(data ? server.data_clients : server.controls);
+        if(upgraded) {
+            if(dashboard) web_dashboard_close(id);
+            else --(data ? server.data_clients : server.controls);
+        }
         server.sessions.erase(id);
         // Keep output buffers alive until cancelled async writes complete.
     }
@@ -142,28 +147,39 @@ public:
             respond(http::status::bad_request, "GET requests must not have a body.\n", "text/plain", false, false);
             return;
         }
-        if(path == "/ws" || path == "/ws_data") {
+        if(path == "/ws" || path == "/ws_data" || path == "/ws_dashboard") {
             if(!websocket::is_upgrade(request) || head) {
                 respond(http::status::bad_request, "WebSocket upgrade required.\n", "text/plain", false, false);
                 return;
             }
             data = path == "/ws_data";
+            dashboard = path == "/ws_dashboard";
             beast::get_lowest_layer(ws).expires_never();
             auto timeout = websocket::stream_base::timeout::suggested(beast::role_type::server);
             timeout.handshake_timeout = std::chrono::seconds(5);
             timeout.idle_timeout = std::chrono::seconds(60);
             timeout.keep_alive_pings = true;
             ws.set_option(timeout);
-            ws.read_message_max(max_message);
+            ws.read_message_max(dashboard ? dashboard_max_bytes : max_message);
             ws.async_accept(request, [self=shared_from_this()](Error error) {
                 if(error || self->closed) { self->close(); return; }
                 self->upgraded = true;
-                ++(self->data ? self->server.data_clients : self->server.controls);
+                // Register and close on this same I/O thread. A queued open can
+                // otherwise run after a fast disconnect and leak a client slot.
+                if(self->dashboard) {
+                    self->send(web_dashboard_open(self->id));
+                    self->read_ws();
+                    return;
+                }
+                if(!self->dashboard) ++(self->data ? self->server.data_clients : self->server.controls);
                 if(!self->server.enqueue({self->id, EventType::connected, self->data, {}, self->address})) {
                     self->close(); return;
                 }
                 self->read_ws();
             });
+        } else if(path == "/api/dashboard" || path == "/api/history") {
+            auto result=web_dashboard_get(std::string(request.target()));
+            respond(static_cast<http::status>(result.status),result.body,"application/json",false);
         } else if(path == "/display_pages") {
             if(!server.enqueue({id, EventType::pages, false, {}, address})) {
                 respond(http::status::service_unavailable, "Server busy.\n", "text/plain", false, false);
@@ -186,7 +202,7 @@ public:
             if(!self->ws.got_text()) { self->close(); return; }
             std::string message = beast::buffers_to_string(self->buffer.data());
             self->buffer.consume(self->buffer.size());
-            if(!self->data && !self->server.enqueue({self->id, EventType::message, false, std::move(message), self->address})) {
+            if(!self->data && !self->server.enqueue({self->id, self->dashboard ? EventType::dashboard_message : EventType::message, false, std::move(message), self->address})) {
                 self->close(); return;
             }
             self->read_ws();
@@ -259,7 +275,7 @@ void Server::send(uint64_t id, bool data, std::string message, bool pages)
             // Sending may close a slow client and erase it from sessions.
             for(auto it = sessions.begin(); it != sessions.end();) {
                 auto session = (it++)->second;
-                if(session->is_websocket() && session->data == data) session->send(message);
+                if(session->is_websocket() && !session->dashboard && session->data == data) session->send(message);
             }
         }
     });
@@ -277,6 +293,7 @@ std::unique_ptr<Server> server;
 void web_setup()
 {
     if(!host_options.web || !host_options.network) return;
+    web_dashboard_setup();
     server = std::make_unique<Server>();
     try { server->start(); }
     catch(const std::exception &error) {
@@ -290,6 +307,7 @@ void web_poll()
     Event event;
     for(int n = 0; n < 16 && server->next(event); ++n) {
         if(event.type == EventType::pages) server->send(event.id, false, web_display_pages_html(), true);
+        else if(event.type == EventType::dashboard_message) server->send(event.id,false,web_dashboard_receive(event.id,event.text));
         else if(event.type == EventType::connected) {
             if(event.data) server->send(event.id, true, web_display_data_json());
             else {
@@ -303,6 +321,7 @@ void web_poll()
             else server->send(event.id, false, web_error_json(error));
         }
     }
+    for(auto &m:web_dashboard_poll()) server->send(m.client,false,std::move(m.body));
     int64_t now = esp_timer_get_time();
     static int64_t last_wind = 0, last_data = 0;
     if(now - last_wind >= 200000) {

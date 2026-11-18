@@ -37,8 +37,8 @@ def image_body(path):
         return file.read(width * (height - 24) * 3) # Exclude the changing status/footer.
 
 def start(state, log, *args):
-    return subprocess.Popen([binary, "--headless", "--no-sound", "--no-mdns", "--no-web",
-        "--display", "mono", "--run-for", "20", "--data-dir", str(state), *args],
+    return subprocess.Popen([binary, "--no-sound", "--no-mdns", "--no-web",
+        "--mono", "--headless", "--run-for", "20", "--data-dir", str(state), *args],
         stdin=subprocess.PIPE, stdout=log, stderr=log)
 
 def finish(process):
@@ -66,7 +66,7 @@ with tempfile.TemporaryDirectory(prefix="pypilot-network-check.") as directory:
     # Reference image with networking enabled but no incoming instrument data.
     blank = root / "blank.ppm"
     baseline = seed(root, "blank")
-    subprocess.run([binary, "--headless", "--no-sound", "--no-mdns", "--no-web", "--display", "mono",
+    subprocess.run([binary, "--no-sound", "--no-mdns", "--no-web", "--mono", "--headless",
         "--run-for", ".5", "--data-dir", str(baseline), "--screenshot", str(blank)],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True, timeout=5)
 
@@ -153,7 +153,7 @@ with tempfile.TemporaryDirectory(prefix="pypilot-network-check.") as directory:
 
     state = seed(root, "offline", input_nmea_tcp_server=True, nmea_tcp_server_port=port,
                  input_nmea_pypilot=True, pypilot_addr="127.0.0.1", enabled_pages="W", cur_page=22)
-    result = subprocess.run([binary, "--headless", "--no-sound", "--no-network", "--run-for", ".6",
+    result = subprocess.run([binary, "--no-sound", "--no-network", "--run-for", ".6",
         "--data-dir", str(state)], capture_output=True, text=True, timeout=5)
     assert result.returncode == 0 and "connected to" not in result.stdout and "listening on" not in result.stderr
     print("PASS offline switch suppresses connections even with saved AP/network settings")

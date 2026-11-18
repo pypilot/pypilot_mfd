@@ -5,19 +5,20 @@
 # License as published by the Free Software Foundation; either
 # version 3 of the License, or (at your option) any later version.
 
-.PHONY: all clean js css html min
+.PHONY: all clean js css html json min
 
-all: min js css html favicon.ico.gz ../main/data.h
+all: min js css html json favicon.ico.gz ../main/data.h
 
 min:
 	mkdir -p min
 
 clean:
-	rm -rf *.js.gz *.css.gz *.html.gz favicon.ico.gz min
+	rm -rf *.js.gz *.css.gz *.html.gz *.json.gz favicon.ico.gz min
 
 CSS := $(wildcard *.css)
 JS := $(wildcard *.js)
 HTML := $(wildcard *.html)
+JSON := $(wildcard *.json)
 
 CSS_MIN := $(patsubst %.css,min/%.css,$(CSS))
 JS_MIN  := $(patsubst %.js,min/%.js,$(JS)) min/chart.js
@@ -38,8 +39,9 @@ $(eval $(call mkcompress,HTML_GZ,HTML))
 css: $(CSS_GZ) $(CSS_MIN_GZ)
 js:  $(JS_GZ) $(JS_MIN_GZ)
 html: $(HTML_GZ) $(HTML_MIN_GZ)
+json: $(JSON:%=%.gz)
 
-../main/data.h: $(CSS) $(JS) $(HTML) ../filetoarray.py
+../main/data.h: $(CSS) $(JS) $(HTML) $(JSON) ../filetoarray.py
 	#python ../filetoarray.py min/*.gz > ../main/data.h
 	python ../filetoarray.py *.gz > ../main/data.h
 

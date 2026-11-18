@@ -18,6 +18,7 @@ using completion_callback = void (*)(const char *, linenoiseCompletions *);
 
 struct linux_options {
     bool rgb = true;
+    bool render_display = false;
     bool sound = true;
     bool trace_io = false;
     bool trace_data = false;
@@ -31,9 +32,13 @@ struct linux_options {
     int web_port = 9000;
     double scale = 0;
     double run_for = 0;
+    int frames = 0;
     int rotation = -1;
     std::string data_dir;
     std::string screenshot;
+    std::string dashboard_page;
+    std::string dashboard_dump;
+    std::string native_export;
     std::string pypilot_host;
     std::string signalk_host;
     int signalk_port = 3000;
@@ -50,6 +55,7 @@ void linux_request_quit();
 bool linux_running();
 bool linux_poll();
 void linux_present();
+void linux_frame_complete();
 void linux_settings_loaded();
 void linux_ui_ready();
 void linux_display_power(bool on);
@@ -60,6 +66,7 @@ void linux_trace_data(int item, float value, const char *source);
 
 void linux_console_setup(completion_callback);
 void linux_console_poll();
+void linux_console_wait(int milliseconds);
 void linux_console_shutdown();
 void linux_console_write(const char *);
 void linux_console_hide();

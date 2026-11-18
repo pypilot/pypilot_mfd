@@ -9,6 +9,10 @@
 #include <cassert>
 #include <cstdlib>
 #include <cstring>
+#include <cstdio>
+#include <unistd.h>
+#include <vector>
+#include <cmath>
 #include "draw.h"
 #include "extio.h"
 
@@ -18,6 +22,122 @@ static unsigned pixel(int x, int y)
 {
     const int i = y * hardware.width + x;
     return hardware_is_rgb() ? framebuffer[i] : (framebuffer[i/4] >> (2*(i%4))) & 3;
+}
+
+static std::vector<unsigned> image()
+{
+    std::vector<unsigned> result(hardware.width*hardware.height);
+    for (int y=0;y<hardware.height;++y)
+        for (int x=0;x<hardware.width;++x) result[y*hardware.width+x]=pixel(x,y);
+    return result;
+}
+
+static void rotated_point(int &x,int &y,int rotation)
+{
+    int old=x;
+    if(rotation==1) { x=hardware.width-y-1;y=old; }
+    if(rotation==2) { x=hardware.width-x-1;y=hardware.height-y-1; }
+    if(rotation==3) { x=y;y=hardware.height-old-1; }
+}
+
+static void check_rotated_text()
+{
+    draw_setup(0);draw_clear(true);draw_color(WHITE);
+    int font=12;assert(draw_set_font(font));
+    assert(draw_text_width("12.5°C")==draw_text_width("12.5C"));
+    draw_text(20,20,"Mi5");const auto reference=image();
+    for(int rotation=0;rotation<4;++rotation) {
+        const int height=rotation%2?hardware.width:hardware.height;
+        for(auto [left,top]:std::vector<std::pair<int,int>>{{20,20},{-3,10},{20,height-8}}) {
+            draw_setup(rotation);draw_clear(true);draw_color(WHITE);
+            draw_text(left,top,"Mi5");
+            std::vector<unsigned> expected(reference.size());
+            for(int y=0;y<hardware.height;++y) for(int x=0;x<hardware.width;++x) {
+                unsigned value=reference[y*hardware.width+x];if(!value)continue;
+                int px=x+left-20,py=y+top-20;rotated_point(px,py,rotation);
+                if(px>=0&&px<hardware.width&&py>=0&&py<hardware.height) expected[py*hardware.width+px]=value;
+            }
+            assert(image()==expected && "Rotated/clipped glyph differs from its original pixels");
+        }
+    }
+    draw_setup(0);
+}
+
+static void check_rotated_thick_lines()
+{
+    double reference_x=0,reference_y=0,reference_count=0;
+    for(int rotation=0;rotation<4;++rotation) {
+        draw_setup(rotation);draw_clear(true);draw_color(WHITE);
+        draw_thick_line(20,40,90,65,5);
+        double xsum=0,ysum=0,count=0;
+        for(int y=0;y<hardware.height;++y) for(int x=0;x<hardware.width;++x)
+            if(pixel(x,y)) { xsum+=x;ysum+=y;++count; }
+        assert(count>150);
+        if(!rotation) {reference_x=xsum/count;reference_y=ysum/count;reference_count=count;}
+        int x=std::lround(reference_x),y=std::lround(reference_y);rotated_point(x,y,rotation);
+        assert(std::abs(xsum/count-x)<2 && std::abs(ysum/count-y)<2);
+        assert(count>reference_count*.8 && count<reference_count*1.2);
+    }
+    draw_setup(0);
+}
+
+static void check_rotated_boxes()
+{
+    const unsigned white=hardware_is_rgb()?255:3;
+    for(int rotation=0;rotation<4;++rotation) {
+        draw_setup(rotation);draw_clear(true);draw_color(WHITE);
+        int width=rotation%2?hardware.height:hardware.width;
+        int height=rotation%2?hardware.width:hardware.height;
+        draw_box(0,0,width,height);
+        for(unsigned value:image()) assert(value==white);
+        draw_box(0,0,width,height,true);
+        for(unsigned value:image()) assert(value==0);
+        draw_box(width-1,height-1,1,1);
+        int x=width-1,y=height-1;rotated_point(x,y,rotation);
+        assert(pixel(x,y)==white);
+    }
+    draw_setup(0);
+}
+
+static void check_thin_circles()
+{
+    // Exercise the real pixel writers: rejected coverage must not disappear
+    // into their printf diagnostics while a screenshot test still passes.
+    FILE *diagnostics = tmpfile();
+    assert(diagnostics);
+    fflush(stdout);
+    int saved_stdout = dup(STDOUT_FILENO);
+    assert(saved_stdout >= 0);
+    int result = dup2(fileno(diagnostics), STDOUT_FILENO);
+    assert(result >= 0);
+    for (int rotation = 0; rotation < 4; ++rotation) {
+        draw_setup(rotation);
+        int width = rotation % 2 ? hardware.height : hardware.width;
+        int height = rotation % 2 ? hardware.width : hardware.height;
+        for (int radius = 1; radius <= 128; ++radius) {
+            draw_clear(true);
+            draw_color(WHITE);
+            draw_circle(width/2, height/2, radius, 1);
+            if (!rotation && radius < hardware.height/2) {
+                unsigned white = hardware_is_rgb() ? 255 : 3;
+                assert(pixel(width/2, height/2) == 0);
+                assert(pixel(width/2+radius, height/2) == white);
+                assert(pixel(width/2-radius, height/2) == white);
+                assert(pixel(width/2, height/2+radius) == white);
+                assert(pixel(width/2, height/2-radius) == white);
+            }
+            draw_circle(0, 0, radius, 1);
+            draw_circle(width-1, height-1, radius, 1);
+        }
+    }
+    fflush(stdout);
+    long bytes = ftell(diagnostics);
+    result = dup2(saved_stdout, STDOUT_FILENO);
+    assert(result >= 0);
+    close(saved_stdout);
+    fclose(diagnostics);
+    assert(bytes == 0 && "Circle renderer emitted out-of-range diagnostics");
+    draw_setup(0);
 }
 
 int main(int argc, char **argv)
@@ -72,5 +192,20 @@ int main(int argc, char **argv)
     int font_height = hardware_is_rgb() ? 30 : 13;
     assert(draw_set_font(font_height));
     draw_text(5, 5, "MFD 123");
+    int numeric_height=1000;
+    assert(draw_set_font(numeric_height,"126"));
+    const int numeric_width=draw_text_width("126");
+    for (const std::string value : {"standby","12.7V","compass"}) {
+        int text_height=1000;
+        assert(draw_set_font(text_height,value) && text_height<=numeric_height);
+        for (char c : value) assert(draw_text_width(std::string(1,c))>0);
+    }
+    int restored_height=1000;
+    assert(draw_set_font(restored_height,"126") && restored_height==numeric_height);
+    assert(draw_text_width("126")==numeric_width);
+    check_rotated_text();
+    check_rotated_thick_lines();
+    check_rotated_boxes();
+    check_thin_circles();
     free(framebuffer);
 }

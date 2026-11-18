@@ -32,6 +32,9 @@
 #include "serial.h"
 #include "wireless.h"
 #include "web_app.h"
+#include "web_dashboard.h"
+#include <unistd.h>
+#include <mutex>
 #include "utils.h"
 #include "zeroconf.h"
 
@@ -39,6 +42,8 @@
 
 static httpd_handle_t server;
 static std::unordered_set<int> ws_clients, ws_data_clients;
+// The HTTP task registers/closes sockets while the application broadcasts.
+static std::recursive_mutex ws_clients_mutex;
 static uint64_t last_wifi_network_time;
 static std::string wifi_networks_json = "{}";
 
@@ -116,6 +121,7 @@ static void ws_broadcast_text(std::unordered_set<int> &clients, const char *msg)
 
 static esp_err_t ws_handler(httpd_req_t *req)
 {
+    std::lock_guard<std::recursive_mutex> guard(ws_clients_mutex);
     std::unordered_set<int> *clients = reinterpret_cast<std::unordered_set<int>*>(req->user_ctx);
 
     int fd = httpd_req_to_sockfd(req);
@@ -278,6 +284,7 @@ static esp_err_t root_handler(httpd_req_t *req)
 }
 
 void web_clear_websockets() {
+    std::lock_guard<std::recursive_mutex> guard(ws_clients_mutex);
     ESP_LOGD(TAG, "clearing websockets");
     for (auto i = ws_clients.begin(); i != ws_clients.end();i++) {
         int fd = *i;
@@ -289,6 +296,15 @@ void web_clear_websockets() {
 void web_setup() {
     httpd_config_t config = HTTPD_DEFAULT_CONFIG();
     config.uri_match_fn = httpd_uri_match_wildcard;
+    config.max_uri_handlers = 12;
+    config.close_fn = [](httpd_handle_t, int fd) {
+        web_dashboard_close(fd);
+        // Do not leave a legacy subscriber behind when this descriptor is
+        // reused for a dashboard connection.
+        std::lock_guard<std::recursive_mutex> guard(ws_clients_mutex);
+        ws_clients.erase(fd); ws_data_clients.erase(fd);
+        close(fd);
+    };
     config.lru_purge_enable = true;
 
     ESP_LOGI(TAG, "Starting server on port %d", config.server_port);
@@ -354,6 +370,7 @@ void web_setup() {
     };
     httpd_register_uri_handler(server, &canonical);
     
+    web_dashboard_register(server);
     static const httpd_uri_t root = {
         .uri       = "/*",
         .method    = (httpd_method_t)HTTP_GET,
@@ -367,12 +384,14 @@ void web_setup() {
 }
 
 void web_poll() {
+    web_dashboard_esp_poll();
     uint64_t t = esp_timer_get_time();
 
     static uint64_t last_sock_update;
     if(t - last_sock_update < 200000ULL)
         return;
     last_sock_update = t;
+    std::lock_guard<std::recursive_mutex> guard(ws_clients_mutex);
 
     if(ws_clients.size())
     {

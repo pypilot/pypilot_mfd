@@ -11,6 +11,7 @@
 #include <cstring>
 #include <deque>
 #include <fcntl.h>
+#include <poll.h>
 #include <termios.h>
 #include <unistd.h>
 #include "platform.h"
@@ -26,7 +27,7 @@ char edit_buffer[4096];
 std::deque<unsigned char> input;
 std::string line_buffer;
 int saved_flags = -1;
-bool terminal, editing, ended, previous_cr, discard_line;
+bool terminal, editing, starting_editor, ended, previous_cr, discard_line;
 int64_t partial_key_since;
 }
 
@@ -34,7 +35,12 @@ int64_t partial_key_since;
 // This event-driven client must retain bytes received between rendering frames.
 extern "C" int linux_console_tcsetattr(int fd, int action, const termios *attributes)
 {
-    return tcsetattr(fd, action == TCSAFLUSH ? TCSANOW : action, attributes);
+    termios output = *attributes;
+    // Linenoise disables output processing along with raw input. Background
+    // printf/log output still uses LF, so retain LF -> CRLF while editing.
+    // Change only the editor's raw-mode request, not its saved restore state.
+    if (starting_editor) output.c_oflag = OPOST | ONLCR;
+    return tcsetattr(fd, action == TCSAFLUSH ? TCSANOW : action, &output);
 }
 
 static ssize_t queued_read(int, void *buffer, size_t length)
@@ -122,8 +128,11 @@ void linux_console_poll()
     while (linux_running() && lines < 16 && bytes++ < 4096) {
         if (terminal) {
             if (!editing && !ended) {
-                if (linenoiseEditStart(&editor, STDIN_FILENO, STDOUT_FILENO,
-                                      edit_buffer, sizeof(edit_buffer), "> ") < 0) {
+                starting_editor = true;
+                int result = linenoiseEditStart(&editor, STDIN_FILENO, STDOUT_FILENO,
+                                               edit_buffer, sizeof(edit_buffer), "> ");
+                starting_editor = false;
+                if (result < 0) {
                     terminal = false; // A redirected/detached terminal still accepts lines.
                     continue;
                 }
@@ -182,6 +191,16 @@ void linux_console_write(const char *text)
     fputs(text, stdout);
     fflush(stdout);
     linux_console_show();
+}
+
+void linux_console_wait(int milliseconds)
+{
+    // Wake the frame delay for input instead of waiting for the next frame.
+    // Disable a closed/EOF descriptor so poll cannot spin on POLLHUP.
+    pollfd fd{saved_flags >= 0 && !ended ? STDIN_FILENO : -1, POLLIN, 0};
+    poll(&fd, 1, milliseconds);
+    // Also drain queued bursts and expire incomplete key sequences on timeout.
+    linux_console_poll();
 }
 
 void linux_console_shutdown()

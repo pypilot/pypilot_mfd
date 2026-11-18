@@ -29,7 +29,7 @@ def sentence(body):
     return "$" + f"{body}*{checksum:02X}\r\n"
 
 def run(state, *options, data=""):
-    command = [binary, "--headless", "--no-sound", "--no-network", "--run-for", ".65",
+    command = [binary, "--no-sound", "--no-network", "--no-web", "--run-for", ".65",
                "--data-dir", str(state), *options]
     result = subprocess.run(command, input=data, capture_output=True, text=True, timeout=8)
     require(result.returncode == 0, result.stdout + result.stderr)
@@ -46,10 +46,23 @@ def ppm(path):
 
 with tempfile.TemporaryDirectory(prefix="pypilot-linux-check.") as directory:
     root = Path(directory)
+    # No renderer is selected by default; service/console-only runs need no X server.
+    run(root / "no-display", data="get wifi_channel\n")
+    run(root / "headless-only", "--headless")
+    subprocess.run([str(Path(__file__).resolve().parent / "../tests/testdisplaypages"),
+                    "none", str(root / "no-framebuffer"), "0", "1"],
+                   input="", capture_output=True, text=True, check=True, timeout=8)
+    for options in [("--frames", "1"), ("--screenshot", str(root / "missing.ppm"))]:
+        result = subprocess.run([binary, *options], capture_output=True, text=True, timeout=3)
+        require(result.returncode != 0 and "require --rgb or --mono" in result.stderr,
+                "LCD option without a selected renderer was not rejected")
+    print("PASS no LCD: no framebuffer, live data/expiry, console and render-option validation")
     for profile, dimensions in [("mono", (256, 160)), ("rgb", (800, 480))]:
         for mode in ("menu", "demo"):
             shot = root / f"{profile}-{mode}.ppm"
-            result = run(root / f"{profile}-{mode}", "--display", profile,
+            display_options = ["--headless", "--" + profile]
+            if mode == "demo": display_options.reverse()
+            result = run(root / f"{profile}-{mode}", *display_options,
                          "--" + mode, "--trace-io", "--screenshot", str(shot))
             size, pixels = ppm(shot)
             colors = set(zip(pixels[0::3], pixels[1::3], pixels[2::3]))
@@ -85,12 +98,12 @@ with tempfile.TemporaryDirectory(prefix="pypilot-linux-check.") as directory:
     blank = root / "blank.ppm"
     valid = root / "valid.ppm"
     invalid = root / "invalid.ppm"
-    run(root / "blank", "--display", "mono", "--screenshot", str(blank))
+    run(root / "blank", "--mono", "--headless", "--screenshot", str(blank))
     data = sentence("IIMWV,40,R,12.5,N,A")
     # Exercise 32-bit scanf conversions on a 64-bit host with dated GPS input.
     data += sentence("GPRMC,120000,A,3748.000,N,12224.000,W,5.5,125.0,141126,,,A")
-    run(root / "nmea", "--display", "mono", "--screenshot", str(valid), data=data)
-    result = run(root / "invalid", "--display", "mono", "--screenshot", str(invalid),
+    run(root / "nmea", "--mono", "--headless", "--screenshot", str(valid), data=data)
+    result = run(root / "invalid", "--mono", "--headless", "--screenshot", str(invalid),
                  data="$IIMWV,40,R,12.5,N,A*FF\n")
     require(ppm(blank)[1] != ppm(valid)[1], "NMEA input did not reach the instrument renderer")
     require(ppm(blank)[1] == ppm(invalid)[1] and "Rejected NMEA" in result.stderr,
@@ -105,7 +118,7 @@ with tempfile.TemporaryDirectory(prefix="pypilot-linux-check.") as directory:
     print("PASS serial routing: unknown sentences accepted, origin excluded, USB remains stubbed")
 
     # Keep stdin open with half a line; rendering and the exit timer must continue.
-    with subprocess.Popen([binary, "--headless", "--no-sound", "--no-network", "--run-for", ".35",
+    with subprocess.Popen([binary, "--rgb", "--headless", "--no-sound", "--no-network", "--no-web", "--run-for", ".35",
             "--data-dir", str(root / "partial"), "--screenshot", str(root / "partial.ppm")],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process:
         process.stdin.write(b"get wifi_")
@@ -118,9 +131,10 @@ with tempfile.TemporaryDirectory(prefix="pypilot-linux-check.") as directory:
     master, slave = pty.openpty()
     original = termios.tcgetattr(slave)
     transcript = bytearray()
-    with subprocess.Popen([binary, "--headless", "--no-sound", "--no-network", "--run-for", "8",
+    with subprocess.Popen([binary, "--no-sound", "--no-network", "--no-web",
+            "--demo", "--trace-data", "--run-for", "8",
             "--data-dir", str(root / "tty")], stdin=slave, stdout=slave,
-            stderr=subprocess.PIPE) as process:
+            stderr=slave) as process:
         def wait_for(condition):
             limit = time.monotonic() + 4
             while not condition():
@@ -131,6 +145,17 @@ with tempfile.TemporaryDirectory(prefix="pypilot-linux-check.") as directory:
             text = re.sub(rb"\x1b\[[0-9;]*[A-Za-z]", b"", bytes(transcript))
             return text.replace(b"\r", b"").splitlines()
         wait_for(lambda: b"> " in transcript)
+        os.write(master, b"get wifi_ch")
+        wait_for(lambda: b"> get wifi_ch" in transcript)
+        marker = len(transcript)
+        wait_for(lambda: b"DATA " in transcript[marker:] and b"\n" in transcript[marker:])
+        diagnostics = re.findall(rb"DATA [^\n]*\n", bytes(transcript[marker:]))
+        require(diagnostics and all(line.endswith(b"\r\n") for line in diagnostics),
+                "Asynchronous diagnostics did not return to column zero: " + repr(diagnostics))
+        flags = termios.tcgetattr(slave)[1]
+        require(flags & termios.OPOST and flags & termios.ONLCR,
+                "Raw editing disabled terminal newline conversion")
+        os.write(master, b"\x15") # Discard partial input, then test editing normally.
         os.write(master, b"set wifi_channel 6\rget wifi_chan\t\r")
         # Wait for the next prompt/raw mode before sending more terminal input.
         # A result can arrive while linenoise is briefly restoring cooked mode.
@@ -141,10 +166,10 @@ with tempfile.TemporaryDirectory(prefix="pypilot-linux-check.") as directory:
         wait_for(lambda: output_lines().count(b"6") >= 2 and transcript.endswith(b"> "))
         os.write(master, b"\x03")
         process.wait(timeout=3)
-        require(process.returncode == 0, process.stderr.read().decode())
+        require(process.returncode == 0, repr(bytes(transcript)))
     require(termios.tcgetattr(slave) == original, "Terminal attributes were not restored")
     os.close(master)
     os.close(slave)
-    print("PASS terminal: completion, history, split key sequences, Ctrl-C and restoration")
+    print("PASS terminal: asynchronous CRLF output, completion, history, split keys, Ctrl-C and restoration")
 
 print("All Linux integration checks passed.")

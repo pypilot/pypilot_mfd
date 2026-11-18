@@ -11,16 +11,20 @@
 #include <cmath>
 #include <exception>
 #include <filesystem>
+#include <fstream>
 #include <stdexcept>
 #include <string>
 #include "platform.h"
+#include "display.h"
 
 extern "C" void app_main(void);
 
 static void usage()
 {
     puts("Usage: pypilot_mfd [options]\n"
-         "  --display rgb|mono   RGB332 800x480 (default) or JLX 256x160\n"
+         "  --rgb                Render RGB332 800x480 in a window\n"
+         "  --mono               Render JLX 256x160 in a window\n"
+         "  --headless           With --rgb or --mono, render without a window\n"
          "  --scale NUMBER       Window pixel scale (default: RGB 1, mono 3)\n"
          "  --rotation 0..3      Initial UI rotation\n"
          "  --menu               Start in the actual menu\n"
@@ -31,20 +35,25 @@ static void usage()
          "  --web-port PORT      HTTP/WebSocket port (default 9000; 0 chooses a free port)\n"
          "  --web-bind ADDRESS   Listen address (default 0.0.0.0; use 127.0.0.1 for localhost)\n"
          "  --no-web             Disable the HTTP/WebSocket server\n"
-         "  --no-mdns           Disable automatic service discovery\n"
-         "  --no-network        Disable all network connections and discovery\n"
+         "  --no-mdns            Disable automatic service discovery\n"
+         "  --no-network         Disable all network connections and discovery\n"
          "  --no-sound           Disable the sound-card buzzer\n"
          "  --trace-data         Log accepted instrument values and their sources\n"
          "  --trace-io           Log simulated output changes and buzzer requests\n"
          "  --data-dir PATH      Separate settings/history directory\n"
-         "  --headless           Render without a window (for automated checks)\n"
          "  --run-for SECONDS    Exit after this duration\n"
+         "  --frames NUMBER      Exit after this many rendered UI frames\n"
          "  --screenshot FILE    Save the final native-resolution image as PPM\n"
+         "  --dashboard-page ID  Start on a saved dashboard page (e.g. sailing)\n"
+         "  --dump-dashboard FILE  Save LCD dashboard cell rectangles as JSON\n"
+         "  --export-native-pages FILE  Export original page definitions for this orientation\n"
          "  --help               Show this help\n\n"
+         "Without --rgb or --mono, no LCD framebuffer is allocated or rendered.\n"
+         "The console, networking, history, alarms and web server still run.\n\n"
          "Window keys: 1/Space power, 2/Down down, 3/Enter menu, 4/Up up.\n"
          "Hold Menu to enter/leave the menu; short press selects/scales.\n"
          "Escape or Q closes the window. The terminal remains the UART0 console.\n"
-         "Stdin accepts commands and NMEA ($ or !); EOF leaves the UI running.");
+         "Stdin accepts commands and NMEA ($ or !); EOF leaves the application running.");
 }
 
 static double number(const char *text)
@@ -66,13 +75,9 @@ int main(int argc, char **argv)
                 return argv[i];
             };
             if (arg == "--help" || arg == "-h") { usage(); return 0; }
-            else if (arg == "--display") {
-                std::string display = next();
-                if (display != "rgb" && display != "mono")
-                    throw std::runtime_error("--display must be rgb or mono");
-                host_options.rgb = display == "rgb";
-            } else if (arg == "--rgb") host_options.rgb = true;
-            else if (arg == "--mono") host_options.rgb = false;
+            else if (arg == "--rgb") { host_options.render_display = true; host_options.rgb = true; }
+            else if (arg == "--mono") { host_options.render_display = true; host_options.rgb = false; }
+            else if (arg == "--headless") host_options.headless = true;
             else if (arg == "--scale") {
                 host_options.scale = number(next());
                 if (host_options.scale < .25 || host_options.scale > 8)
@@ -86,6 +91,11 @@ int main(int argc, char **argv)
                 host_options.run_for = number(next());
                 if (host_options.run_for <= 0)
                     throw std::runtime_error("--run-for must be positive");
+            } else if (arg == "--frames") {
+                double frames = number(next());
+                if (frames < 1 || frames > 1000000 || frames != int(frames))
+                    throw std::runtime_error("--frames must be an integer in 1..1000000");
+                host_options.frames = int(frames);
             } else if (arg == "--data-dir") host_options.data_dir = std::filesystem::absolute(next());
             else if (arg == "--pypilot") host_options.pypilot_host = next();
             else if (arg == "--signalk") {
@@ -121,18 +131,36 @@ int main(int argc, char **argv)
             else if (arg == "--no-mdns") host_options.mdns = false;
             else if (arg == "--no-network") host_options.network = false;
             else if (arg == "--screenshot") host_options.screenshot = std::filesystem::absolute(next());
+            else if (arg == "--dashboard-page") host_options.dashboard_page = next();
+            else if (arg == "--export-native-pages") host_options.native_export = std::filesystem::absolute(next());
+            else if (arg == "--dump-dashboard") host_options.dashboard_dump = std::filesystem::absolute(next());
             else if (arg == "--no-sound") host_options.sound = false;
             else if (arg == "--trace-data") host_options.trace_data = true;
             else if (arg == "--trace-io") host_options.trace_io = true;
             else if (arg == "--demo") host_options.demo = true;
             else if (arg == "--menu") host_options.start_menu = true;
-            else if (arg == "--headless") host_options.headless = true;
             else throw std::runtime_error("Unknown option: " + arg);
         }
+        if (!host_options.render_display &&
+            (host_options.frames || !host_options.screenshot.empty() ||
+             !host_options.dashboard_dump.empty() || !host_options.native_export.empty() ||
+             !host_options.dashboard_page.empty() || host_options.start_menu ||
+             host_options.scale || host_options.rotation >= 0))
+            throw std::runtime_error("LCD options require --rgb or --mono (add --headless to render without a window)");
         linux_initialize(argc, argv);
         app_main();
         if (!host_options.screenshot.empty())
             linux_write_screenshot(host_options.screenshot);
+        if (!host_options.dashboard_dump.empty()) {
+            std::ofstream file(host_options.dashboard_dump);
+            file << display_dashboard_geometry() << '\n';
+            if (!file) throw std::runtime_error("Could not write dashboard geometry");
+        }
+        if (!host_options.native_export.empty()) {
+            std::ofstream file(host_options.native_export);
+            file << display_builtin_layouts() << '\n';
+            if (!file) throw std::runtime_error("Could not export native page layouts");
+        }
         linux_shutdown();
         return 0;
     } catch (const std::exception &error) {

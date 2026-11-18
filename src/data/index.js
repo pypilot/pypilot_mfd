@@ -41,10 +41,20 @@ function showOutputSources() {
         if (gei(name) && gei(name + '_sources'))
             gei(name + '_sources').hidden = !gei(name).checked;
 }
+function showEnabledSettings(input) {
+    const panel = gei(input.dataset.settings);
+    if (!panel) return;
+    panel.hidden = !input.checked;
+    input.setAttribute('aria-expanded', String(input.checked));
+}
 // Init web socket when the page loads
 window.addEventListener('load', onload);
 
 function onload(event) {
+    for (const input of document.querySelectorAll('input[data-settings]')) {
+        input.addEventListener('change', () => showEnabledSettings(input));
+        showEnabledSettings(input);
+    }
     for (const name of allOutputs) {
         const group = gei(name + '_sources');
         if (!group) continue;
@@ -110,14 +120,22 @@ function rad(x) {
     return x/180*Math.PI;
 }
 
+var lastWindReading;
+window.addEventListener('mfd-theme-change', () => {
+    if (ctx && lastWindReading) render(...lastWindReading);
+});
 function render(direction, knots)
 {
+    lastWindReading = [direction, knots];
     let w = canvas.width;
     let h = canvas.height;
     let u = w/20;
     let r = w/2-u;
 
     ctx.reset();
+    const theme = getComputedStyle(document.documentElement);
+    ctx.strokeStyle = theme.getPropertyValue('--muted').trim();
+    ctx.fillStyle = theme.getPropertyValue('--fg').trim();
     ctx.lineWidth=5;
     circle(w/2, h/2, r);
     ctx.stroke();
@@ -159,9 +177,10 @@ function setElementValue(name, value) {
     if (tag === "input") {
         const type = (el.type || "").toLowerCase();
 
-        if (type === "checkbox")
+        if (type === "checkbox") {
             el.checked = toBool(value);
-        else
+            if (el.dataset.settings) showEnabledSettings(el);
+        } else
             el.value = value ?? "";
     } else if (tag === "textarea" || tag === "select")
         el.value = value ?? "";

@@ -44,7 +44,7 @@ with tempfile.TemporaryDirectory(prefix='mfd-web-check.') as directory, contextl
     log = root/'run.log'
     output = stack.enter_context(log.open('w'))
     # Run from a directory containing no HTML/JS/CSS; assets must come from the binary.
-    process = subprocess.Popen([binary,'--headless','--no-sound','--no-mdns','--display','mono','--demo',
+    process = subprocess.Popen([binary,'--no-sound','--no-mdns','--demo',
         '--web-bind','127.0.0.1','--web-port','0','--run-for','50','--data-dir',str(state)],
         cwd=root, stdin=subprocess.PIPE,stdout=output,stderr=output)
     try:
@@ -56,7 +56,7 @@ with tempfile.TemporaryDirectory(prefix='mfd-web-check.') as directory, contextl
             result = response.status,dict(response.getheaders()),response.read()
             connection.close()
             return result
-        assets = sorted(p for p in (here/'../data').iterdir() if p.suffix in ('.html','.js','.css') or p.name=='favicon.ico')
+        assets = sorted(p for p in (here/'../data').iterdir() if p.suffix in ('.html','.js','.css','.json') or p.name=='favicon.ico')
         for asset in assets:
             status,headers,body = request('/'+asset.name+'?cache-test=1')
             assert status == 200 and headers['Content-Encoding'] == 'gzip', asset
@@ -149,7 +149,7 @@ with tempfile.TemporaryDirectory(prefix='mfd-web-check.') as directory, contextl
         if process.poll() is None: process.kill();process.wait()
         process.stdin.close()
     # Restart without a listener and verify saved web changes survived.
-    result = subprocess.run([binary,'--headless','--no-sound','--no-mdns','--no-web','--run-for','.3',
+    result = subprocess.run([binary,'--no-sound','--no-mdns','--no-web','--run-for','.3',
         '--data-dir',str(state)],input='get backlight\nget contrast\n',text=True,capture_output=True,timeout=5)
     assert result.returncode == 0 and '\n8\n' in result.stdout and '\n28\n' in result.stdout
     assert 'Web server listening' not in result.stderr

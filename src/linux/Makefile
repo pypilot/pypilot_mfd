@@ -33,16 +33,19 @@ CPPFLAGS += -DLINUX_MDNS_AVAHI $(shell $(PKG_CONFIG) --cflags avahi-client)
 LDLIBS += $(shell $(PKG_CONFIG) --libs avahi-client)
 endif
 
-SHARED := main draw hardware display menu keys settings history alarm ais utils sensors nmea serial serial_nmea rs422_serial usb_serial_protocol usb_host_serial pypilot_client signalk_protocol zeroconf web_app
+SHARED := main draw hardware display display_fields menu keys settings history alarm ais utils sensors nmea route_nmea serial serial_nmea rs422_serial usb_serial_protocol usb_host_serial pypilot_client signalk_protocol zeroconf web_app web_dashboard web_dashboard_ais dashboard_layout dashboard_display
 HOST := main platform console audio extio services zeroconf signalk web
 OBJECTS := $(addprefix build/shared/,$(addsuffix .o,$(SHARED))) \
            $(addprefix build/linux/,$(addsuffix .o,$(HOST))) build/linenoise.o
 
-.PHONY: all clean check install-deps
+.PHONY: all clean check check-dashboard install-deps
 all: pypilot_mfd
 
 pypilot_mfd: $(OBJECTS)
 	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -o $@
+
+../tests/testdisplaypages: ../tests/testdisplaypages.cpp $(filter-out build/linux/main.o build/shared/pypilot_client.o,$(OBJECTS))
+	$(CCACHE) $(CXX) $(CPPFLAGS) $(CXXFLAGS) $< $(filter-out build/linux/main.o build/shared/pypilot_client.o,$(OBJECTS)) $(LDFLAGS) -Wl,--wrap=esp_timer_get_time $(LDLIBS) -o $@
 
 build/shared/%.o: ../main/%.cpp
 	@mkdir -p $(@D)
@@ -63,7 +66,7 @@ build/linenoise.o: ../../linenoise/linenoise.c
 
 build/shared/draw.o: ../main/fonts.h
 
-WEB_ASSETS := $(sort $(wildcard ../data/*.html ../data/*.js ../data/*.css) ../data/favicon.ico)
+WEB_ASSETS := $(sort $(wildcard ../data/*.html ../data/*.js ../data/*.css ../data/*.json) ../data/favicon.ico)
 build/web_data.h: ../filetoarray.py $(WEB_ASSETS)
 	@mkdir -p $(@D)
 	$(PYTHON) ../filetoarray.py --gzip --output $@ $(WEB_ASSETS)
@@ -73,17 +76,32 @@ build/shared/web_app.o: build/web_data.h
 # Debian/Ubuntu. Run as: sudo make install-deps (or sudo make -C linux install-deps).
 install-deps:
 	apt-get update
-	apt-get install -y build-essential pkg-config ccache freeglut3-dev libgl1-mesa-dev libglu1-mesa-dev libboost-dev libcurl4-openssl-dev libsdl2-dev libavahi-client-dev avahi-daemon python3 python3-pil python3-websocket
+	apt-get install -y build-essential pkg-config ccache freeglut3-dev libgl1-mesa-dev libglu1-mesa-dev libboost-dev libcurl4-openssl-dev libsdl2-dev libavahi-client-dev avahi-daemon python3 python3-pil python3-websocket nodejs
 
-check: pypilot_mfd
+check: pypilot_mfd ../tests/testdisplaypages
 	$(PYTHON) check.py
+	$(PYTHON) check_audio.py
 	$(PYTHON) check_network.py
 	$(PYTHON) check_signalk.py
 	$(PYTHON) check_signalk_output.py
 	$(PYTHON) check_web.py
+	$(PYTHON) check_dashboard.py
+	$(PYTHON) check_dashboard_ais.py
+	$(PYTHON) check_dashboard_catalog.py
+	$(PYTHON) check_dashboard_lcd.py
+	$(PYTHON) check_command_font.py
+	$(PYTHON) check_display_pages.py
 
 clean:
 	$(RM) pypilot_mfd
 	$(RM) -r build
 
 -include $(OBJECTS:.o=.d)
+
+check-dashboard: pypilot_mfd ../tests/testdisplaypages
+	$(PYTHON) check_dashboard.py
+	$(PYTHON) check_dashboard_ais.py
+	$(PYTHON) check_dashboard_catalog.py
+	$(PYTHON) check_dashboard_lcd.py
+	$(PYTHON) check_command_font.py
+	$(PYTHON) check_display_pages.py

@@ -7,6 +7,7 @@
  */
 
 #include <vector>
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -27,6 +28,9 @@
 #include "settings.h"
 #ifdef CONFIG_IDF_TARGET_ESP32S3
 #include "usb_serial_protocol.h"
+#include "dashboard_layout.h"
+#include <mutex>
+#include <set>
 #endif
 
 #define TAG "settings"
@@ -47,6 +51,84 @@ static std::string settings_filename = "/storage/settings.json";
 #endif
 bool force_wifi_ap_mode = false;
 uint8_t hw_version;
+
+#ifdef CONFIG_IDF_TARGET_ESP32S3
+namespace {
+std::mutex dashboard_pages_mutex;
+std::vector<std::string> dashboard_page_ids;
+bool dashboard_pages_ready, dashboard_selection_pending;
+
+// Accept compact legacy selections (AB13), and unambiguous lists (AB,1,12).
+// With more than nine dashboards a bare number is a single dashboard index.
+std::set<std::string> parse_page_selection(const std::string &selection)
+{
+    std::set<std::string> result;
+    const bool separated = selection.find_first_of(", \t\r\n") != std::string::npos;
+    std::string input = selection;
+    std::replace(input.begin(), input.end(), ',', ' ');
+    std::istringstream stream(input);
+    for (std::string token; stream >> token;) {
+        bool numeric = std::all_of(token.begin(), token.end(), [](char c) { return c >= '0' && c <= '9'; });
+        if (numeric && (separated || dashboard_page_ids.size() > 9)) {
+            unsigned number = 0;
+            for (char c : token) { number = number*10 + c-'0'; if (number > dashboard_max_pages) break; }
+            if (number && number <= dashboard_max_pages) result.insert(std::to_string(number));
+        } else {
+            for (char c : token)
+                if ((c >= 'A' && c <= 'Y') || (c >= '1' && c <= '9')) result.insert(std::string(1,c));
+        }
+    }
+    return result;
+}
+
+// enabled_pages is the public letter/number selection. The saved IDs retain
+// dashboard choices across reordering and let newly added pages start enabled.
+void sync_page_selection()
+{
+    if (!dashboard_pages_ready) return;
+    const auto selected = parse_page_selection(settings.enabled_pages);
+    std::set<std::string> disabled;
+    std::istringstream input(settings.disabled_dashboard_pages);
+    for (std::string id; input >> id;) disabled.insert(id);
+    if (dashboard_selection_pending) {
+        for (size_t i = 0; i < dashboard_page_ids.size(); ++i) {
+            const auto &id = dashboard_page_ids[i];
+            if (selected.count(std::to_string(i+1))) disabled.erase(id);
+            else disabled.insert(id);
+        }
+        settings.disabled_dashboard_pages.clear();
+        for (const auto &id : disabled) {
+            if (!settings.disabled_dashboard_pages.empty()) settings.disabled_dashboard_pages += ' ';
+            settings.disabled_dashboard_pages += id;
+        }
+        dashboard_selection_pending = false;
+    }
+    auto &enabled = settings.enabled_pages;
+    enabled.clear();
+    for (char c = 'A'; c <= 'Y'; ++c)
+        if (selected.count(std::string(1,c))) enabled += c;
+    for (size_t i = 0; i < dashboard_page_ids.size(); ++i) {
+        if (disabled.count(dashboard_page_ids[i])) continue;
+        if (dashboard_page_ids.size() > 9 && !enabled.empty()) enabled += ',';
+        enabled += std::to_string(i+1);
+    }
+}
+}
+
+bool settings_page_enabled(const std::string &name)
+{
+    std::lock_guard<std::mutex> guard(dashboard_pages_mutex);
+    return parse_page_selection(settings.enabled_pages).count(name);
+}
+
+void settings_dashboard_pages(const std::vector<std::string> &ids)
+{
+    std::lock_guard<std::mutex> guard(dashboard_pages_mutex);
+    dashboard_page_ids = ids;
+    dashboard_pages_ready = true;
+    sync_page_selection();
+}
+#endif
 
 void settings_t::defaults() {
 #define SET_DEFAULT(type, name, def, ...) name = def;
@@ -213,6 +295,19 @@ void settings_read(rapidjson::Document &s)
         read_field(settings.name, s[#name]  __VA_OPT__(,) __VA_ARGS__);
     SETTINGS_FIELDS(VISIT_FIELD)
 #undef VISIT_FIELD
+
+#ifdef CONFIG_IDF_TARGET_ESP32S3
+    if (s.HasMember("enabled_pages") || s.HasMember("disabled_dashboard_pages")) {
+        std::lock_guard<std::mutex> guard(dashboard_pages_mutex);
+        // Full saved settings (and older web clients) carry the stable IDs.
+        // A public enabled_pages edit instead selects the current numbers.
+        // Letter-only legacy files still enable new dashboard pages.
+        dashboard_selection_pending = s.HasMember("enabled_pages") &&
+            !s.HasMember("disabled_dashboard_pages") &&
+            (dashboard_pages_ready || settings.enabled_pages.find_first_of("123456789") != std::string::npos);
+        sync_page_selection();
+    }
+#endif
 
     if(settings.ap_ssid.size() < 4)
         settings.ap_ssid = DEF_SSID;
@@ -398,6 +493,13 @@ void settings_reset() {
         ESP_LOGW(TAG, "failed to remove: %s", filename.c_str());
 
     settings.defaults();
+#ifdef CONFIG_IDF_TARGET_ESP32S3
+    {
+        std::lock_guard<std::mutex> guard(dashboard_pages_mutex);
+        dashboard_selection_pending = false;
+        sync_page_selection();
+    }
+#endif
     settings_store();
 }
 
@@ -601,6 +703,10 @@ bool settings_set_value(const std::string &key, const std::string &value) {
         return false;
 #endif
 
+    // Only the edited page setting is authoritative; the other member in this
+    // full snapshot describes the old selection.
+    if (key == "enabled_pages") s.RemoveMember("disabled_dashboard_pages");
+    else if (key == "disabled_dashboard_pages") s.RemoveMember("enabled_pages");
     settings_read(s); // put it back in settings
 
     // now read back into document, validating fields

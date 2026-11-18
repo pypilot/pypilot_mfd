@@ -44,8 +44,11 @@ static int rotation;
 #include "jlx256160.h"
 #include "rgb_lcd.h"
 
+static void clear_glyph_cache();
+
 void draw_setup(int r)
 {
+    if (rotation != r) clear_glyph_cache();
     rotation = r;
     // Display settings rebuild the layout, but the selected hardware is fixed
     // for this boot. Keep its panel and framebuffers across those rebuilds.
@@ -88,6 +91,7 @@ struct renderer {
     static void draw_flat_tri(int x1, int y1, int x2, int x3, int y2);
     static void draw_tri(int x1, int y1, int x2, int y2, int x3, int y3);
     static void draw_triangle(int x1, int y1, int x2, int y2, int x3, int y3);
+    template<bool Clip> static void render_glyph_runs(const uint8_t *data, int sz, int x, int y, int w);
     static void draw_box(int x0, int y0, int w, int h, bool invert);
     static int render_glyph(char c, int x, int y);
     static void draw_text(int x, int y, const std::string &str);
@@ -166,9 +170,9 @@ void renderer<RGB>::draw_line(int x0, int y0, int x1, int y1, bool convert)
 template<bool RGB>
 void renderer<RGB>::draw_thick_line(int x0, int y0, int x1, int y1, int wd)
 {
+#if 0 // render using putpixel
     convert_coords(x0, y0);
     convert_coords(x1, y1);
-#if 0 // render using putpixel
     int dx = abs(x1-x0), sx = x0 < x1 ? 1 : -1;
     int dy = abs(y1-y0), sy = y0 < y1 ? 1 : -1;
     int err = dx-dy, e2, x2, y2;                           /* error value e_xy */
@@ -206,6 +210,8 @@ void renderer<RGB>::draw_thick_line(int x0, int y0, int x1, int y1, int wd)
     draw_triangle(ax, ay, bx, by, cx, cy);
     draw_triangle(bx, by, dx, dy, cx, cy);
 #else // about 8 times faster but has no antialiasing (yet)
+    convert_coords(x0, y0);
+    convert_coords(x1, y1);
     if(y0>y1) {
         int t = y0;
         y0 = y1;
@@ -251,7 +257,9 @@ void renderer<RGB>::draw_circle_thin(int xm, int ym, int r)
       e2 = err; x2 = x;                                    /* remember values */
       if (err+y > 0) {                                              /* x step */
           i = (GRAYS-1)*(err-2*x-1)/r;                              /* outward pixel */
-          if (i < 256) {
+          // Coverage uses GRAYS levels, not the original algorithm's 256.
+          // Larger distances have no coverage; 7-i would wrap to 255 etc.
+          if (i < GRAYS) {
               putpixeli(xm-x, ym+y+1, i);
               putpixeli(xm-y-1, ym-x, i);
               putpixeli(xm+x, ym-y-1, i);
@@ -261,7 +269,7 @@ void renderer<RGB>::draw_circle_thin(int xm, int ym, int r)
       }
       if (e2+x2 <= 0) {                                             /* y step */
           i = (GRAYS-1)*(2*y+3-e2)/r;                                /* inward pixel */
-          if (i < 256) {
+          if (i < GRAYS) {
               putpixeli(xm-x2-1, ym+y, i);
               putpixeli(xm-y, ym-x2-1, i);
               putpixeli(xm+x2+1, ym-y, i);
@@ -717,16 +725,16 @@ void renderer<RGB>::draw_box(int x0, int y0, int w, int h, bool invert)
     case 3: {
         int t = x0;
         x0 = y0;
-        y0 = height - t - w-1;
+        y0 = height - t - w;
         t = w, w = h, h = t;
     } break;
     case 2: // rotate 180
-        x0 = width - x0 - w-1;
-        y0 = height - y0 - h-1;
+        x0 = width - x0 - w;
+        y0 = height - y0 - h;
         break;
     case 1: {
         int t = x0;
-        x0 = width - y0 - h-1;
+        x0 = width - y0 - h;
         y0 = t;
         t = w, w = h, h = t;
     } break;
@@ -763,16 +771,100 @@ bool draw_set_font(int &ht)
     return false;
 }
 
+bool draw_set_font(int &ht, const std::string &text)
+{
+    for (int i=FONT_COUNT-1; i>=0; --i) {
+        if (ht < fonts[i].h) continue;
+        bool complete=true;
+        for (unsigned char c : text) {
+            if (c < FONT_MIN || c > FONT_MAX) continue;
+            const int index=c-FONT_MIN;
+            // Ignore characters absent even from the full small font, just
+            // as draw_text does. A missing glyph in a numeric-only font must
+            // not make an otherwise drawable word appear to fit at zero width.
+            if (!fonts[i].font_data[index].w && fonts[0].font_data[index].w) {
+                complete=false;
+                break;
+            }
+        }
+        if (!complete) continue;
+        cur_font=i;
+        ht=fonts[i].h;
+        return true;
+    }
+    return false;
+}
+
 struct rglyph_t {
     rglyph_t(int size, uint8_t *buf) : sz(size) {
         data = sp_malloc(size);
         memcpy(data, buf, size);
     }
+    rglyph_t(const rglyph_t &) = delete;
+    rglyph_t &operator=(const rglyph_t &) = delete;
+    rglyph_t(rglyph_t &&other) noexcept : data(other.data), sz(other.sz) { other.data = nullptr; }
+    ~rglyph_t() { free(data); }
     uint8_t *data;
     int sz;
 };
 
 static std::map<std::pair<int, char>, rglyph_t> r_glyphs;
+static void clear_glyph_cache() { r_glyphs.clear(); }
+// Choose clipping once per glyph. Normal text keeps the original scanline loop.
+template<bool RGB> template<bool Clip>
+void renderer<RGB>::render_glyph_runs(const uint8_t *data, int sz, int x, int y, int w)
+{
+    // we have rotated buffer data;
+//    y+=ch.yoff;
+    int i=0;
+    int xc = 0;
+    while(i<sz) {
+        int v = data[i++];
+        int g = v&(GRAYS-1), cnt;
+        if(v & 0x80) // extended
+            cnt = (data[i++]+1)*16 + ((v&0x78)>>3);
+        else
+            cnt = (v>>3)+1;
+
+        uint8_t value = palette[color][g];
+#if 0 // unoptimized (better blending)
+        // TODO make faster rendering work?
+        for(int j=0; j<cnt; j++) {
+            putpixel(x+xc, y, g);
+            if(++xc >= w) {
+                xc = 0;
+                y++;
+            }
+        }
+#else
+        if(g) {
+            for(int j=0; j<cnt;) {
+                int len = MIN(cnt-j, w-xc);
+                if(static_cast<unsigned>(y) < height) {
+                    if constexpr (Clip) {
+                        int first = std::max(0, x+xc), last = std::min(width, x+xc+len);
+                        if (last > first) draw_scanline(first, y, value, last-first);
+                    } else draw_scanline(x+xc, y, value, len);
+                }
+                xc += len;
+                j += len;
+                if(xc == w) {
+                    xc = 0;
+                    y++;
+                }
+            }
+        } else {
+            y += cnt/w;
+            xc += cnt%w;
+            if(xc >= w) {
+                xc-=w;
+                y++;
+            }
+        }
+#endif
+    }
+}
+
 template<bool RGB>
 int renderer<RGB>::render_glyph(char c, int x, int y)
 {
@@ -781,6 +873,7 @@ int renderer<RGB>::render_glyph(char c, int x, int y)
     
     const character &ch = fonts[cur_font].font_data[c-FONT_MIN];
 
+    if (!ch.w || !ch.h || !ch.size) return ch.w;
     int w = ch.w, h = ch.h;
     if(rotation == 1 || rotation == 3) {
         int t = w;
@@ -791,23 +884,20 @@ int renderer<RGB>::render_glyph(char c, int x, int y)
     // convert to correct corner of glyph
     switch(rotation) {
     case 3:
-        y -= h;
+        y -= h-1;
         break;
     case 2:
-        x -= w;
-        y -= h;
+        x -= w-1;
+        y -= h-1;
         break;
     case 1:
-        x -= w;
+        x -= w-1;
         break;
     case 0:
         // no conversion
         break;
     }
-    if(x < 0 || x + w > width) { // off screen no partial render
-      printf("off screen %d %d %d %d\n", x, y, w, c);
-        return ch.w;
-    }
+    if (x+w <= 0 || x >= width || y+h <= 0 || y >= height) return ch.w;
 
     std::pair pair = std::make_pair(cur_font, c);
     if(r_glyphs.find(pair) == r_glyphs.end()) {
@@ -819,7 +909,7 @@ int renderer<RGB>::render_glyph(char c, int x, int y)
         while(i<ch.size) {
             int v = ch.data[i++];
             int g = v&(GRAYS-1), cnt;
-	    if(h < 11) // flatten to monochrome for small font
+	    if(ch.h < 11) // flatten to monochrome for small font
 	      g = g>2 ? GRAYS-1 : 0;
             if(v & 0x80) // extended
                 cnt = (ch.data[i++]+1)*16 + ((v&0x78)>>3);
@@ -867,51 +957,8 @@ int renderer<RGB>::render_glyph(char c, int x, int y)
     }
 
     rglyph_t &rg = r_glyphs.at(pair);
-    // we have rotated buffer data;
-//    y+=ch.yoff;
-    int i=0;
-    int xc = 0;
-    while(i<rg.sz) {
-        int v = rg.data[i++];
-        int g = v&(GRAYS-1), cnt;
-        if(v & 0x80) // extended
-            cnt = (rg.data[i++]+1)*16 + ((v&0x78)>>3);
-        else
-            cnt = (v>>3)+1;
-
-        uint8_t value = palette[color][g];
-#if 0 // unoptimized (better blending)
-        // TODO make faster rendering work?
-        for(int j=0; j<cnt; j++) {
-            putpixel(x+xc, y, g);
-            if(++xc >= ch.w) {
-                xc = 0;
-                y++;
-            }
-        }
-#else
-        if(g && y >= 0) {
-            for(int j=0; j<cnt;) {
-                int len = MIN(cnt-j, w-xc);
-                if(y < height)
-                    draw_scanline(x+xc, y, value, len);
-                xc += len;
-                j += len;
-                if(xc == w) {
-                    xc = 0;
-                    y++;
-                }
-            }
-        } else {
-            y += cnt/w;
-            xc += cnt%w;
-            if(xc >= w) {
-                xc-=w;
-                y++;
-            }
-        }
-#endif        
-    }
+    if (x < 0 || x+w > width) render_glyph_runs<true>(rg.data,rg.sz,x,y,w);
+    else render_glyph_runs<false>(rg.data,rg.sz,x,y,w);
     return ch.w;
 }
 
@@ -921,7 +968,7 @@ int draw_text_width(const std::string &str)
     for(int i=0; i<str.length(); i++) {
         char c = str[i];
         if(c < FONT_MIN || c > FONT_MAX)
-            return 0;
+            continue; // Unsupported bytes are skipped by render_glyph too.
         w += fonts[cur_font].font_data[c-FONT_MIN].w;
     }
     return w;

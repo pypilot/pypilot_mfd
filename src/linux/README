@@ -12,13 +12,21 @@ On Debian/Ubuntu, install the build and test dependencies from this directory:
 
 Or from src/: sudo make -C linux install-deps. This runs apt-get update/install
 for the compiler, Boost, OpenGL/freeglut, curl, SDL2, Avahi, ccache, Pillow and
-the Python WebSocket test client. Avahi discovery uses the system avahi-daemon.
+Node.js and the Python WebSocket test client. Avahi discovery uses the system avahi-daemon.
 
 Build from src/:
 
     make -C linux
-    linux/pypilot_mfd --display rgb --demo
-    linux/pypilot_mfd --display mono --demo
+    linux/pypilot_mfd --rgb --demo
+    linux/pypilot_mfd --mono --demo
+
+Without --rgb or --mono, the application runs the console, networking, history,
+alarms and web server without allocating or rendering an LCD framebuffer.
+Select --rgb or --mono to open the corresponding GLUT window. Add --headless
+to either to render without a window, for example --mono --headless --demo.
+The order of these flags does not matter. --headless alone leaves rendering off.
+LCD options such as --menu, --frames and --screenshot require --rgb or --mono.
+The default service-only run continues to use the RGB settings directory.
 
 Dependencies: a C++20 compiler, make, freeglut/OpenGL development libraries,
 Boost development headers, Python 3, Pillow and libcurl 7.86 or newer built with WebSocket support
@@ -36,6 +44,9 @@ Both use the same generated font data.
 If ccache is installed, make uses it automatically for C and C++ compilation;
 no environment setup is needed. Existing objects remain usable and do not need
 rebuilding just to enable it. Use make -C linux CCACHE= to bypass the cache.
+Normal builds use -O2 and retain debug symbols. For an unoptimized debugging
+build, run make -C linux clean, then
+make -C linux CXXFLAGS='-O0 -g -std=c++20'. Clean again when changing these flags.
 
 Window controls:
 
@@ -78,6 +89,9 @@ Useful options:
 
 Audio plays the requested frequencies, durations and alarm patterns through
 SDL's default audio device. The normal Buzzer Volume setting controls it.
+The audio device opens on the first audible beep and closes after two seconds
+of silence, so an idle client does not continuously send silence to the sound
+server. The first beep after an idle period may have a short device startup delay.
 Failure to open an audio device leaves the rest of the application running.
 The SDL_AUDIODRIVER environment variable can select an SDL audio backend.
 
@@ -85,16 +99,31 @@ The terminal is the virtual UART0. The existing help, list, get, set,
 transmitters, uptime and other console commands are available. quit exits.
 Interactive editing includes completion and history. Input is nonblocking,
 so an unfinished command or partial NMEA sentence does not pause rendering.
+Input wakes the main thread between display frames, so typing does not wait
+for the next display refresh. Commands still execute on the application thread.
+The GLUT window disables the OpenGL vertical-sync wait where supported; the
+application sets its own frame rate. This keeps desktop refresh throttling
+from holding up the console and networking when the window is in the background.
+LCD rendering follows the firmware cadence: about 20 frames/s for RGB and
+5 frames/s for mono. Identical frames do not trigger uploads or swaps; resizing/exposing a
+window reuses its texture. RGB332 pixels go directly to OpenGL without an
+intermediate RGB24 conversion. PPM screenshots still use RGB24.
 Complete lines share the same dispatcher regardless of their source.
 
-    nc source-host 10110 | linux/pypilot_mfd --display mono
-    linux/pypilot_mfd --display rgb < voyage.nmea
+    nc source-host 10110 | linux/pypilot_mfd --mono
+    linux/pypilot_mfd --rgb < voyage.nmea
 
 New Linux settings enable input_usb so stdin NMEA works immediately. If an
 existing settings file has disabled it, use set input_usb true. Sentences
 beginning with $ or ! use the real NMEA/AIS parser and checksum validation.
-EOF stops input but leaves the window running. --demo generates readings
+EOF stops input but leaves the application running. --demo generates readings
 continually; omit it when testing an incoming data stream.
+It also supplies four moving AIS targets for page V: DEMO 1 and DEMO 2
+stay within 0.5 nmi, DEMO 3 travels around 1-2 nmi, and DEMO 4 stays
+around 4-7 nmi. Their closed tracks run at eight times real time so movement
+is visible while testing. Short Menu/Enter presses cycle the AIS plot through
+0.5, 1, 2, 5 and 10 nmi. Enable page V in Display settings or with
+`set enabled_pages V` in the console, then use Up/Down to select it.
 
 Networking uses the operating system's existing connection; it works over
 Ethernet, Wi-Fi and localhost. The shared wifi_connected flag and WIFI status
@@ -103,8 +132,8 @@ The firmware's AP/SSID/channel controls do not configure Linux networking.
 
 For example:
 
-    linux/pypilot_mfd --display rgb --pypilot auto
-    linux/pypilot_mfd --display mono --pypilot openplotter.local
+    linux/pypilot_mfd --rgb --pypilot auto
+    linux/pypilot_mfd --mono --pypilot openplotter.local
     linux/pypilot_mfd --nmea openplotter.local:20220 --no-mdns
 
 The pypilot protocol uses TCP 23322; its NMEA stream uses TCP 20220. The native
@@ -117,8 +146,9 @@ pypilot statistics page W immediately, enter this in the console:
 
     set cur_page 22
 
-To include W when cycling through pages, set enabled_pages to ABCDW (or your
-preferred page letters) and restart the application.
+To include W when cycling through pages, add W to the current enabled_pages
+value, keeping any other letters and dashboard numbers you want. Changes apply
+immediately.
 The same network input/output settings work through the console. For a TCP
 NMEA server, for example:
 
@@ -176,11 +206,11 @@ parser/socket regression test is built and run with:
 
 For a repeatable rendering run and a portable pixmap screenshot:
 
-    linux/pypilot_mfd --headless --no-sound --display mono --menu \
+    linux/pypilot_mfd --headless --no-sound --mono --menu \
         --run-for 1 --data-dir /tmp/mfd-check --screenshot /tmp/menu.ppm
 
-The headless path runs app_main() and the same renderer; it omits window
-presentation. Screenshots have the native framebuffer dimensions.
+With --rgb or --mono, --headless runs app_main() and the selected renderer;
+it omits window presentation. Screenshots have the native framebuffer dimensions.
 
 Signal K input and output
 
@@ -316,3 +346,186 @@ make check includes check_web.py: all embedded gzip assets, response headers,
 settings persistence, live data, commands, multiple clients, fragmented and
 oversized messages, reconnects, slow HTTP peers and shutdown with open clients.
 The test uses an ephemeral localhost port and an isolated settings directory.
+
+Browser dashboard
+
+Open http://localhost:9000/dashboard.html (Dashboard in the navigation tabs).
+It uses the same selected MFD measurements and history as the LCD, including
+NMEA, wireless sensors, pypilot and Signal K inputs. --demo supplies test data;
+otherwise no values are invented for missing sensors.
+
+The viewer fills the browser viewport. On phones navigation is hidden: tap
+the small top handle or swipe down from the top of the dashboard to reveal it.
+Swipe left/right across the dashboard to change pages. The wide centered up
+arrow hides navigation. Fullscreen hides browser controls where supported;
+it requires a tap, and the browser can exit it with Back/Escape.
+Tap Edit, or hold a widget for a moment on a touch screen, to edit. Day, Dark
+and red Night themes are shared with Config, Display, Alarms, Live Data and
+Update Software. The theme and last viewed page are local browser preferences.
+
+Edit shows a reference rectangle for Portrait (0.66), Square (1.1) or Landscape
+(1.6). Viewing selects these at width/height <=0.7, between 0.7 and 1.4, and
+>=1.4. Each aspect has its own nested grid and visible widgets. A missing aspect
+is initialized from an existing arrangement; Rearrange is explicit thereafter.
+Select dotted grid borders to change rows/columns, drag cells to swap them,
+and add grids inside cells. Removing a cell leaves its widgets in Available.
+Widget settings are shared across aspects, while placement is independent.
+Expansion and explicit sizes belong to the selected grid or widget placement in that aspect.
+
+Choose a page from the dropdown, with the arrows, or by swiping while viewing.
+In Edit, Rename page changes its name; + Page creates another. Save commits all
+pages/aspects; Cancel discards edits. Layouts are saved atomically in
+<data-dir>/dashboard.json (/storage/dashboard.json on ESP), separately from
+settings.json. Concurrent edits in another browser are detected on save.
+Limits: 32 pages, 32 widget definitions per page, 6 levels of nested grids,
+64 cells per grid (up to 12 rows/columns), 128 KiB configuration messages,
+4 dashboard clients and 24 distinct history subscriptions across clients.
+
+Each history widget has its own 5m/1h/1d/1m/1y range and horizontal or vertical
+time axis. Tap the range button in a plot to choose its range directly. Viewing
+changes save immediately; in Edit they are part of Save/Cancel. Widget settings
+also has the range selector. On the LCD/GLUT display, a short Menu/Enter press
+cycles the active page's history and statistics widgets through 5m, 1h and 1d.
+This changes their current display range in memory; it does not rewrite the
+saved per-widget ranges used by the web dashboard. GET /api/history?item=wind_speed&range=5m supplies averaged samples;
+/ws_dashboard sends changed values, appended/expired samples and extrema in
+batches up to five times a second. Revisions handle snapshot/stream overlap
+and trigger a fresh GET after a gap or reconnect. The history renderer follows native history_display scaling (zero to a nice
+upper bound for wind speed) and overlays extrema near the bottom of the plot. Angular plots switch between centers 0 and
+180 degrees with 120/60 degree hysteresis and break lines at the wrap seam.
+
+AIS targets are a separate composite widget, available in the editor and in
+the Display V template. Its range selector uses 0.5/1/2/5/10 nautical miles.
+The LCD uses the existing PageV AIS widget; Menu cycles its distance scale.
+The browser loads dashboard-ais.js only when needed and subscribes to `ais`
+on /ws_dashboard. It receives an initial snapshot, then changed targets and
+removals at most once per second. Leaving the page stops that subscription;
+reconnecting replaces the target list. No AIS history requests are needed.
+
+Both displays calculate CPA/TCPA from relative velocity with positive TCPA
+meaning a future closest approach. All valid targets remain on the plot;
+the details panel selects the nearest approaching target inside the selected
+range. A receding target or unknown motion is not reported as a future CPA.
+Position reports older than ten minutes are omitted. The web stream carries
+at most 64 nearby targets within 10 nmi, always including the nearest approaching
+target, and indicates when additional targets are omitted. The coordinates,
+course and speed come from the MFD's AIS/NMEA
+input (or --demo); Signal K is not required.
+
+The viewer, editor and history renderer are separate JavaScript modules, all
+served from embedded gzip assets. The editor loads only when Edit is opened.
+No external CDN, WebGL or chart framework is required. dashboard_layout.cpp
+owns the bounded, resolution-independent layout format; web_dashboard.cpp
+owns its shared HTTP/WebSocket behavior. dashboard_display.cpp interprets the
+same saved pages using native LCD drawing routines. Existing pages A-Y remain;
+dashboard pages follow them as 1-32 in the normal Up/Down page cycle. They start
+enabled and can be toggled individually in the web Display page. The enabled_pages
+setting includes both letters and numbers. With up to nine dashboards, the legacy
+compact form remains (ABCD123). Larger collections use comma-separated numbers:
+`set enabled_pages AC,1,12,28` enables original pages A/C and dashboards 1/12/28.
+`12` selects dashboard 12; `1,2` selects dashboards 1 and 2. Existing compact
+mixed selections such as AB13 remain accepted. The web Display checkboxes use
+the same setting. Disabled
+dashboard IDs are stored as a space-separated disabled_dashboard_pages setting,
+so renaming/reordering a page does not change which layouts are enabled.
+
+The LCD selects portrait/square/landscape from its usable width/height (after
+the optional status strip), using the same .7/1.4 boundaries as the browser.
+Missing aspects fall back to the first saved layout. The JSON loader constructs
+an ordinary page containing grid_display objects and native widgets, so fitting,
+centering and rendering use the same methods as A-Y. The loader only owns the
+tree and records IDs for the geometry probe. The browser has a direct JavaScript
+port of both fitting passes, including square gauges giving unused space back
+to non-expanding groups. There are no fixed fractional track weights or gaps.
+Grids have their own Expanding setting, independent of their children. Numeric
+and statistics widgets default to non-expanding; gauges and history expand.
+The browser reserves a minimum readable size for text and statistics before
+fitting gauges. The minimum font scales with the square root of the usable
+dashboard area (12-32 CSS pixels), including the selected aspect preview in
+Edit. Nested grids carry these minimum sizes upward, preventing wide windows
+from reducing compact rows to a few pixels. LCD geometry and saved layout
+dimensions remain independent of these browser font measurements.
+
+In Edit, select a grid border or widget to set Expanding and Width/Height (% of
+page). Blank dimensions mean automatic. These are per-aspect overrides, applied
+before fitting, just like pageD's pressure width or pageN's text height. JSON
+uses fractions of the page: {"widget":"pressure","width":0.3333333333333333}.
+A plain widget ID is still supported; grid objects accept fill/width/height too.
+Widget-level fill in older saved layouts remains supported. Rearranging preserves
+these properties, but only explicitly editing each aspect can guarantee a desired
+layout on different shapes.
+
+Choose any Display A-Y template beside + Page to create a comparison page from
+embedded dashboard-presets.json. Apply template loads it into the current page
+instead, keeping its name/ID. Both actions affect the editing draft until Save;
+Cancel restores the previous layout. Templates have portrait, landscape and
+square layouts. The original C++ pages A-Y remain independent for comparison.
+
+The JSON renderer constructs the original native classes for all of these
+pages, including compass/heading outlines, turn-rate/rudder gauges, depth and
+water-speed histories, route guidance, AIS, pypilot status and GPS/wind. Route
+and pypilot fields share their native data/formatting helpers with the browser.
+The browser uses Canvas and the dashboard themes, with navigation and AIS
+renderers loaded only when a page uses them. Time/coordinate formats and native
+numeric rounding are preserved; browser text uses its readable minimum sizes.
+
+Route widgets consume RMB/APB data. RMB supplies destination coordinates and
+bearing, while a recent APB heading-to-steer takes precedence. Invalid/truncated
+reports are ignored and changing the destination does not reuse old coordinates.
+Field numbering follows the GPSD NMEA reference (https://gpsd.io/NMEA.html).
+pypilot status is read-only and requires pypilot Input; disconnected fields show
+placeholders. It does not send autopilot control commands.
+
+To regenerate the preset library from the original constructors, from src/:
+
+    make -C linux
+    python3 linux/export_dashboard_presets.py
+    make -C linux
+
+The Linux-only exporter captures grids, expansion flags and explicit dimensions
+before fit() changes them. It checks that RGB/mono agree, merges both orientations,
+and starts the square aspect from landscape. `--check` compares without writing.
+No exporter/RTTI code is included in the ESP build.
+
+History and statistics keep their own saved ranges. Native A-Y continue to use
+the shared range selected by the LCD menu key. The JSON widgets use the chosen
+range without changing that global; the web range button saves it for the LCD.
+Native history now also accepts vertical orientation in the shared class.
+Saving in the web editor rebuilds the LCD dashboard pages on the display task,
+without resetting measurements. Native plots read the existing history_find view;
+there is no separate per-widget snapshot cache.
+
+To preview a specific page using your existing dashboard.json:
+
+    ./pypilot_mfd --data-dir PATH --dashboard-page sailing --rgb
+    ./pypilot_mfd --data-dir PATH --dashboard-page sailing --mono --rotation 1
+
+Console command `dashboard` lists page IDs; `dashboard ID` selects an enabled
+page. `dashboard_layout` prints logical pixel rectangles for comparing the LCD
+with the browser. For automated snapshots select --rgb or --mono and add
+--headless --run-for 2 together with --screenshot /tmp/lcd.ppm and
+--dump-dashboard /tmp/layout.json. Layout
+dumping is optional and has no per-frame serialization cost. --frames 2 exits
+after two actual rendered frames, making screenshots independent of machine
+load and the mono renderer's slower refresh rate.
+
+Run the dashboard protocol/storage/reconnect checks from src/ with:
+
+    python3 linux/check_dashboard.py
+    python3 linux/check_dashboard_lcd.py
+    python3 linux/check_dashboard_ais.py
+    python3 linux/check_dashboard_catalog.py
+    make -C linux ../tests/testdisplaypages
+    python3 linux/check_display_pages.py
+
+The history unit tests also exercise circular averaging, independent extrema
+updates, snapshot expiry and preserving the LCD's history view.
+
+check_display_pages.py compares all A-Y native and JSON trees with status
+spacing enabled/disabled, RGB/mono and all four rotations. The real renderer is
+linked into testdisplaypages; frozen sensor/history/pypilot fixtures make exact
+pixel comparisons repeatable. The status strip is masked because its page IDs
+are intentionally different. JavaScript fitting is checked against the native
+rectangles using Node.js. `--keep /tmp/mfd-pages` keeps reference screenshots;
+`--quick` checks the two aspect orientations. All checks use temporary profiles.
+The older check_dashboard_parity.py remains a small A-D/NMEA comparison.

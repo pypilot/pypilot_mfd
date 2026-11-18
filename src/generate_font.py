@@ -100,7 +100,8 @@ big_characters = '1234567890.~- '
 #big_characters = characters
 
 sizes = [8, 9, 10, 11, 12, 13, 14, 18]
-#sizes += [21, 24, 30, 36, 42, 52, 66, 82, 108, 134, 162, 200, 260, 340]
+
+sizes += [21, 24, 30, 36, 42, 52, 66, 82, 108, 134, 162, 200, 260, 340]
 
 ords = list(map(ord, characters))
 

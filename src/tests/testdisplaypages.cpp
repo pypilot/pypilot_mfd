@@ -1,0 +1,182 @@
+/* Copyright (C) 2026 Sean D'Epagnier <seandepagnier@gmail.com>
+ *
+ * This Program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public
+ * License as published by the Free Software Foundation; either
+ * version 3 of the License, or (at your option) any later version.
+ */
+// Link the normal Linux application objects, replacing only its entry point
+// and pypilot transport. Widgets, grids, history, keys and drawing are real.
+#include "platform.h"
+#include "display.h"
+#include "draw.h"
+#include "history.h"
+#include "ais.h"
+#include "utils.h"
+#include <cassert>
+#include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <map>
+#include <set>
+#include <vector>
+#include <tuple>
+#include <cstdlib>
+#include <rapidjson/document.h>
+
+extern "C" void app_main();
+extern uint8_t *framebuffer;
+static bool fixed_time;
+static bool autopilot_enabled=false;
+extern "C" int64_t __real_esp_timer_get_time();
+extern "C" int64_t __wrap_esp_timer_get_time() { return fixed_time ? 10000000 : __real_esp_timer_get_time(); }
+static int64_t history_seconds=1000;
+static bool read_history(void *,uint32_t,uint8_t *,size_t) { return false; }
+static bool write_history(void *,uint32_t,const uint8_t *,size_t) { return false; }
+static int64_t clock_history(void *) { return history_seconds; }
+static bool retained_history(void *) { return false; }
+void pypilot_client_poll() {}
+void pypilot_client_strobe() {}
+void pypilot_watch(std::string) {}
+std::string pypilot_client_value(std::string key,int digits) {
+    if (key=="ap.enabled") return autopilot_enabled?"true":"false";
+    static const std::map<std::string,std::string> strings={
+        {"ap.enabled","false"},{"ap.mode","compass"},{"profile","default"}};
+    if (auto i=strings.find(key);i!=strings.end()) return i->second;
+    static const std::map<std::string,float> numbers={
+        {"ap.heading",123.4},{"ap.heading_command",126},{"ap.runtime",1234},
+        {"servo.watts",8.5},{"servo.amp_hours",.3},{"rudder.angle",5.2},
+        {"servo.voltage",12.7},{"servo.motor_temp",31},{"servo.controller_temp",27}};
+    if (auto i=numbers.find(key);i!=numbers.end()) return float_to_str(i->second,digits);
+    return "N/A";
+}
+
+static void fixture() {
+    fixed_time=true;
+    // A full five-minute plot, frozen while the native/JSON pages are compared.
+    for (int second=0;second<=240;++second) {
+        history_seconds=1000+second;
+        for (auto [item,base,amplitude] : std::vector<std::tuple<display_item_e,float,float>>{
+            {WIND_SPEED,12,3},{GPS_SPEED,5.5f,.5f},{WATER_SPEED,5.2f,.4f},
+            {DEPTH,12,2},{BAROMETRIC_PRESSURE,1.0132f,.001f}})
+            history_put(item,base+amplitude*std::sin(second/17.0));
+    }
+    const float values[]={12.3f,40,8.1f,65,5.5f,123.4f,37.8f,-122.4f,
+        1.0132f,22,65,1,12.7f,5.2f,18,12,121.3f,4.5f,-7.2f,2.5f,-8.5f,45296,0,0,0};
+    for (int i=0;i<DISPLAY_COUNT;++i) display_data_update(display_item_e(i),values[i],USB_NMEA_DATA);
+    route_info.xte=.2f; route_info.brg=160;route_info.target_bearing=158;
+    route_info.wpt_lat=37.82f;route_info.wpt_lon=-122.36f;
+    ship target;target.mmsi=990000001;target.name="TEST";target.sog=0;target.cog=NAN;
+    target.lat=37.8f+.1f/60;target.lon=-122.4f+.2f/(60*std::cos(deg2rad(37.8f)));
+    target.timestamp=10000000;ships[target.mmsi]=target;
+}
+static std::vector<uint8_t> frame(size_t index) {
+    for (int i=0;i<6;++i) display_render_page_for_test(index);
+    return {framebuffer,framebuffer+hardware.width*hardware.height/(hardware_is_rgb()?1:4)};
+}
+
+static bool command_font_check()
+{
+    auto make_command=[] {
+        auto command=display_make_widget("pypilot",PYPILOT,"",-1,false,"pypilot_command");
+        command->w=hardware.width/2;
+        command->h=(hardware.height-(hardware.width+60)/18)/2;
+        command->fit();
+        return command;
+    };
+    auto render=[](display &command) {
+        draw_clear(true);draw_color(WHITE);command.render();
+        return std::vector<uint8_t>(framebuffer,framebuffer+hardware.width*hardware.height/(hardware_is_rgb()?1:4));
+    };
+    auto fresh=make_command(), switched=make_command();
+    autopilot_enabled=false;
+    auto initial=render(*fresh);
+    linux_write_screenshot("standby-initial.ppm");
+    autopilot_enabled=true;
+    auto initial_angle=render(*switched);
+    autopilot_enabled=false;
+    auto after_angle=render(*switched);
+    linux_write_screenshot("standby-after-angle.ppm");
+    if (initial!=after_angle) {
+        std::cerr<<"FAIL: initial standby differs from standby after an angle\n";
+        return false;
+    }
+    assert(render(*fresh)==initial);
+    for (bool enabled : {true,false,true,false}) {
+        autopilot_enabled=enabled;
+        const auto &expected=enabled?initial_angle:initial;
+        if (render(*fresh)!=expected || render(*switched)!=expected) {
+            std::cerr<<"FAIL: command font does not resize after switching to "<<(enabled?"angle":"standby")<<"\n";
+            return false;
+        }
+    }
+    std::cout<<"PASS "<<(hardware_is_rgb()?"rgb":"mono")<<": standby/angle transitions resize both ways and unchanged text stays stable\n";
+    return true;
+}
+static bool geometry_equal(const rapidjson::Value &a,const rapidjson::Value &b) {
+    if (a.IsNull() || b.IsNull()) return a.IsNull() && b.IsNull();
+    for (const char *key:{"rect","expanding","rows","cols"}) {
+        if (a.HasMember(key)!=b.HasMember(key)) return false;
+        if (a.HasMember(key) && a[key]!=b[key]) return false;
+    }
+    if (a.HasMember("cells")!=b.HasMember("cells")) return false;
+    if (a.HasMember("cells")) {
+        if (a["cells"].Size()!=b["cells"].Size()) return false;
+        for (unsigned i=0;i<a["cells"].Size();++i)
+            if (!geometry_equal(a["cells"][i],b["cells"][i])) return false;
+    }
+    return true;
+}
+int main(int argc,char **argv) {
+    if (argc!=5) { std::cerr<<"Usage: testdisplaypages rgb|mono|none DATA_DIR ROTATION STATUS\n";return 2; }
+    const bool render=std::string(argv[1])!="none";
+    host_options.rgb=std::string(argv[1])!="mono";host_options.data_dir=std::filesystem::absolute(argv[2]);
+    host_options.render_display=render;
+    host_options.rotation=std::stoi(argv[3]);host_options.frames=render?2:0;host_options.headless=true;
+    if (!render) host_options.run_for=.2;
+    host_options.network=host_options.mdns=host_options.web=host_options.sound=false;
+    linux_initialize(argc,argv);
+    history_storage_config config;config.capacity=0;
+    history_backend backend{nullptr,read_history,write_history,clock_history,retained_history};
+    assert(history_configure(config,&backend));app_main();
+    if (!render) {
+        assert(!framebuffer);
+        assert(display_get_pages().size()>=25);
+        display_data_update(WIND_SPEED,12,USB_NMEA_DATA);
+        display_data_update(BATTERY_VOLTAGE,12.7f,USB_NMEA_DATA);
+        float value;
+        assert(display_data_get(WIND_SPEED,value) && value==12);
+        fixed_time=true; // wind expires after five seconds; voltage after thirty.
+        display_poll();linux_present();
+        assert(!display_data_get(WIND_SPEED,value));
+        assert(display_data_get(BATTERY_VOLTAGE,value) && value==12.7f);
+        assert(!framebuffer);
+        std::cout<<"PASS no LCD: no framebuffer, page catalog and data expiry still work\n";
+        linux_shutdown();return 0;
+    }
+    fixture();
+    if (std::getenv("MFD_CHECK_COMMAND_FONT")) {
+        bool ok=command_font_check();linux_shutdown();return ok?0:1;
+    }
+    rapidjson::Document geometry;auto json=display_dashboard_geometry();geometry.Parse(json.c_str());
+    assert(!geometry.HasParseError() && geometry["builtins"].Size()==25 && geometry["pages"].Size()==25);
+    std::ofstream("geometry.json")<<json;
+    const bool save_images=std::getenv("MFD_KEEP_IMAGES");
+    std::set<std::vector<uint8_t>> distinct;
+    for (int i=0;i<25;++i) {
+        const char letter='A'+i;
+        if (!geometry_equal(geometry["builtins"][i],geometry["pages"][i]["grid"])) {
+            std::cerr<<"Geometry differs: "<<letter<<"\n";return 1;
+        }
+        auto original=frame(i);
+        if (save_images) linux_write_screenshot(std::string("native-")+letter+".ppm");
+        auto dashboard=frame(25+i);
+        if (save_images || original!=dashboard) linux_write_screenshot(std::string("dashboard-")+letter+".ppm");
+        if (original!=dashboard) {std::cerr<<"Pixels differ: "<<letter<<"\n";return 1;}
+        distinct.insert(original);
+        std::cout<<"PASS "<<argv[1]<<" rotation "<<argv[3]<<" status "<<argv[4]<<" page "<<letter<<" geometry and pixels\n";
+    }
+    assert(distinct.size()>=24); // J and R can coincide for some input/scale choices.
+    linux_shutdown();
+}
