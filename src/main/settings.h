@@ -19,7 +19,7 @@
 #endif
 
 
-#define VERSION 0.20
+#define VERSION 0.30
 enum data_source_e {ESP_DATA, USB_NMEA_DATA, RS422_NMEA_DATA, COMPUTED_DATA, WIFI_NMEA_DATA, PYPILOT_DATA, SIGNALK_DATA, DATA_SOURCE_COUNT};
 
 struct SettingsChoice {
