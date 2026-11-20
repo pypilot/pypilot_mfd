@@ -221,6 +221,7 @@ function onMessage(event) {
     for (const [key, value] of Object.entries(msg))
         if (!allOutputs.some(name => key === name + '_sources'))
             setElementValue(key, value);
+    if (typeof update_alarm_settings === 'function') update_alarm_settings(msg);
 
     for (const name of allOutputs) {
         if (!(name + '_sources' in msg)) continue;

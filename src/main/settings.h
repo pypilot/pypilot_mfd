@@ -152,14 +152,12 @@ struct ChoiceLogLevel : SettingsChoice { ChoiceLogLevel(const char *s) :
     X(bool, dashboard_navigation_v2, false)              \
     \
     /* alarms */ \
-    X(bool, anchor_alarm, false)                        \
     X(float, anchor_lat, 0)                             \
     X(float, anchor_lon, 0)                             \
-    X(int, anchor_alarm_distance, 5)                    \
+    X(int, anchor_alarm_distance, 0)                   \
     \
-    X(bool, course_alarm, false)                      \
     X(int, course_alarm_course, 0, 0, 360)            \
-    X(int, course_alarm_error, 20, 5, 90)             \
+    X(int, course_alarm_error, 0, 5, 90, true)       \
     \
     X(bool, gps_speed_alarm, false)                      \
     X(int, gps_min_speed_alarm_knots, 0, 0, 30)          \
@@ -173,17 +171,13 @@ struct ChoiceLogLevel : SettingsChoice { ChoiceLogLevel(const char *s) :
     X(int, water_min_speed_alarm_knots, 0, 0, 10)             \
     X(int, water_max_speed_alarm_knots, 10, 1, 100)           \
     \
-    X(bool, weather_alarm_pressure, false)                              \
-    X(int, weather_alarm_min_pressure, 980, 900, 1100)                  \
-    X(bool, weather_alarm_pressure_rate, false)                         \
-    X(int, weather_alarm_pressure_rate_value, 10, 1, 100) /* in mbar/min */ \
-    X(bool, weather_alarm_lightning, false)                             \
-    X(int, weather_alarm_lightning_distance, 10, 1, 50) /* in NMi */    \
+    /* A zero threshold disables these alarms. */                     \
+    X(int, weather_alarm_min_pressure, 0, 900, 1100, true)              \
+    X(int, weather_alarm_pressure_rate_value, 0, 1, 100, true) /* mbar/min */ \
+    X(int, weather_alarm_lightning_distance, 0, 1, 50, true) /* NMi */   \
     \
-    X(bool, depth_alarm, false)                                         \
-    X(int, depth_alarm_min, 5, 1, 100)                                  \
-    X(bool, depth_alarm_rate, false)                                    \
-    X(int, depth_alarm_rate_value, 1, 1, 100)         /* in m/min */    \
+    X(int, depth_alarm_min, 0, 1, 100, true)                            \
+    X(int, depth_alarm_rate_value, 0, 1, 100, true) /* m/min */          \
     \
     X(bool, ais_alarm, false)                                           \
     X(int, ais_alarm_cpa, 5, 1, 100)            /* in NMi */            \

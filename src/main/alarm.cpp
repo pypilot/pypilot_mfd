@@ -43,6 +43,7 @@ static void trigger(alarm_e alarm, std::string reason="")
     if(t - last_alarm_trigger[alarm] < 5000000ULL)
         return;
 
+
     buzzer_buzz(reason.length() ? 4000 : 2000, 1000, alarm % 4);
     last_alarm_trigger[alarm] = t;
     alarm_reason[alarm] = reason.length() ? reason : "no data";
@@ -73,32 +74,44 @@ void alarm_anchor_reset() {
 
 static void alarm_poll_anchor()
 {
-    if(!settings.anchor_alarm)
+    if(settings.anchor_alarm_distance == 0) { // off
+        alarm_anchor_dist = NAN;
         return;
+    }
 
     float lat, lon;
     if(!display_data_get(LATITUDE, lat)||!display_data_get(LONGITUDE, lon)) {
-        printf("Failed to get lat/lon when anchor alarm set");
-        trigger(ANCHOR_ALARM);
+        alarm_anchor_dist = NAN;
+        printf("Failed to get lat/lon when anchor alarm set\n");
+        trigger(ANCHOR_ALARM, "no gps fix");
+        return;
     }
 
     distance_bearing(lat, lon, settings.anchor_lat, settings.anchor_lon, &alarm_anchor_dist, 0);
     alarm_anchor_dist *= 1852; // convert NMi to meters
 
-    if(alarm_anchor_dist < settings.anchor_alarm_distance)
+    if(alarm_anchor_dist > settings.anchor_alarm_distance)
         trigger(ANCHOR_ALARM, "radius");
-}    
+}
+
+float alarm_course_error;
 
 static void alarm_poll_course()
 {
-    if(!settings.course_alarm)
+    if(settings.course_alarm_error == 0) {
+        alarm_course_error = NAN;
         return;
+    }
 
     float heading;
-    if(!display_data_get(GPS_HEADING, heading))
-        trigger(COURSE_ALARM);
+    if(!display_data_get(GPS_HEADING, heading)) {
+        alarm_course_error = NAN;
+        trigger(COURSE_ALARM, "no gps heading");
+        return;
+    }
 
-    if(resolv(heading, settings.course_alarm_course) > settings.course_alarm_error)
+    alarm_course_error = fabsf(resolv(heading - settings.course_alarm_course));
+    if(alarm_course_error > settings.course_alarm_error)
         trigger(COURSE_ALARM, "course");
 }    
 
@@ -117,78 +130,71 @@ static void alarm_poll_speed(bool enabled, int min_speed_limit, int max_speed_li
         trigger(alarm, "max speed");
 }
 
+struct falling_rate {
+    float previous = NAN, rate = 0;
+    uint64_t time = 0;
+    void reset() { previous = NAN; rate = 0; time = 0; }
+    float update(float value, uint64_t t, float max_gap) {
+        if (t == time) return rate; // The same sample is not another measurement.
+        float dt = (t - time) / 1e6f;
+        if (!std::isfinite(previous) || t < time || dt > max_gap)
+            rate = 0;
+        else
+            rate = .1f * (previous-value) / dt * 60 + .9f * rate;
+        previous = value; time = t;
+        return rate;
+    }
+};
+
 static void alarm_poll_weather()
 {
-    if(settings.weather_alarm_pressure) {
+    static falling_rate pressure_rate;
+    if (settings.weather_alarm_min_pressure || settings.weather_alarm_pressure_rate_value) {
         float pressure;
-        if(!display_data_get(BAROMETRIC_PRESSURE, pressure))
+        std::string source;
+        uint64_t time;
+        if (!display_data_get(BAROMETRIC_PRESSURE, pressure, source, time)) {
+            pressure_rate.reset();
             trigger(WEATHER_ALARM);
-        if(pressure*1000 < settings.weather_alarm_min_pressure)
-            trigger(WEATHER_ALARM, "pressure");
-    }
-
-    if(settings.weather_alarm_pressure_rate) {
-        float pressure;
-        if(!display_data_get(BAROMETRIC_PRESSURE, pressure))
-            trigger(WEATHER_ALARM);
-
-        static float pressure_rate, pressure_prev;
-        static uint64_t prevt;
-        uint64_t t = esp_timer_get_time();
-        float dt = (t - prevt)/1e6f;
-        prevt = t;
-
-        if(dt > 50)
-            pressure_rate = 0;
-        else {
-            float rate = (pressure_prev-pressure)/dt*60;
-            pressure_rate = .1*(rate) + .9*pressure_rate;
+        } else {
+            pressure *= 1000; // Stored as bar; both thresholds use mbar.
+            if (settings.weather_alarm_min_pressure && pressure < settings.weather_alarm_min_pressure)
+                trigger(WEATHER_ALARM, "pressure");
+            if (settings.weather_alarm_pressure_rate_value) {
+                if (pressure_rate.update(pressure, time, 50) > settings.weather_alarm_pressure_rate_value)
+                    trigger(WEATHER_ALARM, "pressure rate");
+            } else pressure_rate.reset();
         }
-        pressure_prev = pressure;
-        if(pressure_rate > settings.weather_alarm_pressure_rate_value)
-            trigger(WEATHER_ALARM, "pressure rate");
-    }
+    } else pressure_rate.reset();
 
-    if(settings.weather_alarm_lightning) {
-        if(lightning_distance && lightning_distance < settings.weather_alarm_lightning_distance) {
-            trigger(WEATHER_ALARM, "lightning");
-            lightning_distance = 0;
-        }
+    if (settings.weather_alarm_lightning_distance && lightning_distance &&
+        lightning_distance < settings.weather_alarm_lightning_distance) {
+        trigger(WEATHER_ALARM, "lightning");
+        lightning_distance = 0;
     }
-
 }
 
 static void alarm_poll_depth()
 {
-    if(settings.depth_alarm) {
-        float depth;
-        if(!display_data_get(DEPTH, depth))
-            trigger(DEPTH_ALARM);
-        if(depth < settings.depth_alarm_min)
-            trigger(DEPTH_ALARM, "min depth");
+    static falling_rate depth_rate;
+    if (!settings.depth_alarm_min && !settings.depth_alarm_rate_value) {
+        depth_rate.reset();
+        return;
     }
-
-    if(settings.depth_alarm_rate) {
-        float depth;
-        if(!display_data_get(DEPTH, depth))
-            trigger(DEPTH_ALARM);
-
-        static float depth_rate, depth_prev;
-        static uint64_t prevt;
-        uint64_t t = esp_timer_get_time();
-        float dt = (t - prevt)/1e6f;
-        prevt = t;
-
-        if(dt > 10)
-            depth_rate = 0;
-        else {
-            float rate = (depth_prev-depth)/dt*60;
-            depth_rate = .1*(rate) + .9*depth_rate;
-        }
-        depth_prev = depth;
-        if(depth_rate > settings.depth_alarm_rate_value)
+    float depth;
+    std::string source;
+    uint64_t time;
+    if (!display_data_get(DEPTH, depth, source, time)) {
+        depth_rate.reset();
+        trigger(DEPTH_ALARM);
+        return;
+    }
+    if (settings.depth_alarm_min && depth < settings.depth_alarm_min)
+        trigger(DEPTH_ALARM, "min depth");
+    if (settings.depth_alarm_rate_value) {
+        if (depth_rate.update(depth, time, 10) > settings.depth_alarm_rate_value)
             trigger(DEPTH_ALARM, "depth rate");
-    }
+    } else depth_rate.reset();
 }
 
 float alarm_ship_tcpa;

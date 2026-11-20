@@ -38,7 +38,7 @@ version 3 of the License, or (at your option) any later version.
           <label class="alarm-toggle" for="course_alarm"><input type="checkbox" id="course_alarm" data-settings="course_alarm_settings" aria-controls="course_alarm_settings" aria-expanded="false">Course</label>
           <div class="alarm-fields" id="course_alarm_settings" hidden>
             <label for="course_alarm_course">Course (degrees)</label><input type="number" id="course_alarm_course" min="0" max="360">
-            <label for="course_alarm_error">Allowed error (degrees)</label><input type="number" id="course_alarm_error" min="0" max="360">
+            <label for="course_alarm_error">Allowed error (degrees)</label><input type="number" id="course_alarm_error" min="5" max="90">
           </div>
         </section>
         <section class="alarm-row">
@@ -77,13 +77,13 @@ version 3 of the License, or (at your option) any later version.
         <section class="alarm-row">
           <label class="alarm-toggle" for="weather_alarm_lightning"><input type="checkbox" id="weather_alarm_lightning" data-settings="weather_alarm_lightning_settings" aria-controls="weather_alarm_lightning_settings" aria-expanded="false">Lightning</label>
           <div class="alarm-fields" id="weather_alarm_lightning_settings" hidden>
-            <label for="weather_alarm_lightning_distance">Distance (NMi)</label><input type="number" id="weather_alarm_lightning_distance" min="1" max="100">
+            <label for="weather_alarm_lightning_distance">Distance (NMi)</label><input type="number" id="weather_alarm_lightning_distance" min="1" max="50">
           </div>
         </section>
         <section class="alarm-row">
           <label class="alarm-toggle" for="depth_alarm"><input type="checkbox" id="depth_alarm" data-settings="depth_alarm_settings" aria-controls="depth_alarm_settings" aria-expanded="false">Shallow Depth</label>
           <div class="alarm-fields" id="depth_alarm_settings" hidden>
-            <label for="depth_alarm_min">Minimum depth (m)</label><input type="number" id="depth_alarm_min" min="1" max="200">
+            <label for="depth_alarm_min">Minimum depth (m)</label><input type="number" id="depth_alarm_min" min="1" max="100">
           </div>
         </section>
         <section class="alarm-row">

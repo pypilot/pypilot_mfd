@@ -47,6 +47,9 @@ pypilot_mfd: $(OBJECTS)
 ../tests/testdisplaypages: ../tests/testdisplaypages.cpp $(filter-out build/linux/main.o build/shared/pypilot_client.o,$(OBJECTS))
 	$(CCACHE) $(CXX) $(CPPFLAGS) $(CXXFLAGS) $< $(filter-out build/linux/main.o build/shared/pypilot_client.o,$(OBJECTS)) $(LDFLAGS) -Wl,--wrap=esp_timer_get_time $(LDLIBS) -o $@
 
+../tests/testmenu: ../tests/testmenu.cpp ../main/menu.cpp $(filter-out build/linux/main.o build/shared/menu.o,$(OBJECTS))
+	$(CCACHE) $(CXX) $(CPPFLAGS) $(CXXFLAGS) $< $(filter-out build/linux/main.o build/shared/menu.o,$(OBJECTS)) $(LDFLAGS) -Wl,--wrap=esp_timer_get_time $(LDLIBS) -o $@
+
 build/shared/%.o: ../main/%.cpp
 	@mkdir -p $(@D)
 	$(CCACHE) $(CXX) $(CPPFLAGS) $(CXXFLAGS) -c $< -o $@
@@ -84,7 +87,9 @@ install-deps:
 	apt-get update
 	apt-get install -y build-essential pkg-config ccache freeglut3-dev libgl1-mesa-dev libglu1-mesa-dev libboost-dev libcurl4-openssl-dev libsdl2-dev libavahi-client-dev avahi-daemon python3 python3-pil python3-websocket nodejs
 
-check: pypilot_mfd ../tests/testdisplaypages
+check: pypilot_mfd ../tests/testdisplaypages ../tests/testmenu
+	../tests/testmenu
+	../tests/testmenu mono
 	$(PYTHON) check.py
 	$(PYTHON) check_audio.py
 	$(PYTHON) check_network.py

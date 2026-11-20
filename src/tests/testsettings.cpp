@@ -60,6 +60,27 @@ int main()
     // Old numeric masks and the previous USB bridge load, then save as arrays.
     extern void settings_read(rapidjson::Document &);
     rapidjson::Document legacy;
+    legacy.Parse(R"({"weather_alarm_pressure":false,"weather_alarm_min_pressure":980,
+        "weather_alarm_pressure_rate":true,"weather_alarm_pressure_rate_value":4,
+        "weather_alarm_lightning":false,"weather_alarm_lightning_distance":10,
+        "depth_alarm":true,"depth_alarm_min":6,"depth_alarm_rate":false,"depth_alarm_rate_value":3})");
+    settings_read(legacy);
+    assert(settings.weather_alarm_min_pressure==0 && settings.weather_alarm_pressure_rate_value==4);
+    assert(settings.weather_alarm_lightning_distance==0 && settings.depth_alarm_min==6 && settings.depth_alarm_rate_value==0);
+    assert(settings_set_value("course_alarm_error", "5"));
+    assert(settings_set_value("course_alarm_error", "0"));
+    settings_set_value("course_alarm_error", "3");
+    assert(settings.course_alarm_error==0);
+    assert(settings_set_value("weather_alarm_min_pressure", "980"));
+    settings_set_value("weather_alarm_min_pressure", "5");
+    assert(settings.weather_alarm_min_pressure==980);
+    assert(settings_set_value("weather_alarm_min_pressure", "0"));
+    settings_store();settings_load();
+    assert(settings.weather_alarm_min_pressure==0 && settings.course_alarm_error==0);
+    assert(settings.weather_alarm_pressure_rate_value==4 && settings.depth_alarm_min==6);
+    auto keys=settings_keys();
+    for (auto name:{"weather_alarm_pressure","weather_alarm_pressure_rate","weather_alarm_lightning","depth_alarm","depth_alarm_rate"})
+        assert(!keys.count(name));
     legacy.Parse(R"({"output_signalk_sources":7,"forward_nmea_serial_to_serial":true})");
     settings_read(legacy);
     assert(settings.output_signalk_sources == 7 && settings.output_usb_sources == 4);

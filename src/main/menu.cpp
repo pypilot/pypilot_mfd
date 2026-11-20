@@ -10,6 +10,8 @@
 
 #include <map>
 #include <string>
+#include <functional>
+#include <utility>
 
 #include "alarm.h"
 #include "draw.h"
@@ -20,6 +22,7 @@
 #include "buzzer.h"
 
 bool in_menu;
+using menu_hook = std::function<void()>;
 
 static bool selectFont(int &wt, int &ht, std::string str) {
     // based on width and height determine best font
@@ -73,13 +76,13 @@ struct menu_item : public menu_label
     virtual void select() = 0;
 };
 
-
 struct menu_page : public page
 {
     menu_page(std::string n) : page(n) {}
     virtual void select() = 0;
     virtual void arrows(int dir) = 0;
     virtual void reset() {}
+    virtual bool editing_alarm() const { return false; }
     void fit() override {
         reset_layout();
         w = page_width; h = page_height;
@@ -94,7 +97,8 @@ static menu_page *curmenu = 0;
 
 struct menu_item_menu : public menu_item
 {
-    menu_item_menu(std::string _name, menu_page *_menu) : menu_item(_name), item_menu(_menu) {}
+    menu_item_menu(std::string _name, menu_page *_menu)
+        : menu_item(_name), item_menu(_menu) {}
 
     void select() { curmenu->reset(); curmenu = item_menu; }
     menu_page *item_menu;
@@ -206,8 +210,8 @@ struct menu_item_bool : public menu_item_setting
 
 struct setting_int : public menu_page
 {
-    setting_int(menu_page *_back, std::string n, int &s, int _min, int _max, int _step) :
-        menu_page(n), back(_back), setting(s), min(_min), max(_max), step(_step) {
+    setting_int(menu_page *_back, std::string n, int &s, int _min, int _max, int _step, bool _onoff, menu_hook _hook) :
+        menu_page(n), back(_back), setting(s), min(_min), max(_max), step(_step), onoff(_onoff), hook(std::move(_hook)) {
         cols = 1; // 1 column for menu
         add(new menu_label(n, 4));
         label = new menu_label(n, 4);
@@ -215,14 +219,21 @@ struct setting_int : public menu_page
         fit();
     }
 
+    std::string str() {
+        if(onoff && setting < min)
+            return "off";
+        else
+            return int_to_str(setting);
+    }
+    
     void render() {
-        label->label = int_to_str(setting);
+        label->label = str();
         menu_page::render();
     }
 
     void arrows(int dir) {
         if(dir > 0) {
-            setting += step;
+            setting = onoff && setting < min ? min : setting + step;
             if(setting > max) {
                 setting = max;
                 buzzer_buzz(1800, 50, 0);
@@ -231,7 +242,14 @@ struct setting_int : public menu_page
         } else if(dir < 0) {
             setting -= step;
             if(setting < min) {
-                setting = min;
+                if(onoff) {
+                    if(setting) {
+                        setting = 0;
+                        return;
+                    }
+                } else
+                    setting = min;
+
                 buzzer_buzz(1800, 50, 0);
                 return;
             }
@@ -239,22 +257,25 @@ struct setting_int : public menu_page
         buzzer_buzz(800, 50, 0);
     }
 
-    void select() { curmenu = back; }
+    void select() { curmenu = back; if (hook) hook(); }
+    bool editing_alarm() const override { return back && back->editing_alarm(); }
 
     menu_page *back;
     int &setting;
     int min, max, step;
+    bool onoff;
     menu_label *label;
+    menu_hook hook;
 };
 
 struct menu_item_int : public menu_item
 {
-    menu_item_int(menu_page *back, std::string n, int &s, int _min, int _max, int _step) :
+    menu_item_int(menu_page *back, std::string n, int &s, int _min, int _max, int _step, bool _onoff = false, menu_hook _hook = {}) :
         menu_item(n),
-        setting(back, n, s, _min, _max, _step) {}
+        setting(back, n, s, _min, _max, _step, _onoff, std::move(_hook)) {}
 
     void render() {
-        std::string s = int_to_str(setting.setting);
+        std::string s = setting.str();
         std::string l = s + " " + label;
 
         int wt = w - h, ht = h;
@@ -263,9 +284,13 @@ struct menu_item_int : public menu_item
 
         // align text
         int yp = y + h/2 - ht/2;
-        draw_text(x, yp, s);
-        int width = draw_text_width(label);
-        draw_text(x+w-width, yp, label);
+        int wl = draw_text_width(label);
+        int wv = draw_text_width(s);
+
+        int wf = w - wl - wv;
+        
+        draw_text(x + wf/4, yp, label);
+        draw_text(x+w-wv - wf/4, yp, s);
     }
 
     void select() { curmenu = &setting; }
@@ -295,7 +320,7 @@ struct alarm_display : public grid_display
         display_item_e item = DISPLAY_COUNT;
         switch(alarm) {
         case ANCHOR_ALARM: c = alarm_anchor_dist;   break;
-        case COURSE_ALARM: item = GPS_HEADING;      break;
+        case COURSE_ALARM: c = alarm_course_error;  break;
         case GPS_SPEED_ALARM: item = GPS_SPEED;     break;
         case WIND_SPEED_ALARM: item = WIND_SPEED;   break;
         case WATER_SPEED_ALARM: item = WATER_SPEED; break;
@@ -303,16 +328,16 @@ struct alarm_display : public grid_display
         case DEPTH_ALARM: item = DEPTH;             break;
         case AIS_ALARM:   c = alarm_ship_tcpa;      break;
         case PYPILOT_ALARM:    c = NAN;             break;
-        default: c=0; break;
+        default: c=NAN; break;
         }
 
+        if(item != DISPLAY_COUNT && !display_data_get(item, c))
+            c = NAN;
 
-        if(item != DISPLAY_COUNT) {
-            if(display_data_get(item, c))
-                current.label = float_to_str(c, 2);
-            else
-                current.label = " N/A ";
-        }
+        if(isnan(c))
+            current.label = " N/A ";
+        else
+            current.label = float_to_str(c, 2);
 
         std::string s_reason;
         uint32_t dt = alarm_last(alarm, s_reason);
@@ -336,15 +361,25 @@ struct alarm_menu : public menu
 {
     alarm_menu(enum alarm_e _alarm) : menu(alarm_name(_alarm)), alarm(_alarm)
     {
-        insert(new alarm_display(alarm));
+        grid = new grid_display(NULL, landscape ? 2 : 1);
+        grid->add(new alarm_display(alarm));
+        
+        insert(grid);
         alarm_menus[_alarm] = this;
     }
+    bool editing_alarm() const override { return true; }
+    grid_display *grid;
     alarm_e alarm;
 };
 
 void menu_switch_alarm(enum alarm_e alarm)
 {
-    curmenu = alarm_menus[alarm];
+    // Keep the user's alarm editor and unconfirmed values intact. The caller
+    // still records the alarm, sounds the buzzer and wakes the display.
+    if (in_menu && curmenu && curmenu->editing_alarm()) return;
+    auto it = alarm_menus.find(alarm);
+    if (it == alarm_menus.end() || !it->second) return;
+    curmenu = it->second;
     curmenu->reset(); // reset menu position
     in_menu = true;
 }
@@ -352,6 +387,9 @@ void menu_switch_alarm(enum alarm_e alarm)
 struct anchor_alarm_display : public display
 {
     void render() {
+        if(settings.anchor_alarm_distance == 0) // turned off
+            return;
+        
         int thickness = w/120;
         int r;
         if(h < w)
@@ -381,65 +419,110 @@ struct anchor_alarm_display : public display
     }
 };
 
-struct menu_item_anchor_alarm_enable : public menu_item_bool
+struct menu_item_anchor_alarm : public menu_item_int
 {
-    menu_item_anchor_alarm_enable() : menu_item_bool("Enable", settings.anchor_alarm) {}
+    menu_item_anchor_alarm(menu_page *back)
+        : menu_item_int(back, "Range", anchor_alarm_distance, 10, 100, 10, true,
+                        [this] { commit_range(); }),
+          anchor_alarm_distance(settings.anchor_alarm_distance) {}
 
-    void select() {
-        menu_item_bool::select();
+    void render() override {
+        anchor_alarm_distance = settings.anchor_alarm_distance;
+        menu_item_int::render();
+    }
+
+    void select() override {
+        anchor_alarm_distance = settings.anchor_alarm_distance;
+        menu_item_int::select();
+    }
+
+    void commit_range() {
+        settings.anchor_alarm_distance = anchor_alarm_distance;
         alarm_anchor_reset();
     }
+
+    int anchor_alarm_distance;
 };
 
 struct anchor_alarm_menu : public alarm_menu
 {
     anchor_alarm_menu() : alarm_menu(ANCHOR_ALARM) {
-        insert(new anchor_alarm_display);
-        add_item(new menu_item_anchor_alarm_enable);
-        add_item(new menu_item_int(this, "Range", settings.anchor_alarm_distance, 10, 100, 10));
+        grid->add(new anchor_alarm_display);
+        add_item(new menu_item_anchor_alarm(this));
     }
 };
 
 struct course_alarm_display : public display
 {
-    void render() {
-        float course_alarm = settings.course_alarm_course;
-        int xp = tanf(deg2rad(course_alarm))*h;
-        draw_line(x+w/2, y+h, x+w/2-xp, y);
-        draw_line(x+w/2, y+h, x+w/2+xp, y);
+    void ray(float angle, int thickness) {
+        // Inset both ends so the triangles forming the stroke stay in the
+        // widget. A direction vector avoids tan()'s singularity at 90 degrees.
+        const int pad = thickness / 2 + 2;
+        if (w <= 2*pad || h <= 2*pad) return;
+        const int ox = x + w/2, oy = y + h - 1 - pad - h/12;
+        const float dx = sinf(deg2rad(angle)), dy = -cosf(deg2rad(angle));
+        float length = w + h;
+        if (dx > 0) length = std::min(length, (x+w-1-pad-ox)/dx);
+        if (dx < 0) length = std::min(length, (x+pad-ox)/dx);
+        if (dy > 0) length = std::min(length, (y+h-1-pad-oy)/dy);
+        if (dy < 0) length = std::min(length, (y+pad-oy)/dy);
+        draw_thick_line(ox, oy, ox + int(dx*length), oy + int(dy*length), thickness);
+    }
 
-        float course;
+    void render() {
+        if(settings.course_alarm_error == 0) // turned off
+            return;
+
+        int th = std::max(2, w/50);
+        float course_alarm = settings.course_alarm_course;
+        ray(-settings.course_alarm_error, th);
+        ray(settings.course_alarm_error, th);
+
+        float course = NAN;
         if(display_data_get(GPS_HEADING, course)) {
-            float course_error = course - course_alarm;
-            xp = tanf(deg2rad(course_error))*h;
-            draw_line(x+w/2, y+h, x+w/2+xp, y);
+            ray(resolv(course - course_alarm), th);
         }
         // render course and course alarm text
-        std::string cs = std::string(course, 1);
-        draw_text(x, y, cs);
+        std::string cs = std::isfinite(course) ? float_to_str(course, 1) : "---";
+        int wt = w, ht = h/5;
+        if (selectFont(wt, ht, cs)) draw_text(x, y, cs);
     }
 };
 
-
-// hook to set the course
-struct menu_item_course_alarm_enable : public menu_item_bool
+struct menu_item_course_alarm : public menu_item_int
 {
-    menu_item_course_alarm_enable() : menu_item_bool("Enable", settings.course_alarm) {}
+    menu_item_course_alarm(menu_page *back)
+        : menu_item_int(back, "Course Error", course_alarm_error, 5, 90, 1, true,
+                        [this] { course_alarm_reset(); }),
+          course_alarm_error(settings.course_alarm_error) {}
 
-    void select() {
-        menu_item_bool::select();
-        float course;
-        if(display_data_get(GPS_HEADING, course))
-            settings.course_alarm_course = course;
+    void render() override {
+        course_alarm_error = settings.course_alarm_error;
+        menu_item_int::render();
     }
+
+    void select() override {
+        course_alarm_error = settings.course_alarm_error;
+        menu_item_int::select();
+    }
+
+    void course_alarm_reset() {
+        settings.course_alarm_error = course_alarm_error;
+        float course;
+        if(display_data_get(GPS_HEADING, course)) {
+            settings.course_alarm_course = course;
+        } else
+            settings.course_alarm_error = 0; // turn off if we dont have gps
+    }
+
+    int course_alarm_error;
 };
     
 struct course_alarm_menu : public alarm_menu
 {
     course_alarm_menu() : alarm_menu(COURSE_ALARM) {
-        insert(new course_alarm_display);
-        add_item(new menu_item_course_alarm_enable);
-        add_item(new menu_item_int(this, "Course Error", settings.course_alarm_course, 5, 90, 5));
+        grid->add(new course_alarm_display);
+        add_item(new menu_item_course_alarm(this));
     }
 };
 
@@ -455,22 +538,17 @@ struct speed_alarm_menu : public alarm_menu
 struct weather_alarm_menu : public alarm_menu
 {
     weather_alarm_menu() : alarm_menu(WEATHER_ALARM)    {
-        add_item(new menu_item_bool("Enable Min Pressure", settings.weather_alarm_pressure));
-        add_item(new menu_item_int(this, "Pressure", settings.weather_alarm_min_pressure, 900, 1100, 5));
-        add_item(new menu_item_bool("Enable Falling Pressure", settings.weather_alarm_pressure_rate));
-        add_item(new menu_item_int(this, "Falling Pressure Rate (mbar/min)", settings.weather_alarm_pressure_rate_value, 1, 10, 1));
-        add_item(new menu_item_bool("Enable Lightning", settings.weather_alarm_lightning));
-        add_item(new menu_item_int(this, "Lightning Distance NMi", settings.weather_alarm_lightning_distance, 1, 50, 1));        
+        add_item(new menu_item_int(this, "Min Pressure (mbar)", settings.weather_alarm_min_pressure, 900, 1100, 5, true));
+        add_item(new menu_item_int(this, "Falling Pressure (mbar/min)", settings.weather_alarm_pressure_rate_value, 1, 100, 1, true));
+        add_item(new menu_item_int(this, "Lightning Distance NMi", settings.weather_alarm_lightning_distance, 1, 50, 1, true));
     }
 };
     
 struct depth_alarm_menu : public alarm_menu
 {
     depth_alarm_menu() : alarm_menu(DEPTH_ALARM) {
-        add_item(new menu_item_bool("Enable Min", settings.depth_alarm));
-        add_item(new menu_item_int(this, "Depth (m)", settings.depth_alarm_min, 1, 30, 1));
-        add_item(new menu_item_bool("Depth Rate", settings.depth_alarm_rate));
-        add_item(new menu_item_int(this, "Depth in (M/min)", settings.depth_alarm_rate_value, 1, 10, 1));
+        add_item(new menu_item_int(this, "Min Depth (m)", settings.depth_alarm_min, 1, 100, 1, true));
+        add_item(new menu_item_int(this, "Decreasing Depth (m/min)", settings.depth_alarm_rate_value, 1, 100, 1, true));
     }
 };
 
@@ -484,7 +562,7 @@ struct pypilot_alarm_menu : public alarm_menu
         add_item(new menu_item_bool("Lost Mode", settings.pypilot_alarm_lost_mode));
 /*
         m_bNoRudderFeedback(false), m_bNoMotorTemperature(false),
-        m_bEndOfTravel(false), m_bLostMode(false),
+        m_bEndOfTravel(false),
         m_bCourseError(false), m_dCourseError(20)
 */
     }
