@@ -12,7 +12,7 @@ CCACHE ?= $(shell command -v ccache 2>/dev/null)
 PYTHON ?= python3
 PKG_CONFIG ?= pkg-config
 CPPFLAGS += -Iinclude -I. -Ibuild -I../main -I../../linenoise -DCONFIG_IDF_TARGET_ESP32S3
-CXXFLAGS ?= -O2 -g
+CXXFLAGS ?= -O0 -g
 CXXFLAGS += -std=c++20 -Wall -Wextra -Wno-unused-parameter -Wno-sign-compare -MMD -MP
 CFLAGS ?= -O2 -g
 CFLAGS += -MMD -MP

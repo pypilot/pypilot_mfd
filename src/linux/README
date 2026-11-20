@@ -44,9 +44,9 @@ Both use the same generated font data.
 If ccache is installed, make uses it automatically for C and C++ compilation;
 no environment setup is needed. Existing objects remain usable and do not need
 rebuilding just to enable it. Use make -C linux CCACHE= to bypass the cache.
-Normal builds use -O2 and retain debug symbols. For an unoptimized debugging
-build, run make -C linux clean, then
-make -C linux CXXFLAGS='-O0 -g -std=c++20'. Clean again when changing these flags.
+Normal builds use -O0 and retain debug symbols for faster development builds.
+For an optimized build, run make -C linux clean, then
+make -C linux CXXFLAGS='-O2 -g -std=c++20'. Clean again when changing these flags.
 
 Window controls:
 
