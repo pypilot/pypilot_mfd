@@ -7636,6 +7636,12 @@
 		(uuid "827e76d7-baee-4dab-8c70-f3749d88f925")
 	)
 	(junction
+		(at 219.71 24.13)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "13cec2d1-deff-4530-a38b-3b97216fe8cd")
+	)
+	(junction
 		(at 161.29 81.28)
 		(diameter 0)
 		(color 0 0 0 0)
@@ -7756,12 +7762,6 @@
 		(uuid "6e488d68-ebb9-4999-becd-d5f9db444569")
 	)
 	(junction
-		(at 209.55 34.29)
-		(diameter 0)
-		(color 0 0 0 0)
-		(uuid "7e2b6571-1e59-47e1-9bee-0fb6e4ec2cda")
-	)
-	(junction
 		(at 53.34 113.03)
 		(diameter 0)
 		(color 0 0 0 0)
@@ -7846,6 +7846,12 @@
 		(uuid "b680543c-74c4-451c-8e61-5d4bcf42426a")
 	)
 	(junction
+		(at 209.55 34.29)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "b86a0dea-6184-4b77-919f-7b7f8fc2b1c7")
+	)
+	(junction
 		(at 207.01 146.05)
 		(diameter 0)
 		(color 0 0 0 0)
@@ -7916,12 +7922,6 @@
 		(diameter 0)
 		(color 0 0 0 0)
 		(uuid "e03e46d0-d8f4-43fc-b735-93afafdead5f")
-	)
-	(junction
-		(at 219.71 24.13)
-		(diameter 0)
-		(color 0 0 0 0)
-		(uuid "e27dcc69-b09f-4cf3-b00f-9f8eba622846")
 	)
 	(junction
 		(at 170.18 172.72)
@@ -8002,16 +8002,6 @@
 			(type default)
 		)
 		(uuid "035205e2-4826-4dfa-8f4f-58048f8c8dda")
-	)
-	(wire
-		(pts
-			(xy 209.55 34.29) (xy 209.55 39.37)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "037a2f5a-9857-4401-99e2-4ace5133aa56")
 	)
 	(wire
 		(pts
@@ -8425,6 +8415,16 @@
 	)
 	(wire
 		(pts
+			(xy 209.55 31.75) (xy 209.55 34.29)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "5e862ff9-f814-4f6a-be5e-730f1047bec2")
+	)
+	(wire
+		(pts
 			(xy 217.17 135.89) (xy 217.17 134.62)
 		)
 		(stroke
@@ -8602,6 +8602,16 @@
 			(type default)
 		)
 		(uuid "7a52390b-f82a-4401-95c5-47c4231e5122")
+	)
+	(wire
+		(pts
+			(xy 209.55 34.29) (xy 209.55 39.37)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "7bf32bcd-e6e5-463a-9d02-1349f135f027")
 	)
 	(wire
 		(pts
@@ -8982,16 +8992,6 @@
 			(type default)
 		)
 		(uuid "d3bcf470-dfc2-4a34-b756-2833bbb078ec")
-	)
-	(wire
-		(pts
-			(xy 209.55 31.75) (xy 209.55 34.29)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "d3d0334d-e093-49eb-9ccb-8412e18b54a7")
 	)
 	(wire
 		(pts
@@ -15179,114 +15179,6 @@
 		)
 	)
 	(symbol
-		(lib_id "Memory_EEPROM:24LC512")
-		(at 219.71 31.75 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(uuid "00000000-0000-0000-0000-0000669bfda9")
-		(property "Reference" "U10"
-			(at 213.36 19.05 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Value" "24LC512"
-			(at 212.09 21.59 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" "pypilot_footprints:SOIC-8_3.9x4.9mm_P1.27mm"
-			(at 219.71 31.75 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" "C18091"
-			(at 219.71 31.75 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" ""
-			(at 219.71 31.75 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "LCSC" "C2987264"
-			(at 219.71 31.75 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "44ea1f8d-5be6-43ec-8474-0201b578e66c")
-		)
-		(pin "2"
-			(uuid "42926acc-acd3-42b2-8ae2-98b782d17d21")
-		)
-		(pin "3"
-			(uuid "dd3527b0-d16d-4796-8ea0-6eb45c5e3bd6")
-		)
-		(pin "4"
-			(uuid "949097db-51c2-416f-a98d-85b5bf6b0e12")
-		)
-		(pin "5"
-			(uuid "bf0ee601-5e94-4e0a-9c10-b58ab704115f")
-		)
-		(pin "6"
-			(uuid "3655b4c8-a8c5-40f4-94af-5fd89fe5bc61")
-		)
-		(pin "7"
-			(uuid "4e1cba35-4382-4993-85d8-4abcc75bb85d")
-		)
-		(pin "8"
-			(uuid "5f0fcfd9-0509-4121-b898-0372f7fe8e11")
-		)
-		(instances
-			(project "pypilot_mfd"
-				(path "/2fc21898-db63-4b07-a914-4dbee5273ada"
-					(reference "U10")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
 		(lib_id "pypilot_mfd-rescue:GND-power")
 		(at 219.71 39.37 0)
 		(unit 1)
@@ -19167,6 +19059,117 @@
 			(project "pypilot_mfd"
 				(path "/2fc21898-db63-4b07-a914-4dbee5273ada"
 					(reference "R38")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "Memory_EEPROM:24LC512")
+		(at 219.71 31.75 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(uuid "9ebc2480-9227-49b8-bcf8-0816044d7e83")
+		(property "Reference" "U14"
+			(at 221.9041 21.59 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "24LC512"
+			(at 221.9041 24.13 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" "pypilot_footprints:SOIC-8_3.9x4.9mm_P1.27mm"
+			(at 219.71 31.75 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 219.71 31.75 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "1MHz 1Mbit 200 Years 4,000,000 Cycles"
+			(at 219.71 31.75 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "LCSC" "C19654255"
+			(at 219.71 31.75 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "5"
+			(uuid "9aebb469-6213-4740-ab37-5aae2d64cc62")
+		)
+		(pin "7"
+			(uuid "dcfe756f-6dd9-4865-9810-d19ec673d64e")
+		)
+		(pin "4"
+			(uuid "c49a3fc9-591c-437e-a944-d627d009cafe")
+		)
+		(pin "6"
+			(uuid "d0743db5-6f35-438f-a914-5e003110b4e8")
+		)
+		(pin "8"
+			(uuid "e3bd6751-863e-4b84-ae9a-500dc540c322")
+		)
+		(pin "2"
+			(uuid "79b64131-8485-41f7-8790-a7204aff8f1e")
+		)
+		(pin "3"
+			(uuid "b96ea163-6651-4f03-adc8-3d5f80be4c4b")
+		)
+		(pin "1"
+			(uuid "27799482-a7ae-4936-a593-8dd2a723df27")
+		)
+		(instances
+			(project "pypilot_mfd"
+				(path "/2fc21898-db63-4b07-a914-4dbee5273ada"
+					(reference "U14")
 					(unit 1)
 				)
 			)
