@@ -90,8 +90,8 @@ static void client_state(AvahiClient *c, AvahiClientState state, void *)
     if(state != AVAHI_CLIENT_S_RUNNING) return;
     const char *types[] = {"_pypilot._tcp", "_http._tcp"};
     for(int i = 0; i < 2; i++) {
-        if(i == 0 && (!host_options.pypilot_host.empty() && host_options.pypilot_host != "auto")) continue;
-        if(i == 1 && (!host_options.signalk_host.empty() && host_options.signalk_host != "auto")) continue;
+        if(i == 0 && linux_pypilot_host_is_fixed()) continue;
+        if(i == 1 && (pypilot_service_mode || (!host_options.signalk_host.empty() && host_options.signalk_host != "auto"))) continue;
         if(!browsers[i])
             browsers[i] = avahi_service_browser_new(c, AVAHI_IF_UNSPEC, AVAHI_PROTO_INET,
                 types[i], nullptr, AvahiLookupFlags(0), browse, c);
@@ -114,6 +114,7 @@ void mdns_shutdown()
 void mdns_setup()
 {
     if(!host_options.network || !host_options.mdns || loop) return;
+    if(pypilot_service_mode && linux_pypilot_host_is_fixed()) return;
     last_attempt = esp_timer_get_time();
     loop = avahi_threaded_poll_new();
     if(!loop) return;
@@ -129,6 +130,7 @@ void mdns_setup()
 void mdns_poll()
 {
     if(!host_options.network || !host_options.mdns) return;
+    if(pypilot_service_mode && linux_pypilot_host_is_fixed()) return;
     if(!loop) {
         if(esp_timer_get_time() - last_attempt >= 10000000) mdns_setup();
         return;
@@ -157,14 +159,15 @@ void mdns_poll()
     if(!have_pypilot) pypilot_discovered = 0;
     if(!have_signalk) signalk_discovered = 0;
     for(auto &result : results) {
-        if(result.service == MdnsService::pypilot && (!host_options.pypilot_host.empty() && host_options.pypilot_host != "auto")) continue;
-        if(result.service == MdnsService::signalk && (!host_options.signalk_host.empty() && host_options.signalk_host != "auto")) continue;
+        if(result.service == MdnsService::pypilot && linux_pypilot_host_is_fixed()) continue;
+        if(result.service == MdnsService::signalk && (pypilot_service_mode || (!host_options.signalk_host.empty() && host_options.signalk_host != "auto"))) continue;
         mdns_apply_result(result);
     }
 }
 #else
 void mdns_setup()
 {
+    if(pypilot_service_mode && linux_pypilot_host_is_fixed()) return;
     if(host_options.network && host_options.mdns)
         fprintf(stderr, "Built without Avahi: use --pypilot HOST or explicit NMEA addresses\n");
 }

@@ -119,7 +119,7 @@ std::string web_info_json(const std::string &address)
 #define SR(KEY, VALUE) writer.Key(KEY); writer.String(VALUE.c_str());
 
     SR("version", float_to_str(VERSION, 2));
-    SR("pypilot_addr", (pypilot_discovered==2 ? settings.pypilot_addr : std::string("not detected")));
+    SR("pypilot_addr", ((pypilot_service_mode || pypilot_discovered==2) ? settings.pypilot_addr : std::string("not detected")));
 
     SR("signalk_addr", (signalk_discovered==2 ? (settings.signalk_addr + ":" + int_to_str(settings.signalk_port)) : std::string("not detected")));
     SR("ip_address", address);
@@ -225,8 +225,13 @@ std::string web_error_json(const std::string &message)
 WebAsset web_asset(std::string path)
 {
     path.resize(path.find('?') == std::string::npos ? path.size() : path.find('?'));
-    if(path == "/") path = "/index.html";
+    if(path == "/") path = pypilot_service_mode ? "/dashboard.html" : "/index.html";
     if(path == "/mfd.html") path = "/display.html"; // Existing bookmarks.
+    if (pypilot_service_mode) {
+        if (path=="/index.html") path="/pypilot-service.html";
+        else if (path=="/display.html" || path=="/alarms.html" || path=="/data.html" || path=="/update.html")
+            path="/dashboard.html";
+    }
     if(path.empty() || path[0] != '/') return {};
     for(const auto &file : data_files) {
         if(path.compare(1, std::string::npos, file.path)) continue;

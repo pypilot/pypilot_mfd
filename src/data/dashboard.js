@@ -214,6 +214,7 @@ async function load() {
     if (!response.ok)
         throw new Error('Dashboard unavailable (' + response.status + ')');
     const data = await response.json();
+    document.querySelectorAll('[data-service-hidden]').forEach(element => element.hidden = !!data.pypilot_service);
     app.config = data.config;
     app.builtinPages = new Map(Object.entries(data.builtin_pages || {}));
     for (const p of app.config.pages) if (!Object.hasOwn(p, 'builtin')) p.builtin = builtin(p);

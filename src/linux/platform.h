@@ -57,6 +57,7 @@ bool linux_poll();
 void linux_present();
 void linux_frame_complete();
 void linux_settings_loaded();
+bool linux_pypilot_host_is_fixed();
 void linux_ui_ready();
 void linux_display_power(bool on);
 void linux_set_button(int index, bool down);

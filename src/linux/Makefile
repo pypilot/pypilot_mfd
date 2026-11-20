@@ -106,6 +106,7 @@ check: pypilot_mfd ../tests/testdisplaypages ../tests/testmenu build/check_stora
 	$(PYTHON) check_signalk.py
 	$(PYTHON) check_signalk_output.py
 	$(PYTHON) check_web.py
+	$(PYTHON) check_service.py
 	$(PYTHON) check_dashboard.py
 	$(PYTHON) check_dashboard_ais.py
 	$(PYTHON) check_dashboard_catalog.py

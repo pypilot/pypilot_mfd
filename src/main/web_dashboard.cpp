@@ -315,6 +315,7 @@ dashboard_response web_dashboard_get(const std::string &uri)
         w.Uint64(config_revision);
         w.Key("epoch");
         w.String(epoch.c_str());
+        w.Key("pypilot_service"); w.Bool(pypilot_service_mode);
         w.Key("config");
         w.RawValue(layout.c_str(), layout.size(), rapidjson::kObjectType);
         w.Key("page_selection"); write_selection(w);

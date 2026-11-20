@@ -26,7 +26,31 @@ Select --rgb or --mono to open the corresponding GLUT window. Add --headless
 to either to render without a window, for example --mono --headless --demo.
 The order of these flags does not matter. --headless alone leaves rendering off.
 LCD options such as --menu, --frames and --screenshot require --rgb or --mono.
-The default service-only run continues to use the RGB settings directory.
+All display modes share ~/.pypilot_mfd unless --data-dir is supplied.
+
+For a browser dashboard on a pypilot system without an LCD, run:
+
+    linux/pypilot_mfd --pypilot-service
+
+This runs in the foreground for a service manager, without an LCD framebuffer,
+window, sound or interactive console. It leaves terminal settings unchanged and
+does not read stdin or load/save linenoise history. Ordinary log output remains.
+Add --demo to generate simulated readings. Stop with Ctrl-C or SIGTERM.
+Port 9000 serves the dashboard at /; navigation tabs are hidden to save screen
+space while page selection, themes and editing controls remain. /index.html is a small
+Config page containing only pypilot input (23322) and pypilot NMEA0183 input
+(20220). Other data inputs and all data outputs are disabled in this mode,
+including saved settings and subsequent console/web attempts to enable them.
+The supported input switches remain editable and persist across restarts.
+
+The default source is pypilot on 127.0.0.1. Use --pypilot HOST for another
+machine or --pypilot auto for mDNS discovery; service discovery searches only
+for pypilot. A fixed host does not require Avahi to run. A fresh service profile
+enables both inputs. --web-port, --web-bind and --data-dir still apply, and
+SIGTERM stops the process normally. This option does not install a system
+service. --rgb/--mono and --signalk/--nmea are incompatible with this profile.
+The service profile is selected by the command-line flag, not stored as a mode
+in settings.json; its disabled transport values are saved on settings updates.
 
 Dependencies: a C++20 compiler, make, freeglut/OpenGL development libraries,
 Boost development headers, Python 3, Pillow and libcurl 7.86 or newer built with WebSocket support

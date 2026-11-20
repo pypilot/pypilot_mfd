@@ -56,6 +56,7 @@ static ssize_t queued_read(int, void *buffer, size_t length)
 
 void linux_console_setup(completion_callback completion)
 {
+    if (pypilot_service_mode) return;
     saved_flags = fcntl(STDIN_FILENO, F_GETFL);
     if (saved_flags < 0) { ended = true; return; }
     if (fcntl(STDIN_FILENO, F_SETFL, saved_flags | O_NONBLOCK) < 0) {
@@ -108,6 +109,7 @@ static bool complete_key()
 
 void linux_console_poll()
 {
+    if (pypilot_service_mode) return;
     // Bound work per frame, so a busy pipe cannot starve buttons/rendering.
     if (!ended && input.size() < sizeof(edit_buffer)) {
         char buffer[4096];

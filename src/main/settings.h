@@ -208,6 +208,9 @@ struct settings_t {
 void settings_reset();
 void settings_store();
 void settings_load();
+// Runtime-only Linux service profile; not a persistent setting.
+extern bool pypilot_service_mode;
+void settings_apply_service_mode();
 
 std::unordered_set<std::string> settings_keys();
 void settings_list();

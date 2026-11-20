@@ -1,0 +1,34 @@
+<!-- Copyright (C) 2026 Sean D'Epagnier <seandepagnier@gmail.com>
+
+This Program is free software; you can redistribute it and/or
+modify it under the terms of the GNU General Public
+License as published by the Free Software Foundation; either
+version 3 of the License, or (at your option) any later version.
+-->
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>pypilot MFD inputs</title>
+<link rel="stylesheet" href="/theme.css"><script src="/theme.js"></script>
+<link rel="stylesheet" href="/styles.css">
+</head><body>
+<div class="theme-toolbar"><label>Theme <select data-theme-control aria-label="Color theme"><option value="dark">Dark</option><option value="day">Day</option><option value="night">Night</option></select></label></div>
+<main class="container">
+  <section class="box compact-section data-section">
+    <h2>WIFI Data</h2>
+    <div class="col1-grid">
+      <div class="box-frame">
+        <h3 class="box-title">pypilot</h3>
+        <div class="col3-grid"><input type="checkbox" id="input_pypilot"><label for="input_pypilot">Input</label><span>port 23322</span></div>
+        <span>pypilot server: <span id="pypilot_addr"></span></span>
+      </div>
+      <div class="box-frame">
+        <h3 class="box-title">pypilot <span class="protocol">NMEA0183</span></h3>
+        <div class="col3-grid"><input type="checkbox" id="input_nmea_pypilot"><label for="input_nmea_pypilot">Input</label><span>port 20220</span></div>
+      </div>
+    </div>
+    <div class="section-actions"><input class="button" type="button" value="Submit" onclick="on_wifi_data()"></div>
+  </section>
+</main>
+<script src="/index.js"></script>
+</body></html>

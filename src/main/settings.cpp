@@ -44,6 +44,23 @@ void sensors_read_transmitters(const rapidjson::Value &t);
 #define MAGIC "3A61CF00"
 
 settings_t settings;
+bool pypilot_service_mode = false;
+
+void settings_apply_service_mode()
+{
+    if (!pypilot_service_mode) return;
+    settings.input_usb = settings.output_usb = false;
+    settings.output_nmea_pypilot = false;
+    settings.input_nmea_signalk = settings.output_nmea_signalk = false;
+    settings.input_nmea_tcp_client = settings.output_nmea_tcp_client = false;
+    settings.input_nmea_tcp_server = settings.output_nmea_tcp_server = false;
+    settings.input_signalk = settings.output_signalk = false;
+#ifdef CONFIG_IDF_TARGET_ESP32S3
+    settings.input_usb_host = settings.output_usb_host = false;
+    settings.input_rs422_1 = settings.output_rs422_1 = false;
+    settings.input_rs422_2 = settings.output_rs422_2 = false;
+#endif
+}
 
 #ifdef __linux__
 static std::string settings_filename = "settings.json";
@@ -192,6 +209,11 @@ void settings_t::defaults() {
 #define SET_DEFAULT(type, name, def, ...) name = def;
     SETTINGS_FIELDS(SET_DEFAULT)
 #undef SET_DEFAULT
+    if (this==&settings && pypilot_service_mode) {
+        input_nmea_pypilot = true;
+        pypilot_addr = "127.0.0.1";
+        settings_apply_service_mode();
+    }
 #ifdef CONFIG_IDF_TARGET_ESP32S3
     if(this==&settings) settings_select_pages(enabled_dashboard_pages);
 #endif
@@ -425,6 +447,7 @@ void settings_read(rapidjson::Document &s)
     }
 #endif
 
+    settings_apply_service_mode();
     const std::string &loglevel = settings.loglevel;
     if(loglevel == "none")
         esp_log_level_set("*", ESP_LOG_NONE);

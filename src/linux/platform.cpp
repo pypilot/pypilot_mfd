@@ -318,7 +318,7 @@ void linux_initialize(int, char **argv)
     first_run = !std::filesystem::exists("settings.json") && !std::filesystem::exists("settings.json.bak");
     if (first_run) {
         settings.defaults();
-        settings.input_usb = true; // stdin is the Linux virtual UART0.
+        settings.input_usb = !pypilot_service_mode; // stdin is the Linux virtual UART0.
         settings.wifi_mode = "none";
         settings_store();
     }
@@ -383,12 +383,15 @@ void linux_settings_loaded()
 {
     if (host_options.rotation >= 0) settings.rotation = host_options.rotation;
     if (settings.rotation < 0 || settings.rotation > 4) settings.rotation = 0;
+    if (pypilot_service_mode && host_options.pypilot_host.empty()) settings.pypilot_addr = "127.0.0.1";
     // Explicit hostnames are resolved once during startup, before the UI loop.
     if (host_options.network && !host_options.pypilot_host.empty()) {
         if (host_options.pypilot_host != "auto")
             settings.pypilot_addr = resolve_ipv4(host_options.pypilot_host);
-        settings.input_nmea_pypilot = true;
-        settings.input_pypilot = true;
+        if (!pypilot_service_mode) {
+            settings.input_nmea_pypilot = true;
+            settings.input_pypilot = true;
+        }
     }
     if (host_options.network && !host_options.signalk_host.empty()) {
         if (host_options.signalk_host != "auto") {
@@ -402,6 +405,13 @@ void linux_settings_loaded()
         settings.nmea_tcp_client_port = host_options.nmea_port;
         settings.input_nmea_tcp_client = true;
     }
+    settings_apply_service_mode();
+}
+
+bool linux_pypilot_host_is_fixed()
+{
+    return host_options.pypilot_host != "auto" &&
+        (pypilot_service_mode || !host_options.pypilot_host.empty());
 }
 void linux_ui_ready()
 {

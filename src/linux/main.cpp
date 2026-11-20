@@ -25,6 +25,7 @@ static void usage()
          "  --rgb                Render RGB332 800x480 in a window\n"
          "  --mono               Render JLX 256x160 in a window\n"
          "  --headless           With --rgb or --mono, render without a window\n"
+         "  --pypilot-service    Dashboard-first web service; no LCD, pypilot inputs only\n"
          "  --scale NUMBER       Window pixel scale (default: RGB 1, mono 3)\n"
          "  --rotation 0..3      Initial UI rotation\n"
          "  --menu               Start in the actual menu\n"
@@ -78,6 +79,7 @@ int main(int argc, char **argv)
             else if (arg == "--rgb") { host_options.render_display = true; host_options.rgb = true; }
             else if (arg == "--mono") { host_options.render_display = true; host_options.rgb = false; }
             else if (arg == "--headless") host_options.headless = true;
+            else if (arg == "--pypilot-service") pypilot_service_mode = true;
             else if (arg == "--scale") {
                 host_options.scale = number(next());
                 if (host_options.scale < .25 || host_options.scale > 8)
@@ -140,6 +142,13 @@ int main(int argc, char **argv)
             else if (arg == "--demo") host_options.demo = true;
             else if (arg == "--menu") host_options.start_menu = true;
             else throw std::runtime_error("Unknown option: " + arg);
+        }
+        if (pypilot_service_mode) {
+            if (host_options.render_display)
+                throw std::runtime_error("--pypilot-service cannot be combined with --rgb or --mono");
+            if (!host_options.signalk_host.empty() || !host_options.nmea_host.empty())
+                throw std::runtime_error("--pypilot-service supports pypilot inputs only; use --pypilot HOST|auto");
+            host_options.sound = false;
         }
         if (!host_options.render_display &&
             (host_options.frames || !host_options.screenshot.empty() ||
