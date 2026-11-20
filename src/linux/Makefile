@@ -48,6 +48,10 @@ build/check_storage: check_storage.cpp storage.cpp storage.h
 	@mkdir -p $(@D)
 	$(CCACHE) $(CXX) $(CPPFLAGS) $(CXXFLAGS) check_storage.cpp storage.cpp $(LDFLAGS) -o $@
 
+build/check_atomic_file: check_atomic_file.cpp ../main/atomic_file.h
+	@mkdir -p $(@D)
+	$(CCACHE) $(CXX) $(CPPFLAGS) $(CXXFLAGS) $< $(LDFLAGS) -Wl,--wrap=fwrite,--wrap=fflush,--wrap=fsync,--wrap=fclose,--wrap=rename -o $@
+
 ../tests/testdisplaypages: ../tests/testdisplaypages.cpp $(filter-out build/linux/main.o build/shared/pypilot_client.o,$(OBJECTS))
 	$(CCACHE) $(CXX) $(CPPFLAGS) $(CXXFLAGS) $< $(filter-out build/linux/main.o build/shared/pypilot_client.o,$(OBJECTS)) $(LDFLAGS) -Wl,--wrap=esp_timer_get_time $(LDLIBS) -o $@
 
@@ -91,8 +95,9 @@ install-deps:
 	apt-get update
 	apt-get install -y build-essential pkg-config ccache freeglut3-dev libgl1-mesa-dev libglu1-mesa-dev libboost-dev libcurl4-openssl-dev libsdl2-dev libavahi-client-dev avahi-daemon python3 python3-pil python3-websocket nodejs
 
-check: pypilot_mfd ../tests/testdisplaypages ../tests/testmenu build/check_storage
+check: pypilot_mfd ../tests/testdisplaypages ../tests/testmenu build/check_storage build/check_atomic_file
 	./build/check_storage
+	./build/check_atomic_file
 	../tests/testmenu
 	../tests/testmenu mono
 	$(PYTHON) check.py

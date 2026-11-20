@@ -72,10 +72,10 @@ with tempfile.TemporaryDirectory(prefix='mfd-widget-ids-') as directory:
         assert q['widgets']['w0']==widgets['w0'] and q['widgets']['w1']==widgets['long_wind_reading']
         assert q['widgets']['w2']['label']=='New humidity' and q['layouts']['landscape']['cells'][2]=='w2'
         assert save(compact)==compact
-        original=(root/'dashboard.json').read_bytes();blocked=root/'dashboard.json.tmp';blocked.mkdir()
+        original=(root/'dashboard.json').read_bytes();blocked=root/('dashboard.json.tmp.'+str(process.pid));blocked.mkdir()
         changed=copy.deepcopy(compact);changed['pages'][0]['name']='Not saved'
         state=get();ws.send(json.dumps(dict(op='save',epoch=state['epoch'],revision=state['revision'],config=changed)))
-        assert receive(ws,lambda m:'error' in m)['error']
+        assert 'save' in receive(ws,lambda m:'error' in m)['error']
         assert (root/'dashboard.json').read_bytes()==original and get()['revision']==state['revision']
         blocked.rmdir()
         print('PASS compact IDs: mixed-ID collisions, unused definitions, labels, cross-aspect references, stable IDs and repeated saves')

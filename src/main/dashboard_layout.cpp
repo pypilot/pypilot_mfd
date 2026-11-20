@@ -11,6 +11,7 @@
 #include "ais.h"
 #include "display_fields.h"
 #include "dashboard_builtin_data.h"
+#include "atomic_file.h"
 #include <rapidjson/stringbuffer.h>
 #include <rapidjson/writer.h>
 #include <cstdio>
@@ -492,21 +493,11 @@ bool dashboard_store_layout(rapidjson::Value &config, rapidjson::Document::Alloc
     if (expected_revision && expected_revision!=layout_revision.load()) {
         error="Dashboard changed; reload before editing"; return false;
     }
-    const std::string temporary = std::string(filename) + ".tmp";
-    FILE *file = std::fopen(temporary.c_str(), "wb");
-    if (!file) { error = "Could not open dashboard storage"; return false; }
-    bool ok = std::fwrite(buffer.GetString(), 1, buffer.GetSize(), file) == buffer.GetSize();
-    if (std::fflush(file)) ok = false;
-#ifdef __linux__
-    if (ok && fsync(fileno(file))) ok = false;
-#endif
-    if (std::fclose(file)) ok = false;
-    if (ok && !std::rename(temporary.c_str(), filename)) {
+    if (atomic_file_write(filename,buffer.GetString(),buffer.GetSize())) {
         const unsigned revision = ++layout_revision;
         if (stored_revision) *stored_revision = revision;
         return true;
     }
-    std::remove(temporary.c_str());
     error = "Could not save dashboard";
     return false;
 }

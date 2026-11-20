@@ -186,6 +186,14 @@ directory and disables automatic import, for isolated tests or opening an old
 profile. The EEPROM file uses the same history backend interface as the device;
 it does not simulate flash timing or electrical failures.
 
+Dashboard, settings and the settings backup are written to a temporary file in
+the same directory, checked/flushed/closed, then atomically renamed over the
+saved file. Linux syncs both file contents and the parent directory; its staging
+name includes the process ID so concurrent instances do not share a temporary
+file. On ESP32, LittleFS commits on close and provides atomic rename. Failed
+pre-rename writes leave the previous file intact; leftover temporary files are
+ignored on load. The settings backup is the last successfully loaded snapshot.
+
 ESP-NOW and real serial-port access are not implemented in this build. Signal K's NMEA TCP
 stream can use the shared NMEA settings. There is no accelerometer; automatic
 rotation defaults to zero.

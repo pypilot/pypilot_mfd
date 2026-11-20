@@ -26,6 +26,7 @@
 
 #include "utils.h"
 #include "settings.h"
+#include "atomic_file.h"
 #ifdef CONFIG_IDF_TARGET_ESP32S3
 #include "usb_serial_protocol.h"
 #include "dashboard_layout.h"
@@ -611,14 +612,10 @@ static bool settings_write(const char *cdata, int len, std::string suffix="")
 {
     ESP_LOGD(TAG, "WRITE SETTINGS %d bytes", len);
     std::string filename = settings_filename + suffix;
-    FILE *f = fopen(filename.c_str(), "wb");
-    if(!f) {
-        ESP_LOGE(TAG, "failed to open '%s' for writing", settings_filename.c_str());
+    if(!atomic_file_write(filename,cdata,len)) {
+        ESP_LOGE(TAG, "failed to save '%s'; previous file retained", filename.c_str());
         return false;
     }
-
-    fwrite((uint8_t*)cdata, len, 1, f);
-    fclose(f);
     return true;
 }
 

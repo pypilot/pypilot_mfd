@@ -9,6 +9,8 @@
 #include <cassert>
 #include <cstdio>
 #include <cstdlib>
+#include <fstream>
+#include <sys/stat.h>
 #include <unistd.h>
 #include <rapidjson/document.h>
 #include <rapidjson/prettywriter.h>
@@ -157,6 +159,24 @@ int main()
     auto final_keys=settings_keys();
     assert(final_keys.count("enabled_dashboard_pages") && !final_keys.count("enabled_pages") &&
            !final_keys.count("disabled_dashboard_pages") && !final_keys.count("dashboard_navigation_v2"));
+
+    // The real settings writer must preserve both destinations if staging fails.
+    auto contents=[](const char *path) {std::ifstream f(path);return std::string(std::istreambuf_iterator<char>(f),{});};
+    settings.wifi_channel=6;settings_store();
+    const auto primary=contents("settings.json");
+    const auto primary_temp="settings.json.tmp."+std::to_string(getpid());
+    const auto backup_temp="settings.json.bak.tmp."+std::to_string(getpid());
+    assert(mkdir(primary_temp.c_str(),0700)==0);
+    settings.wifi_channel=11;settings_store();
+    assert(contents("settings.json")==primary);
+    assert(rmdir(primary_temp.c_str())==0);
+    settings_load();assert(settings.wifi_channel==6);
+    const auto backup=contents("settings.json.bak");
+    settings.wifi_channel=11;settings_store();
+    assert(mkdir(backup_temp.c_str(),0700)==0);
+    settings_load();assert(settings.wifi_channel==11);
+    assert(contents("settings.json.bak")==backup);
+    assert(rmdir(backup_temp.c_str())==0);
 
     remove("settings.json");
     remove("settings.json.bak");
