@@ -34,7 +34,7 @@ LDLIBS += $(shell $(PKG_CONFIG) --libs avahi-client)
 endif
 
 SHARED := main draw hardware display display_fields menu keys settings history alarm ais utils sensors nmea route_nmea serial serial_nmea rs422_serial usb_serial_protocol usb_host_serial pypilot_client signalk_protocol zeroconf web_app web_dashboard web_dashboard_ais dashboard_layout dashboard_display
-HOST := main platform console audio extio services zeroconf signalk web
+HOST := main platform storage console audio extio services zeroconf signalk web
 OBJECTS := $(addprefix build/shared/,$(addsuffix .o,$(SHARED))) \
            $(addprefix build/linux/,$(addsuffix .o,$(HOST))) build/linenoise.o
 
@@ -43,6 +43,10 @@ all: pypilot_mfd
 
 pypilot_mfd: $(OBJECTS)
 	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -o $@
+
+build/check_storage: check_storage.cpp storage.cpp storage.h
+	@mkdir -p $(@D)
+	$(CCACHE) $(CXX) $(CPPFLAGS) $(CXXFLAGS) check_storage.cpp storage.cpp $(LDFLAGS) -o $@
 
 ../tests/testdisplaypages: ../tests/testdisplaypages.cpp $(filter-out build/linux/main.o build/shared/pypilot_client.o,$(OBJECTS))
 	$(CCACHE) $(CXX) $(CPPFLAGS) $(CXXFLAGS) $< $(filter-out build/linux/main.o build/shared/pypilot_client.o,$(OBJECTS)) $(LDFLAGS) -Wl,--wrap=esp_timer_get_time $(LDLIBS) -o $@
@@ -87,7 +91,8 @@ install-deps:
 	apt-get update
 	apt-get install -y build-essential pkg-config ccache freeglut3-dev libgl1-mesa-dev libglu1-mesa-dev libboost-dev libcurl4-openssl-dev libsdl2-dev libavahi-client-dev avahi-daemon python3 python3-pil python3-websocket nodejs
 
-check: pypilot_mfd ../tests/testdisplaypages ../tests/testmenu
+check: pypilot_mfd ../tests/testdisplaypages ../tests/testmenu build/check_storage
+	./build/check_storage
 	../tests/testmenu
 	../tests/testmenu mono
 	$(PYTHON) check.py

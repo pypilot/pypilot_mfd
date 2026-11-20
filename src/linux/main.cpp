@@ -40,7 +40,7 @@ static void usage()
          "  --no-sound           Disable the sound-card buzzer\n"
          "  --trace-data         Log accepted instrument values and their sources\n"
          "  --trace-io           Log simulated output changes and buzzer requests\n"
-         "  --data-dir PATH      Separate settings/history directory\n"
+         "  --data-dir PATH      Override shared ~/.pypilot_mfd settings/history\n"
          "  --run-for SECONDS    Exit after this duration\n"
          "  --frames NUMBER      Exit after this many rendered UI frames\n"
          "  --screenshot FILE    Save the final native-resolution image as PPM\n"

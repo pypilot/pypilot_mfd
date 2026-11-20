@@ -173,15 +173,18 @@ application thread. If Avahi is unavailable, manually configured connections
 continue working and discovery retries. Socket polling is nonblocking, with
 bounded receive work and output queues; dropped connections reconnect.
 
-Settings, command history and a 64 KiB history.eeprom file live under:
+Settings, dashboards, the Signal K token, console history and the 64 KiB
+history.eeprom file share one directory in every display mode:
 
-    $XDG_STATE_HOME/pypilot_mfd/rgb
-    $XDG_STATE_HOME/pypilot_mfd/mono
+    ~/.pypilot_mfd
 
-When XDG_STATE_HOME is unset, ~/.local/state is used. --data-dir overrides
-this location. The EEPROM file provides persistent history through the same
-history backend interface as the device. It does not simulate flash timing
-or electrical failures.
+On first use, the app copies the old RGB profile from
+$XDG_STATE_HOME/pypilot_mfd/rgb (or ~/.local/state/pypilot_mfd/rgb), falling back
+to mono when RGB is absent. It keeps the originals, never replaces an existing
+shared file, and resumes an interrupted import. --data-dir overrides the shared
+directory and disables automatic import, for isolated tests or opening an old
+profile. The EEPROM file uses the same history backend interface as the device;
+it does not simulate flash timing or electrical failures.
 
 ESP-NOW and real serial-port access are not implemented in this build. Signal K's NMEA TCP
 stream can use the shared NMEA settings. There is no accelerometer; automatic

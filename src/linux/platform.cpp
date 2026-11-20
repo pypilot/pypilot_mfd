@@ -26,6 +26,7 @@
 #include <arpa/inet.h>
 #include <vector>
 #include "platform.h"
+#include "storage.h"
 #include "settings.h"
 #include "draw.h"
 #include "display.h"
@@ -310,10 +311,7 @@ void linux_initialize(int, char **argv)
     if (host_options.data_dir.empty()) {
         const char *state = std::getenv("XDG_STATE_HOME");
         const char *user_home = std::getenv("HOME");
-        if (state && *state) host_options.data_dir = state;
-        else if (user_home && *user_home) host_options.data_dir = std::string(user_home) + "/.local/state";
-        else throw std::runtime_error("Set --data-dir when HOME is unavailable");
-        host_options.data_dir += host_options.rgb ? "/pypilot_mfd/rgb" : "/pypilot_mfd/mono";
+        host_options.data_dir = linux_shared_data_dir(user_home ? user_home : "", state ? state : "");
     }
     std::filesystem::create_directories(host_options.data_dir);
     std::filesystem::current_path(host_options.data_dir);
