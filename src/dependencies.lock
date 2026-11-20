@@ -1,6 +1,6 @@
 dependencies:
   chmorgan/esp-libhelix-mp3:
-    component_hash:
+    component_hash: 
       cbb76089dc2c5749f7b470e2e70aedc44c9da519e04eb9a67d4c7ec275229e53
     dependencies:
     - name: idf
@@ -11,7 +11,7 @@ dependencies:
       type: service
     version: 1.0.3
   espressif/cbor:
-    component_hash:
+    component_hash: 
       dad9ca860963e930366510a10b422b3125a4fb27b979712ed65efcbcd742de50
     dependencies:
     - name: idf
@@ -22,7 +22,7 @@ dependencies:
       type: service
     version: 0.6.1~4
   espressif/cjson:
-    component_hash:
+    component_hash: 
       e788323270d90738662d66fffa910bfe1fba019bba087f01557e70c40485b469
     dependencies:
     - name: idf
@@ -33,7 +33,7 @@ dependencies:
       type: service
     version: 1.7.19~2
   espressif/dl_fft:
-    component_hash:
+    component_hash: 
       965be7152132b365061abf5fc5fc7b85e525f73b94a204cdda61cfe9572c0d77
     dependencies:
     - name: idf
@@ -44,7 +44,7 @@ dependencies:
       type: service
     version: 0.8.0
   espressif/esp-dl:
-    component_hash:
+    component_hash: 
       3148b2692a2943d7e35401dc10a181b6ba83515ec70ef51499ac5d2593eef3e2
     dependencies:
     - name: espressif/dl_fft
@@ -73,7 +73,7 @@ dependencies:
     - esp32s31
     version: 3.3.13
   espressif/esp-dsp:
-    component_hash:
+    component_hash: 
       ed9ac175b14e0414399a2b33c525579414b5bad19a2a67b12ea212def96f9a98
     dependencies:
     - name: idf
@@ -84,7 +84,7 @@ dependencies:
       type: service
     version: 1.8.2
   espressif/esp-modbus:
-    component_hash:
+    component_hash: 
       5d5e90b9e55721a8a194b301ad8102d4affb647f47b74cd413ff7d1ce2c1169c
     dependencies:
     - name: idf
@@ -95,7 +95,7 @@ dependencies:
       type: service
     version: 1.0.18
   espressif/esp-serial-flasher:
-    component_hash:
+    component_hash: 
       dcc42a16712a1a636509cf0bf90e14032d7f2141784b533613b267b6aa318d52
     dependencies: []
     source:
@@ -103,7 +103,7 @@ dependencies:
       type: service
     version: 0.0.11
   espressif/esp-sr:
-    component_hash:
+    component_hash: 
       31c301aa50346158c85271b149a6c7473dfdf3edaa0958968f9cdfe06d4dcd45
     dependencies:
     - name: espressif/cjson
@@ -132,7 +132,7 @@ dependencies:
       type: service
     version: 2.6.2
   espressif/esp-zboss-lib:
-    component_hash:
+    component_hash: 
       321883d142421f65009972408287441794250057668a11abbdfd8bec77c3309a
     dependencies:
     - name: idf
@@ -143,7 +143,7 @@ dependencies:
       type: service
     version: 1.6.4
   espressif/esp-zigbee-lib:
-    component_hash:
+    component_hash: 
       fa0812e6743e2a7d999af9f44ccdcea17ccb1e80f98d6b2956f44687503a88fd
     dependencies:
     - name: idf
@@ -154,7 +154,7 @@ dependencies:
       type: service
     version: 1.6.8
   espressif/esp_diag_data_store:
-    component_hash:
+    component_hash: 
       c1e5cf62f545d2b136db299f4df1b228b9840be5bc3410c9ad2d2a882b5c0d64
     dependencies:
     - name: idf
@@ -165,7 +165,7 @@ dependencies:
       type: service
     version: 1.0.2
   espressif/esp_diagnostics:
-    component_hash:
+    component_hash: 
       5ea8e8da8217ed9ed778db3973139e726e17cd27ef5cf6429c787d19226c79f3
     dependencies:
     - name: idf
@@ -180,7 +180,7 @@ dependencies:
       type: service
     version: 1.2.1
   espressif/esp_insights:
-    component_hash:
+    component_hash: 
       4015c524b9955528f941268cf080174076b195800de910d061efc46113bc2e0c
     dependencies:
     - name: idf
@@ -209,7 +209,7 @@ dependencies:
       type: service
     version: 1.2.2
   espressif/esp_modem:
-    component_hash:
+    component_hash: 
       06abed971065e9cb88039e011fd85ec1412c7416d3a3d84541a7a432e8d3f94d
     dependencies:
     - name: idf
@@ -220,7 +220,7 @@ dependencies:
       type: service
     version: 2.1.0
   espressif/esp_new_jpeg:
-    component_hash:
+    component_hash: 
       e1e7e6991193c41ed6c9fc386702aa7821433319e7aa9c3147cd3236310cd69c
     dependencies: []
     source:
@@ -240,7 +240,7 @@ dependencies:
     - esp32h4
     version: 1.0.2
   espressif/esp_rainmaker:
-    component_hash:
+    component_hash: 
       f6fe458fc7a0102ee2879f0247da4b41419e6c07de12031f66e5e9454d25baaa
     dependencies:
     - name: espressif/esp_rcp_update
@@ -288,7 +288,7 @@ dependencies:
       type: service
     version: 1.5.2
   espressif/esp_rcp_update:
-    component_hash:
+    component_hash: 
       c10afbd54a17f27eed880e61262b161656e6d36ad63376c307f9273e99d0abcd
     dependencies:
     - name: espressif/esp-serial-flasher
@@ -303,7 +303,7 @@ dependencies:
       type: service
     version: 1.2.0
   espressif/esp_schedule:
-    component_hash:
+    component_hash: 
       e202a9c688f7f1ab601efb91d682e4bcfaebc508dcceee1a1e0a0d2d1ca75a26
     dependencies:
     - name: espressif/rmaker_common
@@ -315,7 +315,7 @@ dependencies:
       type: service
     version: 1.2.0
   espressif/esp_secure_cert_mgr:
-    component_hash:
+    component_hash: 
       0b83e150f48d6839f0a0a8753850be55a51cc298cfca7658f21d355d5f41dd67
     dependencies:
     - name: idf
@@ -326,7 +326,7 @@ dependencies:
       type: service
     version: 2.9.3
   espressif/esp_websocket_client:
-    component_hash:
+    component_hash: 
       dc00233af846f3a744ada283a300e0d586040aadc3ee67361645ecdce4523672
     dependencies:
     - name: idf
@@ -337,7 +337,7 @@ dependencies:
       type: service
     version: 1.8.0
   espressif/jsmn:
-    component_hash:
+    component_hash: 
       d80350c41bbaa827c98a25b6072df00884e72f54885996fab4a4f0aebce6b6c3
     dependencies:
     - name: idf
@@ -348,7 +348,7 @@ dependencies:
       type: service
     version: 1.1.0
   espressif/json_generator:
-    component_hash:
+    component_hash: 
       45033e1c199b13f1c8c1b544fb7d4e2df6a8e3071ebdcb1b22582b61a7974ff2
     dependencies: []
     source:
@@ -356,7 +356,7 @@ dependencies:
       type: service
     version: 1.1.2
   espressif/json_parser:
-    component_hash:
+    component_hash: 
       d74b81729ad06ec11ff5eb5b1b0d7df1d00e6027fc11471f4b139c70dcf1b1e4
     dependencies:
     - name: espressif/jsmn
@@ -370,7 +370,7 @@ dependencies:
       type: service
     version: 1.0.3
   espressif/libsodium:
-    component_hash:
+    component_hash: 
       d4066b373fc6d4c5196db42aeea7faef4ac7f3080af96c2b74e2476c08b78dc1
     dependencies:
     - name: idf
@@ -381,7 +381,7 @@ dependencies:
       type: service
     version: 1.0.22~1
   espressif/mdns:
-    component_hash:
+    component_hash: 
       2fa43caa78cc170842255bc7bf71f306bc815cae12e9496bfb12372423019ac7
     dependencies:
     - name: idf
@@ -392,7 +392,7 @@ dependencies:
       type: service
     version: 1.15.1
   espressif/network_provisioning:
-    component_hash:
+    component_hash: 
       ef2e10182fd1861e68b821491916327c25416ca7ae70e5a6e43313dbc71fe993
     dependencies:
     - name: idf
@@ -403,7 +403,7 @@ dependencies:
       type: service
     version: 1.0.2
   espressif/qrcode:
-    component_hash:
+    component_hash: 
       3b493771bc5d6ad30cbf87c25bf784aada8a08c941504355b55d6b75518ed7bc
     dependencies: []
     source:
@@ -411,7 +411,7 @@ dependencies:
       type: service
     version: 0.1.0~2
   espressif/rmaker_common:
-    component_hash:
+    component_hash: 
       a3a1df881278d0351fc850b77792fe8a196ddd6dcacbea203d606329cc6a0239
     dependencies: []
     source:
@@ -419,7 +419,7 @@ dependencies:
       type: service
     version: 1.4.6
   espressif/usb_host_cdc_acm:
-    component_hash:
+    component_hash: 
       5bc1372b46de79ccae1dd17de48e30dfa1e8ab75269c2ebf54da01370f9e42fb
     dependencies:
     - name: idf
@@ -444,7 +444,7 @@ dependencies:
     - linux
     version: 2.4.1
   espressif/usb_host_ch34x_vcp:
-    component_hash:
+    component_hash: 
       bf5e9c1c4e6e0a617cc268978b7ae4537d559e6c4b3bdae857dd05b703b4283c
     dependencies:
     - name: espressif/usb_host_cdc_acm
@@ -456,7 +456,7 @@ dependencies:
       type: service
     version: 2.2.1
   espressif/usb_host_cp210x_vcp:
-    component_hash:
+    component_hash: 
       c0404c598e2620fe88c35b5bf24d8e3b3ded41d9946fc865843be7f2f75da40e
     dependencies:
     - name: espressif/usb_host_cdc_acm
@@ -471,7 +471,7 @@ dependencies:
       type: service
     version: 2.2.0
   espressif/usb_host_ftdi_vcp:
-    component_hash:
+    component_hash: 
       efa8896db30feeb44aa71b13ef4488bf85af650589c66f79c35aaee75b105ae1
     dependencies:
     - name: espressif/usb_host_cdc_acm
@@ -487,7 +487,7 @@ dependencies:
       type: idf
     version: 5.5.2
   joltwallet/littlefs:
-    component_hash:
+    component_hash: 
       e1a0f4a6adf821759cb34703a91107bbdce5d7ff6f4728f40ab012bb87842974
     dependencies:
     - name: idf
