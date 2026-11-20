@@ -137,7 +137,6 @@ void keys_poll()
         buzzer_buzz(in_menu ? 1000 : 600, 50, 0);
         in_menu = !in_menu;
     } else if (pressed(KEY_PWR, false)) {
-        printf("KEY PWR\n");
         bool on = display_toggle();
         menu_reset();
         if(!on) {

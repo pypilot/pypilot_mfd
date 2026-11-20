@@ -974,6 +974,15 @@ int draw_text_width(const std::string &str)
     return w;
 }
 
+int draw_text_height(const std::string &str)
+{
+    int height = 0;
+    for (unsigned char c : str)
+        if (c >= FONT_MIN && c <= FONT_MAX)
+            height = std::max(height, int(fonts[cur_font].font_data[c-FONT_MIN].h));
+    return height;
+}
+
 template<bool RGB>
 void renderer<RGB>::draw_text(int x, int y, const std::string &str)
 {

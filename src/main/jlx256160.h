@@ -222,14 +222,6 @@ static void jlx_putpixel(int x, int y, uint8_t c)
     framebuffer[(JLX_LCD_WIDTH*y+x)>>2] |= mask;
 }
 
-
-
-static uint8_t getpixel(int x, int y)
-{
-    return (framebuffer[(JLX_LCD_WIDTH*y+x)>>2] >> ((x&0x3)<<1)) & 0x3;
-}
-
-
 // draw a scanline of 2bpp
 static inline void jlx_draw_scanline(int x, int y, int value, int count)
 {
@@ -311,7 +303,12 @@ void jlx_draw_clear(bool display_on)
 
 #ifndef __linux__
 
-
+#ifndef GRAYSCALE
+static uint8_t getpixel(int x, int y)
+{
+    return (framebuffer[(JLX_LCD_WIDTH*y+x)>>2] >> ((x&0x3)<<1)) & 0x3;
+}
+#endif
 
 void jlx_draw_send_buffer()
 {
@@ -319,6 +316,7 @@ void jlx_draw_send_buffer()
     if (settings.invert) jlx_pack_buffer<true>(framebuffer, pbuffer);
     else jlx_pack_buffer<false>(framebuffer, pbuffer);
 #else
+    // this arrangement is not very efficient, but normally 2bpp gray is used
     uint8_t *p = pbuffer;
     for(int x=0; x<256; x++)
         for(int y=0; y<160; y+=8) {

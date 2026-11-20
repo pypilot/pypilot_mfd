@@ -8,6 +8,7 @@
 
 #pragma once
 #include "settings.h"
+#include "draw.h"
 #include <string>
 #include <list>
 #include <vector>
@@ -79,7 +80,12 @@ struct display {
         : x(_x), y(_y), w(_w), h(_h), expanding(true) {}
     virtual ~display() = default;
     virtual void render() = 0;
+    // Size discovery, allocation of spare space, then drawing preparation.
+    virtual void expand() {}
+    virtual void redistribute() {}
     virtual void fit() {}
+    // Discard fitted geometry before laying out a reusable menu tree again.
+    virtual void reset_layout() { x = y = w = h = 0; }
     virtual void getAllItems(std::list<display_item_e> &items) {}
     virtual void cycle_range() {}
 
@@ -90,7 +96,13 @@ struct display {
 struct grid_display : public display {
     grid_display(grid_display *parent=0, int _cols = 1, int _rows = -1)
          : cols(_cols), rows(_rows) { if(parent) parent->add(this); }
-    void fit();
+    void expand() override;
+    void redistribute() override;
+    void fit() override;
+    void reset_layout() override {
+        display::reset_layout();
+        for (auto *item : items) item->reset_layout();
+    }
     void render();
     void add(display *item);
     void getAllItems(std::list<display_item_e> &items_);
@@ -112,7 +124,8 @@ struct page : public grid_display {
 // follows the LCD's range selector; dashboard widgets can choose their own.
 std::unique_ptr<display> display_make_widget(const std::string &type, display_item_e item,
                                            const std::string &label = "", int range = -1,
-                                           bool vertical = false, const std::string &field = "");
+                                           bool vertical = false, const std::string &field = "",
+                                           color_e text_color = WHITE);
 
 extern route_info_t route_info;
 
@@ -127,4 +140,5 @@ std::string display_builtin_layouts();
 // Deterministic host comparison: normal page/status rendering, no frame timer.
 // Masking the status strip removes the intentionally different page identifier.
 void display_render_page_for_test(size_t index, bool mask_status = true);
+display *display_render_widget_for_test(size_t index, const std::vector<size_t> &path);
 #endif

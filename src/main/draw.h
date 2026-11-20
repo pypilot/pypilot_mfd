@@ -27,6 +27,7 @@ bool draw_set_font(int &ht);
 // for numbers while words fall back to a font containing their letters.
 bool draw_set_font(int &ht, const std::string &text);
 int draw_text_width(const std::string &str);
+int draw_text_height(const std::string &str);
 void draw_text(int x, int y, const std::string &str);
 void draw_color(color_e color);
 void draw_clear(bool display_on);

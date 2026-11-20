@@ -64,8 +64,9 @@ export function rearrange(node, ratio) {
 export function rootFor(page, aspect) {
     return page.layouts[aspect] || Object.entries(page.layouts).find(([key]) => Object.hasOwn(aspects, key))?.[1];
 }
-// Port of grid_display::fit and page::fit. Keep both passes and integer
-// division: a square gauge gives its unused space back to compact siblings.
+// Match page::fit: discover sizes, redistribute spare space, then prepare
+// drawing bounds. Square instruments keep a rectangular allocation and draw
+// a centered square inside it. Keep the native integer arithmetic.
 // The browser may supply intrinsic text sizes: reserve readable compact fields
 // before fitting gauges. Without them this retains the native pixel geometry.
 export function fitLayout(root, widgets, width, height, minimumSize = null) {
@@ -122,9 +123,10 @@ export function fitLayout(root, widgets, width, height, minimumSize = null) {
             flexible = flexible.filter(i => !constrained.includes(i));
         }
     }
-    function fit(d) {
+    function expand(d) {
         if (!d.cells) {
-            if (d.square) d.w = d.h = Math.min(d.w, d.h);
+            if (d.empty) d.w = d.h = 0;
+            else if (d.square) d.w = d.h = Math.min(d.w, d.h);
             return;
         }
         if (!d.w || !d.h) return;
@@ -168,7 +170,7 @@ export function fitLayout(root, widgets, width, height, minimumSize = null) {
             if (c.expanding) {
                 if (!c.w) c.w = cw[i % cols];
                 if (!c.h) c.h = rh[Math.trunc(i / cols)];
-                fit(c);
+                expand(c);
             }
         });
         rh.fill(0); cw.fill(0);
@@ -196,28 +198,77 @@ export function fitLayout(root, widgets, width, height, minimumSize = null) {
             else for (let i = 0; i < rows; i++)
                 if (!rh[i]) rh[i] = Math.trunc(remainingHeight / remainingRows);
         } else d.h -= remainingHeight;
-        let y = d.y;
+        const widthRounding = Math.max(0, d.w - cw.reduce((a, b) => a+b, 0));
+        const heightRounding = Math.max(0, d.h - rh.reduce((a, b) => a+b, 0));
         for (let i = 0; i < rows; i++) {
-            let x = d.x;
             for (let j = 0; j < cols; j++) {
                 const c = cells[i * cols + j];
-                c.x = x; c.y = y;
                 if (!c.w) c.w = cw[j];
                 if (!c.h) c.h = rh[i];
-                fit(c);
-                x += cw[j];
+                expand(c);
             }
-            y += rh[i];
+        }
+        rh.fill(0); cw.fill(0);
+        cells.forEach((c, i) => {
+            rh[Math.trunc(i / cols)] = Math.max(rh[Math.trunc(i / cols)], c.h);
+            cw[i % cols] = Math.max(cw[i % cols], c.w);
+        });
+        d.w = widthRounding + cw.reduce((a, b) => a+(b || 10), 0);
+        d.h = heightRounding + rh.reduce((a, b) => a+(b || 10), 0);
+    }
+    function distribute(sizes, expanding, available) {
+        const extra = available - sizes.reduce((a, b) => a+b, 0);
+        if (extra <= 0 || !sizes.length) return;
+        let eligible = expanding.flatMap((grow, i) => grow ? [i] : []);
+        if (!eligible.length) eligible = sizes.map((_, i) => i);
+        const share = Math.trunc(extra / eligible.length);
+        let remainder = extra % eligible.length;
+        for (const i of eligible) {
+            sizes[i] += share + (remainder > 0 ? 1 : 0);
+            if (remainder) remainder--;
+        }
+    }
+    function redistribute(d) {
+        if (!d.cells) return;
+        const {rows, cols, cells} = d;
+        const rh = Array(rows).fill(0), cw = Array(cols).fill(0);
+        const re = Array(rows).fill(false), ce = Array(cols).fill(false);
+        cells.forEach((c, i) => {
+            const row = Math.trunc(i / cols), col = i % cols;
+            rh[row] = Math.max(rh[row], c.h); cw[col] = Math.max(cw[col], c.w);
+            re[row] ||= c.expanding; ce[col] ||= c.expanding;
+        });
+        for (let i=0; i<rows; i++) if (!rh[i]) rh[i]=10;
+        for (let i=0; i<cols; i++) if (!cw[i]) cw[i]=10;
+        distribute(rh, re, d.h); distribute(cw, ce, d.w);
+        let y = d.y;
+        for (let row = 0; row < rows; row++) {
+            let x = d.x;
+            for (let col = 0; col < cols; col++) {
+                const c = cells[row * cols + col];
+                Object.assign(c, {x, y, w:cw[col], h:rh[row]});
+                redistribute(c);
+                x += cw[col];
+            }
+            y += rh[row];
+        }
+    }
+    function fit(d) {
+        if (d.cells) d.cells.forEach(fit);
+        else if (d.square) {
+            const side = Math.min(d.w, d.h);
+            d.content = {x:d.x + Math.trunc((d.w-side)/2), y:d.y + Math.trunc((d.h-side)/2),
+                         w:side, h:side};
         }
     }
     const tree = make(root);
     if (!tree.w) tree.w = width;
     if (!tree.h) tree.h = height;
+    const availableWidth = tree.w, availableHeight = tree.h;
+    expand(tree);
+    tree.w = availableWidth; tree.h = availableHeight;
+    redistribute(tree);
     fit(tree);
-    tree.x = Math.trunc((width - tree.w) / 2);
-    tree.y = Math.trunc((height - tree.h) / 2);
-    if (tree.x || tree.y)
-        for (const c of tree.cells) { c.x += tree.x; c.y += tree.y; fit(c); }
     return tree;
 }
 
@@ -260,6 +311,17 @@ export function mountGrid(root, widgets, parent, onWidget, editing = false, sele
             const child = d.cells[i];
             position(cell, child, d.x, d.y);
             if (nested) update(nested, child, true);
+            else if (child.content) {
+                // The editable cell owns the whole allocation; only the canvas
+                // is square. Keep the existing editor padding inside that square.
+                const canvas = cell.querySelector('canvas.widget'), pad = editing ? 4 : 0;
+                if (canvas) Object.assign(canvas.style, {
+                    position:'absolute', left:child.content.x-child.x+pad+'px',
+                    top:child.content.y-child.y+pad+'px',
+                    width:Math.max(0,child.content.w-2*pad)+'px',
+                    height:Math.max(0,child.content.h-2*pad)+'px'
+                });
+            }
         });
     }
     return () => {

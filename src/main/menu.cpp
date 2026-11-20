@@ -23,11 +23,11 @@ bool in_menu;
 
 static bool selectFont(int &wt, int &ht, std::string str) {
     // based on width and height determine best font
-    if(ht > 40) ht = 40;
+    //if(ht > 40) ht = 40;
 
     int height = ht;
     for(;;) {
-        if(!draw_set_font(ht))
+        if(!draw_set_font(ht, str))
             break;
         
         int width = draw_text_width(str);
@@ -41,9 +41,14 @@ static bool selectFont(int &wt, int &ht, std::string str) {
 }
 
 struct menu_label : public display {
-    menu_label(std::string _str, int _h=0) : label(_str) {
+    menu_label(std::string _str, int divisor=0) : height_divisor(divisor), label(_str) {
         expanding = false;
-        h=_h;
+        reset_layout();
+    }
+
+    void reset_layout() override {
+        display::reset_layout();
+        if (height_divisor) h = page_height / height_divisor;
     }
 
     void render() {
@@ -58,7 +63,7 @@ struct menu_label : public display {
         draw_text(xp, yp, label);
     }
 
-    int ht;
+    int ht, height_divisor;
     std::string label;
 };
 
@@ -75,6 +80,15 @@ struct menu_page : public page
     virtual void select() = 0;
     virtual void arrows(int dir) = 0;
     virtual void reset() {}
+    void fit() override {
+        reset_layout();
+        w = page_width; h = page_height;
+        page::fit();
+    }
+    void render() override {
+        if (w != page_width || h != page_height) fit();
+        page::render();
+    }
 };
 static menu_page *curmenu = 0;
 
@@ -93,7 +107,7 @@ struct menu : public menu_page
         position = 0;
         cols = 1; // 1 column for menu
         have_back = false;
-        add(new menu_label(n, h/4));
+        add(new menu_label(n, 4));
         menu_items = new grid_display(this, 1);
     }
 
@@ -195,8 +209,8 @@ struct setting_int : public menu_page
     setting_int(menu_page *_back, std::string n, int &s, int _min, int _max, int _step) :
         menu_page(n), back(_back), setting(s), min(_min), max(_max), step(_step) {
         cols = 1; // 1 column for menu
-        add(new menu_label(n, h/4));
-        label = new menu_label(n, h/4);
+        add(new menu_label(n, 4));
+        label = new menu_label(n, 4);
         add(label);
         fit();
     }

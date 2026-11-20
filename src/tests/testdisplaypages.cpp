@@ -128,6 +128,46 @@ static bool geometry_equal(const rapidjson::Value &a,const rapidjson::Value &b) 
     }
     return true;
 }
+static void widget_images(size_t page_index, const rapidjson::Value &node,
+                          std::vector<size_t> path = {})
+{
+    if (node.IsNull()) return;
+    if (node.HasMember("cells")) {
+        for (unsigned i=0; i<node["cells"].Size(); ++i) {
+            auto child=path;child.push_back(i);
+            widget_images(page_index,node["cells"][i],std::move(child));
+        }
+        return;
+    }
+    display *d=display_render_widget_for_test(page_index,path);
+    if (d->w<=0 || d->h<=0) return;
+    std::string filename=std::string("widget-")+char('A'+page_index);
+    for (auto cell:path) filename+='-'+std::to_string(cell);
+    std::ofstream file(filename+".ppm",std::ios::binary);
+    file<<"P6\n"<<d->w<<' '<<d->h<<"\n255\n";
+    for (int y=d->y; y<d->y+d->h; ++y) for (int x=d->x; x<d->x+d->w; ++x) {
+        int px=x,py=y;
+        if (settings.rotation==1) {px=hardware.width-1-y;py=x;}
+        else if (settings.rotation==2) {px=hardware.width-1-x;py=hardware.height-1-y;}
+        else if (settings.rotation==3) {px=y;py=hardware.height-1-x;}
+        unsigned char rgb[3]={0,0,0};
+        if (px>=0 && py>=0 && px<hardware.width && py<hardware.height) {
+            int i=py*hardware.width+px;
+            if (hardware_is_rgb()) {
+                unsigned v=framebuffer[i],r=v>>5,g=(v>>2)&7,b=v&3;
+                rgb[0]=(r<<5)|(r<<2)|(r>>1);rgb[1]=(g<<5)|(g<<2)|(g>>1);rgb[2]=b*85;
+            } else {
+                unsigned v=(framebuffer[i/4]>>(2*(i%4)))&3;
+                rgb[0]=rgb[1]=rgb[2]=(settings.invert?3-v:v)*85;
+            }
+        }
+        file.write(reinterpret_cast<char *>(rgb),3);
+    }
+    assert(file.good());
+    d->x=node["rect"][0].GetInt();d->y=node["rect"][1].GetInt();
+    d->fit();
+}
+
 int main(int argc,char **argv) {
     if (argc!=5) { std::cerr<<"Usage: testdisplaypages rgb|mono|none DATA_DIR ROTATION STATUS\n";return 2; }
     const bool render=std::string(argv[1])!="none";
@@ -175,6 +215,7 @@ int main(int argc,char **argv) {
         if (save_images || original!=dashboard) linux_write_screenshot(std::string("dashboard-")+letter+".ppm");
         if (original!=dashboard) {std::cerr<<"Pixels differ: "<<letter<<"\n";return 1;}
         distinct.insert(original);
+        if (std::getenv("MFD_KEEP_WIDGET_IMAGES")) widget_images(i,geometry["builtins"][i]);
         std::cout<<"PASS "<<argv[1]<<" rotation "<<argv[3]<<" status "<<argv[4]<<" page "<<letter<<" geometry and pixels\n";
     }
     assert(distinct.size()>=24); // J and R can coincide for some input/scale choices.

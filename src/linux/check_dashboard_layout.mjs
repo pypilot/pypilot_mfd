@@ -67,10 +67,32 @@ assert.equal(independent.cells[0].w,480);
 assert.equal(independent.cells[1].w,320);
 console.log('PASS independent grid expansion, per-aspect sizes, and preserved placement properties');
 
+const gauges={a:{type:'gauge'},b:{type:'gauge'},text:{type:'numeric'}};
+const spread=layout.fitLayout({rows:1,cols:2,cells:['a','b']},gauges,1001,300);
+assert.deepEqual(spread.cells.map(c=>[c.x,c.w,c.h]),[[0,501,300],[501,500,300]]);
+assert.deepEqual(spread.cells.map(c=>[c.content.x,c.content.y,c.content.w,c.content.h]),
+                 [[100,0,300,300],[601,0,300,300]]);
+const nestedSpread=layout.fitLayout({rows:1,cols:2,cells:['a',
+    {rows:2,cols:1,fill:false,cells:['b','text']}]},gauges,1000,300);
+assert.equal(nestedSpread.w,1000);
+assert.deepEqual(nestedSpread.cells.map(c=>c.w),[710,290]);
+assert.equal(nestedSpread.cells[0].content.w,300);
+assert.equal(nestedSpread.cells[1].cells[0].content.w,290);
+const compactOnly=layout.fitLayout({rows:1,cols:2,cells:[
+    {widget:'text',width:.25,height:.2},{widget:'text',width:.25,height:.2}]},gauges,200,100);
+assert.deepEqual(compactOnly.cells.map(c=>[c.w,c.h]),[[100,100],[100,100]]);
+const emptySlot=layout.fitLayout({rows:1,cols:2,cells:['a',null]},gauges,800,300);
+assert.equal(emptySlot.cells[1].w,10);
+assert.equal(emptySlot.cells[0].content.w,300);
+console.log('PASS final spare-space priority, nested grids, equal shares, centered squares and empty slots');
+
 // A wide page used to leave A's statistics and D's lower grid only 5-10px high.
 // Browser text minima must survive nested non-expanding grids and give gauges
 // the remaining space without changing the default native geometry above.
 const presets=JSON.parse(fs.readFileSync(new URL('../data/dashboard-presets.json',import.meta.url),'utf8'));
+const pageD=presets.pages.find(p=>p.id==='display_d');
+const oddHeight=layout.fitLayout(pageD.layouts.landscape,pageD.widgets,800,441);
+assert.equal(oddHeight.cells[1].cells[0].h,41,'Nested rounding must not shrink the pressure field');
 const minimum=widget=>widget.type==='stats' ? {w:180,h:80} : widget.type==='numeric' ? {w:110,h:40} : {w:0,h:0};
 for (const [width,height] of [[1280,620],[1920,980],[1100,900],[390,840],[840,390],[1920,400]]) {
     for (const page of presets.pages) {

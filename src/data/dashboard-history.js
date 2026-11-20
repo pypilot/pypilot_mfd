@@ -12,7 +12,8 @@ const centers = new Map();
 export function drawHistory(canvas, widget, meta, state, reading, p, identity, options = {}) {
     const g = setup(canvas,p);
     if (!g) return;
-    const {c,w,h}=g, fs=Math.max(4,h/12), scale=meta.native_scale || 1;
+    const {c,w,h}=g, vertical=widget.orientation==='vertical';
+    const fs=Math.max(4,(vertical?Math.min(w,h):h)/12), scale=meta.native_scale || 1;
     drawNativeText(c,widget,meta,reading,{...p,fg:p.starboard,muted:p.starboard},
                    {x:w/4,y:3,w:w*3/5,h:h/10},options);
     if (!state || state.loading || state.error) {
@@ -38,7 +39,6 @@ export function drawHistory(canvas, widget, meta, state, reading, p, identity, o
     if(meta.circular) {lo=center-180; hi=center+180;}
     if(!Number.isFinite(lo)||!Number.isFinite(hi)) {lo=0;hi=1;}
     if(hi<=lo) {lo-=.5;hi+=.5;}
-    const vertical=widget.orientation==='vertical';
     c.save();c.beginPath();c.rect(0,0,w,h);c.clip();
     c.strokeStyle=p.aws;c.lineWidth=1;c.beginPath();
     let previous=null;
@@ -53,9 +53,16 @@ export function drawHistory(canvas, widget, meta, state, reading, p, identity, o
         previous={t,v:mapped};
     }
     c.stroke();c.restore();
-    text(c,formatted(hi,{decimals:digits}),0,fs/2,fs,p.fg,'left',w/4);
-    text(c,formatted((lo+hi)/2,{decimals:digits+1}),0,h/2-4+fs/2,fs,p.fg,'left',w/4);
-    text(c,formatted(lo,{decimals:digits}),0,h-8,fs,p.fg,'left',w/4);
+    if(vertical) {
+        const y=h-fs/2, width=Math.max(1,w/3-2);
+        text(c,formatted(lo,{decimals:digits}),0,y,fs,p.fg,'left',width);
+        text(c,formatted((lo+hi)/2,{decimals:digits+1}),w/2,y,fs,p.fg,'center',width);
+        text(c,formatted(hi,{decimals:digits}),w,y,fs,p.fg,'right',width);
+    } else {
+        text(c,formatted(hi,{decimals:digits}),0,fs/2,fs,p.fg,'left',w/4);
+        text(c,formatted((lo+hi)/2,{decimals:digits+1}),0,h/2-4+fs/2,fs,p.fg,'left',w/4);
+        text(c,formatted(lo,{decimals:digits}),0,h-8,fs,p.fg,'left',w/4);
+    }
     if(h>100)
         text(c,'low: '+formatted(low,{decimals:digits})+'  high: '+formatted(high,{decimals:digits}),
              w/2,h-fs*1.5,fs,p.tws,'center',w);

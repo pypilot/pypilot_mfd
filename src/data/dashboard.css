@@ -15,3 +15,6 @@
 /* Use the fourth statistics row for its selector instead of covering the title. */
 .stats .history-range{top:75%;bottom:0;left:0;right:0;width:100%;height:25%;min-width:0;min-height:0;padding:0;border-color:transparent;border-radius:0;font-size:var(--dashboard-font-size,14px);color:var(--accent);opacity:.8}
 .ais-range{position:absolute;top:3px;right:5px;z-index:1;font-size:14px;min-height:32px;padding:3px 6px;opacity:.85}
+
+/* Spare layout space uses the same background as the instrument canvases. */
+#stage,body:not(.editing) #workspace{background:var(--card)}
