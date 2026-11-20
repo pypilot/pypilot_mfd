@@ -690,7 +690,7 @@ void renderer<RGB>::draw_triangle(int x1, int y1, int x2, int y2, int x3, int y3
     convert_coords(x1, y1);
     convert_coords(x2, y2);
     convert_coords(x3, y3);
-
+#if 0
     if(x1 < 0 || x2 < 0 || x3 < 0 ||
        x1 > width || x2 > width || x3 > width ||
        y1 < 0 || y2 < 0 || y3 < 0 ||
@@ -698,7 +698,7 @@ void renderer<RGB>::draw_triangle(int x1, int y1, int x2, int y2, int x3, int y3
         printf("triangle out of screen\n");
         return;
     }
-
+#endif
     // reorder coordinates so x1, y1 at top, and x2 to left
     if(y1 <= y2 && y1 <= y3) {
         if(y2 <= y3)

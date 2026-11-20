@@ -205,12 +205,14 @@ struct text_display : public display_item {
         }
     }
 
-    void selectFont(const std::string &str) {
+    bool selectFont(const std::string &str) {
         // based on width and height determine best font
+        bool any = false;
         for (;;) {
             if (!draw_set_font(ht, str))
-                return;
+                break;
 
+            any = true;
             int width = draw_text_width(str)+2;
             if ((width + label_w < wt || ht + label_h < h) && width < wt && ht < h) {
                 wt = width;
@@ -218,6 +220,8 @@ struct text_display : public display_item {
             }
             ht--;
         }
+        ht++;
+        return any;
     }
 
     void render() {
@@ -234,7 +238,8 @@ struct text_display : public display_item {
 
         // try to fit text along side label
         wt = w;
-        selectFont(str);
+        if(!selectFont(str))
+            return;
 
         //if(ht + label_h > h && wt + label_w > w)
         //    label = false;
@@ -366,8 +371,8 @@ struct dir_angle_text_display : public angle_text_display {
         int t = h / 30+1;
 
         draw_thick_line(x1, y1, x2, y1, t);
-        draw_thick_line(x1, y1, x3, y2, t);
-        draw_thick_line(x3, y3, x1, y1, t);
+        draw_thick_line(x1, y1+t/4, x3, y2, t);
+        draw_thick_line(x3, y3, x1, y1-t/4, t);
     }
     bool has360;
 };
@@ -657,6 +662,7 @@ struct gauge : public square_display {
 
     void render_ring() {
         int thick = r / 30 + 1;
+        draw_color(GREEN);
         draw_circle(xc, yc, r, thick);
     }
 
@@ -715,8 +721,8 @@ struct gauge : public square_display {
             }
 
             if (0 && text) {  // intermediate ticks
-                //float iangle = angle + ang_step / 2.0f;
-                //render_tick(iangle, side/20, x0, y0);
+                float iangle = val + ang_step / 2.0f;
+                render_tick(iangle, side/20);
             }
         }
     }
@@ -788,12 +794,11 @@ struct gauge : public square_display {
     }
 
     virtual void render() {
-        draw_color(GREEN);
-        render_ring();
-        render_label();
-        render_dial();
         draw_color(GREY);
         render_ticks(side > 60);
+        render_label();
+        render_dial();
+        render_ring();
     }
 
     text_display &text;
@@ -820,11 +825,11 @@ struct wind_direction_gauge : public gauge {
             float rad = deg2rad(twd);
             float s = sinf(rad), c = cosf(rad);
 
-            int x0 = s * r, y0 = -c * r;
+            int x0 = s * r * 1.01, y0 = -c * r * 1.005;
             int x1 = x0 * 6 / 10, y1 = y0 * 6 / 10;
-            int pr = r/15;
+            int pr = r/20;
             int xp = c * pr, yp = s * pr;
-            draw_color(GREEN);
+            draw_color(CYAN);
             draw_triangle(xc + x0 + xp, yc + y0 + yp,
                           xc + x1, yc + y1,
                           xc + x0 - xp, yc + y0 - yp);
@@ -1056,9 +1061,9 @@ struct history_display : public display_item {
 
     void fit() {
         text.x = x + w / 4;
-        text.y = y+3;
+        text.y = y+h/10;
         text.w = w * 3/5;
-        text.h = h/10;
+        text.h = h/7;
         text.fit();
     }
 

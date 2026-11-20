@@ -111,6 +111,13 @@ Useful options:
     --no-network          Disable all networking, including discovery
     --help                 List all options
 
+The GLUT window follows the selected orientation: 0 is upright landscape,
+1 upright portrait, 2 inverted landscape, and 3 inverted portrait. Portrait
+modes swap the window dimensions and turn the texture, with no CPU framebuffer
+rotation. Saved rotation settings are honored too. Resizing keeps the correct
+aspect ratio. This is a GLUT presentation change; native framebuffer/PPM
+screenshots retain the physical LCD orientation for rendering comparisons.
+
 Audio plays the requested frequencies, durations and alarm patterns through
 SDL's default audio device. The normal Buzzer Volume setting controls it.
 The audio device opens on the first audible beep and closes after two seconds

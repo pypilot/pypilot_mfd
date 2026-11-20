@@ -44,6 +44,7 @@ volatile sig_atomic_t quitting;
 int window, eeprom_fd = -1, log_level = ESP_LOG_WARN;
 bool screen_on = true, first_run, app_ready, ui_ready;
 bool frame_pending, texture_dirty = true;
+bool window_portrait;
 std::vector<uint8_t> pixels;
 std::vector<uint8_t> presented_frame;
 std::array<int, 64> gpio{};
@@ -238,10 +239,19 @@ static void repaint()
             texture_dirty = false;
         }
         glBegin(GL_QUADS);
-        glTexCoord2f(0, 1); glVertex2f(0, 0);
-        glTexCoord2f(1, 1); glVertex2f(1, 0);
-        glTexCoord2f(1, 0); glVertex2f(1, 1);
-        glTexCoord2f(0, 0); glVertex2f(0, 1);
+        if (window_portrait) {
+            // Turn the physical panel counterclockwise for both odd rotations:
+            // logical rotation 1 is upright and rotation 3 remains inverted.
+            glTexCoord2f(0, 0); glVertex2f(0, 0);
+            glTexCoord2f(0, 1); glVertex2f(1, 0);
+            glTexCoord2f(1, 1); glVertex2f(1, 1);
+            glTexCoord2f(1, 0); glVertex2f(0, 1);
+        } else {
+            glTexCoord2f(0, 1); glVertex2f(0, 0);
+            glTexCoord2f(1, 1); glVertex2f(1, 0);
+            glTexCoord2f(1, 0); glVertex2f(1, 1);
+            glTexCoord2f(0, 0); glVertex2f(0, 1);
+        }
         glEnd();
         glDisable(GL_TEXTURE_2D);
     }
@@ -250,14 +260,25 @@ static void repaint()
 
 static void reshape(int width, int height)
 {
-    const double scale = std::min(double(width) / hardware.width, double(height) / hardware.height);
-    int w = int(hardware.width * scale), h = int(hardware.height * scale);
+    const int view_width = window_portrait ? hardware.height : hardware.width;
+    const int view_height = window_portrait ? hardware.width : hardware.height;
+    const double scale = std::min(double(width) / view_width, double(height) / view_height);
+    int w = int(view_width * scale), h = int(view_height * scale);
     glViewport((width - w) / 2, (height - h) / 2, w, h);
     glMatrixMode(GL_PROJECTION);
     glLoadIdentity();
     glOrtho(0, 1, 0, 1, -1, 1);
     glMatrixMode(GL_MODELVIEW);
     glLoadIdentity();
+}
+
+static bool update_window_orientation()
+{
+    if (!window || window_portrait == !landscape) return false;
+    window_portrait = !landscape;
+    const int width = glutGet(GLUT_WINDOW_WIDTH), height = glutGet(GLUT_WINDOW_HEIGHT);
+    glutReshapeWindow(height, width);
+    return true;
 }
 
 static void configure_swap_interval()
@@ -344,7 +365,9 @@ void linux_initialize(int, char **argv)
         glutSetOption(GLUT_ACTION_ON_WINDOW_CLOSE, GLUT_ACTION_CONTINUE_EXECUTION);
         glutInitDisplayMode(GLUT_DOUBLE | GLUT_RGB);
         double scale = host_options.scale ? host_options.scale : (host_options.rgb ? 1 : 3);
-        glutInitWindowSize(int(hardware.width * scale), int(hardware.height * scale));
+        window_portrait = host_options.rotation == 1 || host_options.rotation == 3;
+        glutInitWindowSize(int((window_portrait ? hardware.height : hardware.width) * scale),
+                           int((window_portrait ? hardware.width : hardware.height) * scale));
         window = glutCreateWindow(host_options.rgb ? "pypilot_mfd - RGB332" : "pypilot_mfd - JLX256160");
         configure_swap_interval();
         glBindTexture(GL_TEXTURE_2D, 0);
@@ -418,6 +441,7 @@ void linux_ui_ready()
     app_ready = true;
     if (!host_options.render_display) return;
     ui_ready = true;
+    update_window_orientation(); // Saved rotation is known after app_main loads settings.
     in_menu = host_options.start_menu;
     if (!host_options.dashboard_page.empty() && !display_select_dashboard(host_options.dashboard_page))
         throw std::runtime_error("Unknown or disabled dashboard page: " + host_options.dashboard_page);
@@ -519,7 +543,8 @@ void linux_present()
     if (!window || !frame_pending) return;
     frame_pending = false;
     static bool previous_power, previous_invert;
-    bool changed = screen_on != previous_power ||
+    bool changed = update_window_orientation();
+    changed = changed || screen_on != previous_power ||
                    (!hardware_is_rgb() && settings.invert != previous_invert);
     previous_power = screen_on;
     previous_invert = settings.invert;

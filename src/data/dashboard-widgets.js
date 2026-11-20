@@ -164,9 +164,11 @@ export function drawNativeText(c, widget, meta, reading, p, box, options = {}, c
             const offset = below ? 0 : lw, width = w-offset;
             const a = v > 0 ? .95 : .05, b = v > 0 ? .85 : .15;
             const x1 = x+offset+width*a, x2 = x+offset+width*b, x3 = x+offset+width*(a*2+b)/3;
-            line(c,x1,y+h/2,x2,y+h/2,color,1+h/30);
-            line(c,x1,y+h/2,x3,y+h*.35,color,1+h/30);
-            line(c,x1,y+h/2,x3,y+h*.65,color,1+h/30);
+            const middle = y+h/2, thickness = Math.trunc(h/30)+1;
+            const overlap = Math.trunc(thickness/4);
+            line(c,x1,middle,x2,middle,color,thickness);
+            line(c,x1,middle+overlap,x3,y+h*.35,color,thickness);
+            line(c,x3,y+h*.65,x1,middle-overlap,color,thickness);
         }
     }
 }
@@ -215,8 +217,19 @@ export function instrument(canvas, widget, meta, values, p, options = {}) {
         c.closePath(); c.fillStyle=color; c.fill();
     };
     const point = (angle,radius) => [cx + Math.sin(angle*Math.PI/180)*radius, cy - Math.cos(angle*Math.PI/180)*radius];
-    c.lineWidth = Math.max(1,Math.trunc(r/30)+1); c.strokeStyle=p.starboard;
-    c.beginPath(); c.arc(cx,cy,Math.max(0,r-c.lineWidth/2),0,Math.PI*2); c.stroke();
+    // Match gauge::render: ticks, labels, dial, then the ring.
+    const step=Math.max(1,Math.trunc((max-min)/8+.5));
+    for (let val=min;val<=max;val+=step) {
+        if (maxAngle>=160 && val>160) break;
+        const angle=minAngle+(val-min)/(max-min)*(maxAngle-minAngle), rad=angle*Math.PI/180;
+        const tip=point(angle,r-w/12), edge=point(angle,r-1), dx=3*Math.cos(rad),dy=3*Math.sin(rad);
+        triangle([[edge[0]-dx,edge[1]-dy],tip,[edge[0]+dx,edge[1]+dy]],p.muted);
+        if (w>60) {
+            const [tx,ty]=point(angle,r-w/10), size=options.rgb?21:(w>90?8:7), s=String(Math.abs(val));
+            text(c,s,tx,ty+(ty>cy+h/4?-size/2:ty<cy-h/4?size/2:0),size,p.muted,
+                 tx>cx+w/4?'right':tx<cx-w/4?'left':'center',w/3);
+        }
+    }
     // Labels occupy the outside corners of the square, not a separate header.
     const label = nativeLabel(widget,meta), words = label.split(' '), first=words[0], last=words.length>1?words.at(-1):'';
     let fs = options.rgb ? 36 : 18;
@@ -250,23 +263,13 @@ export function instrument(canvas, widget, meta, values, p, options = {}) {
         triangle([[cx-u*cos,cy-u*sin],[cx+r*sin,cy-r*cos],[cx+u*cos,cy+u*sin]],p.port);
     }
     state.drawn=performance.now();
-    const step=Math.max(1,Math.trunc((max-min)/8+.5));
-    for (let val=min;val<=max;val+=step) {
-        if (maxAngle>=160 && val>160) break;
-        const angle=minAngle+(val-min)/(max-min)*(maxAngle-minAngle), rad=angle*Math.PI/180;
-        const tip=point(angle,r-w/12), edge=point(angle,r-1), dx=3*Math.cos(rad),dy=3*Math.sin(rad);
-        triangle([[edge[0]-dx,edge[1]-dy],tip,[edge[0]+dx,edge[1]+dy]],p.muted);
-        if (w>60) {
-            const [tx,ty]=point(angle,r-w/10), size=options.rgb?21:(w>90?8:7), s=String(Math.abs(val));
-            text(c,s,tx,ty+(ty>cy+h/4?-size/2:ty<cy-h/4?size/2:0),size,p.muted,
-                 tx>cx+w/4?'right':tx<cx-w/4?'left':'center',w/3);
-        }
-    }
+    c.lineWidth = Math.max(1,Math.trunc(r/30)+1); c.strokeStyle=p.starboard;
+    c.beginPath(); c.arc(cx,cy,Math.max(0,r-c.lineWidth/2),0,Math.PI*2); c.stroke();
     if (wind) {
         const trueAngle=values.get('true_wind_angle')?.value;
         if (Number.isFinite(trueAngle)) {
-            const angle=trueAngle*Math.PI/180, x=r*Math.sin(angle), y=-r*Math.cos(angle);
-            const dx=r/15*Math.cos(angle), dy=r/15*Math.sin(angle);
+            const angle=trueAngle*Math.PI/180, x=r*Math.sin(angle)*1.01, y=-r*Math.cos(angle)*1.005;
+            const dx=r/20*Math.cos(angle), dy=r/20*Math.sin(angle);
             triangle([[cx+x+dx,cy+y+dy],[cx+x*.6,cy+y*.6],[cx+x-dx,cy+y-dy]],p.tws);
         }
     }
