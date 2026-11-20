@@ -10,12 +10,14 @@
 import argparse
 import gzip
 import io
+import json
 import os
 import re
 import sys
 
 parser = argparse.ArgumentParser(description="Embed web assets in a C++ header")
 parser.add_argument("--gzip", action="store_true", help="compress source files reproducibly")
+parser.add_argument("--compact-json", action="store_true", help="remove JSON whitespace before embedding")
 parser.add_argument("--output", help="write a header atomically instead of stdout")
 parser.add_argument("files", nargs="+")
 args = parser.parse_args()
@@ -30,6 +32,8 @@ for filename in args.files:
     f = open(filename, 'rb')
     data = bytearray(f.read())
     f.close();
+    if args.compact_json:
+        data = json.dumps(json.loads(data), ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     if args.gzip:
         data = gzip.compress(data, compresslevel=9, mtime=0)
 

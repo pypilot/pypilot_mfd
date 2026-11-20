@@ -7,16 +7,8 @@
 */
 
 function on_display_settings() {
-    post(['use_360', 'use_fahrenheit', 'use_inHg', 'use_depthft',
+    post(['use_360', 'use_fahrenheit', 'use_inHg', 'use_depth_ft',
           'lat_lon_format', 'invert', 'contrast', 'backlight', 'mirror', 'power_button']);
-}
-
-function on_display_pages() {
-    let div = gei("display_pages");
-
-    const enabled_pages = Array.from(div.querySelectorAll("input:checked"))
-        .map(el => el.name).join(',');
-    websocket.send(JSON.stringify({enabled_pages}));
 }
 
 function on_alarm_settings() {

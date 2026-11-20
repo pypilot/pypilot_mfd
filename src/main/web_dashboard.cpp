@@ -22,6 +22,7 @@
 #include <map>
 #include <mutex>
 #include <set>
+#include <sstream>
 #include <atomic>
 
 namespace
@@ -30,6 +31,52 @@ using Writer = rapidjson::Writer<rapidjson::StringBuffer>;
 std::mutex mutex;
 std::string layout, epoch;
 uint64_t config_revision = 1;
+unsigned storage_revision = 0;
+uint64_t selection_revision = 0;
+std::string selection_source, selection_json = "[]";
+std::set<std::string> page_ids;
+std::map<std::string,std::string> builtin_pages;
+
+void cache_pages(const rapidjson::Value &config)
+{
+    page_ids.clear(); builtin_pages.clear();
+    for (const auto &page : config["pages"].GetArray()) {
+        const std::string id=page["id"].GetString();
+        page_ids.insert(id);
+        auto builtin=dashboard_builtin_page(page);
+        if (!builtin.empty()) builtin_pages[id]=builtin;
+    }
+}
+
+void refresh_layout()
+{
+    if (storage_revision == dashboard_layout_revision()) return;
+    layout = dashboard_load_layout(&storage_revision);
+    rapidjson::Document config;
+    config.Parse<rapidjson::kParseIterativeFlag>(layout.c_str());
+    cache_pages(config);
+    ++config_revision;
+}
+
+void refresh_selection()
+{
+    const auto disabled=settings_dashboard_disabled();
+    if (selection_revision && disabled==selection_source) return;
+    selection_source=disabled; ++selection_revision;
+    rapidjson::StringBuffer b; Writer w(b);
+    w.StartArray();
+    std::istringstream input(disabled);
+    for (std::string id; input >> id;) w.String(id.c_str());
+    w.EndArray(); selection_json=b.GetString();
+}
+
+void write_selection(Writer &w)
+{
+    w.StartObject();
+    w.Key("revision"); w.Uint64(selection_revision);
+    w.Key("disabled"); w.RawValue(selection_json.c_str(),selection_json.size(),rapidjson::kArrayType);
+    w.EndObject();
+}
 struct Series {
     history_snapshot snapshot;
     uint64_t revision = 0;
@@ -40,6 +87,7 @@ struct Client {
     std::map<std::string, std::string> last_values;
     std::map<std::string, uint64_t> histories;
     uint64_t config = 0;
+    uint64_t selection = 0;
     dashboard_ais_client ais;
 };
 std::map<std::string, Series> series;
@@ -231,8 +279,9 @@ std::string value_json(const dashboard_measurement &m)
     // coordinates, time and values close to a display rounding boundary.
     w.SetMaxDecimalPlaces(8);
     w.StartObject();
-    w.Key("value");
-    number(w, valid ? double(value) * m.scale : NAN);
+    // Each update replaces the whole reading. An omitted numeric value also
+    // clears an old reading and avoids value:null on textual pypilot fields.
+    if (valid && std::isfinite(value)) { w.Key("value"); w.Double(double(value)*m.scale); }
     w.Key("source");
     w.String(valid ? source.c_str() : "");
     if (field) { w.Key("text"); w.String(formatted.c_str()); }
@@ -246,12 +295,18 @@ void web_dashboard_setup()
     std::lock_guard<std::mutex> guard(mutex);
     if (!layout.empty())
         return;
-    layout = dashboard_load_layout();
+    layout = dashboard_load_layout(&storage_revision);
+    rapidjson::Document config;
+    config.Parse<rapidjson::kParseIterativeFlag>(layout.c_str());
+    cache_pages(config);
+    refresh_selection();
     epoch = std::to_string(std::time(nullptr)) + "-" + std::to_string(esp_timer_get_time());
 }
 dashboard_response web_dashboard_get(const std::string &uri)
 {
     std::lock_guard<std::mutex> guard(mutex);
+    refresh_layout();
+    refresh_selection();
     if (uri == "/api/dashboard" || uri.rfind("/api/dashboard?", 0) == 0) {
         rapidjson::StringBuffer b;
         Writer w(b);
@@ -262,6 +317,10 @@ dashboard_response web_dashboard_get(const std::string &uri)
         w.String(epoch.c_str());
         w.Key("config");
         w.RawValue(layout.c_str(), layout.size(), rapidjson::kObjectType);
+        w.Key("page_selection"); write_selection(w);
+        w.Key("builtin_pages"); w.StartObject();
+        for (const auto &page : builtin_pages) { w.Key(page.first.c_str()); w.String(page.second.c_str()); }
+        w.EndObject();
         w.Key("display"); w.StartObject();
         w.Key("rgb"); w.Bool(hardware_is_rgb());
         w.Key("use_360"); w.Bool(settings.use_360);
@@ -354,6 +413,7 @@ void web_dashboard_close(uint64_t client)
 std::string web_dashboard_receive(uint64_t client, const std::string &message)
 {
     std::lock_guard<std::mutex> guard(mutex);
+    refresh_layout();
     auto it = clients.find(client);
     if (it == clients.end())
         return error_json("Dashboard connection unavailable");
@@ -365,6 +425,22 @@ std::string web_dashboard_receive(uint64_t client, const std::string &message)
         !d.IsObject() || !d.HasMember("op") || !d["op"].IsString())
         return error_json("Invalid dashboard message");
     std::string op = d["op"].GetString();
+    if (op == "set_enabled" || op == "auto_enable") {
+        if (!d.HasMember("epoch") || !d["epoch"].IsString() || d["epoch"].GetString()!=epoch)
+            return error_json("MFD restarted. Reload the dashboard before changing pages.");
+        if (op=="set_enabled") {
+            if (!d.HasMember("id") || !d["id"].IsString() || !page_ids.count(d["id"].GetString()) ||
+                !d.HasMember("enabled") || !d["enabled"].IsBool())
+                return error_json("Expected a saved page ID and enabled boolean");
+            settings_dashboard_enable(d["id"].GetString(),d["enabled"].GetBool());
+            settings_store();
+        } else display_auto();
+        refresh_selection();
+        rapidjson::StringBuffer b; Writer w(b);
+        w.StartObject(); w.Key("selection_saved"); w.Bool(true);
+        w.Key("page_selection"); write_selection(w); w.EndObject();
+        return b.GetString();
+    }
     if (op == "subscribe") {
         if (!d.HasMember("values") || !d["values"].IsArray() || d["values"].Size() > 32 ||
             !d.HasMember("histories") || !d["histories"].IsArray() || d["histories"].Size() > 24)
@@ -406,14 +482,13 @@ std::string web_dashboard_receive(uint64_t client, const std::string &message)
             d["revision"].GetUint64() != config_revision)
             return error_json("Dashboard changed in another browser. Reload before saving.");
         std::string error;
-        if (!d.HasMember("config") || !dashboard_validate_layout(d["config"], error))
+        if (!d.HasMember("config") || !dashboard_store_layout(d["config"], d.GetAllocator(), error, storage_revision, &storage_revision))
             return error_json(error.empty() ? "Missing configuration" : error);
         rapidjson::StringBuffer b;
         Writer w(b);
         d["config"].Accept(w);
-        if (!dashboard_store_layout(b.GetString(), error))
-            return error_json(error);
         layout = b.GetString();
+        cache_pages(d["config"]);
         ++config_revision;
         it->second.config = config_revision;
         return "{\"saved\":true,\"revision\":" + std::to_string(config_revision) + "}";
@@ -423,6 +498,8 @@ std::string web_dashboard_receive(uint64_t client, const std::string &message)
 std::vector<dashboard_message> web_dashboard_poll()
 {
     std::lock_guard<std::mutex> guard(mutex);
+    refresh_layout();
+    refresh_selection();
     std::vector<dashboard_message> output;
     static int64_t last = 0;
     int64_t now = esp_timer_get_time();
@@ -490,6 +567,10 @@ std::vector<dashboard_message> web_dashboard_poll()
             c.config = config_revision;
             w.Key("config_changed");
             w.Uint64(config_revision);
+        }
+        if (c.selection != selection_revision) {
+            changed = true; c.selection=selection_revision;
+            w.Key("page_selection"); write_selection(w);
         }
         w.EndObject();
         if (changed)

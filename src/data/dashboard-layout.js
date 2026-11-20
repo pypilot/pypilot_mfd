@@ -17,8 +17,6 @@ export function aspectFor(width, height) {
 }
 export const widgetId = node => typeof node === 'string' ? node : node?.widget;
 export const isGrid = node => !!node && Array.isArray(node.cells);
-export const defaultExpanding = widget => widget.type === 'pypilot'
-    ? ['pypilot_heading','pypilot_command'].includes(widget.item) : !['numeric', 'stats'].includes(widget.type);
 export function usedWidgets(node, out = new Set()) {
     if (widgetId(node))
         out.add(widgetId(node));
@@ -76,7 +74,7 @@ export function fitLayout(root, widgets, width, height, minimumSize = null) {
         const options = widget ? {...widget, ...(typeof node === 'object' ? node : {})} : node || {};
         const d = {x: 0, y: 0, w: Math.trunc(width * (options.width || 0)),
                    h: Math.trunc(height * (options.height || 0)),
-                   expanding: options.fill ?? (widget ? defaultExpanding(widget) : isGrid(node)),
+                   expanding: options.fill ?? false,
                    widget: id, empty: !node};
         if (isGrid(node)) {
             d.rows = node.rows; d.cols = node.cols;

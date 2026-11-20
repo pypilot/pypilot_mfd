@@ -122,8 +122,8 @@ It also supplies four moving AIS targets for page V: DEMO 1 and DEMO 2
 stay within 0.5 nmi, DEMO 3 travels around 1-2 nmi, and DEMO 4 stays
 around 4-7 nmi. Their closed tracks run at eight times real time so movement
 is visible while testing. Short Menu/Enter presses cycle the AIS plot through
-0.5, 1, 2, 5 and 10 nmi. Enable page V in Display settings or with
-`set enabled_pages V` in the console, then use Up/Down to select it.
+0.5, 1, 2, 5 and 10 nmi. Enable Display V with the dashboard’s Enabled checkbox, then use Up/Down
+to select it on the LCD.
 
 Networking uses the operating system's existing connection; it works over
 Ethernet, Wi-Fi and localhost. The shared wifi_connected flag and WIFI status
@@ -142,13 +142,13 @@ default), including data for ordinary instrument pages and history. Set it
 false to disconnect the direct client independently of NMEA. This switch is
 also on the web Config page under WIFI Data, in the pypilot section.
 To view the
-pypilot statistics page W immediately, enter this in the console:
+pypilot statistics page immediately with the default A–Z library, enter:
 
-    set cur_page 22
+    dashboard W
 
-To include W when cycling through pages, add W to the current enabled_pages
-value, keeping any other letters and dashboard numbers you want. Changes apply
-immediately.
+Use the dashboard’s Enabled checkbox to include or exclude it from page cycling.
+The console command dashboard lists page letters, descriptions and enabled state.
+Selecting a page in the console also enables it; `dashboard W disable` disables it.
 The same network input/output settings work through the console. For a TCP
 NMEA server, for example:
 
@@ -321,18 +321,19 @@ reports the address and error and exits; choose another port for a second MFD.
 
 The same settings, instrument and alarm pages are embedded in the Linux and
 ESP binaries. The Linux Makefile generates build/web_data.h directly from
-../data/*.html, *.js, *.css and favicon.ico using filetoarray.py --gzip.
+../data/*.html, *.js, *.css, *.json and favicon.ico using filetoarray.py --gzip.
 Editing an asset and running make regenerates the header and relinks the
 binary. No asset files are opened at runtime: the server sends the stored
 gzip bytes and Content-Encoding: gzip for the browser to decompress.
 
-/ serves the original instrument/network page. /mfd.html configures display
-settings and pages, /alarms.html configures alarms, and /data.html shows the
+/ serves the original instrument/network page. /display.html configures display
+settings, /alarms.html configures alarms, and /data.html shows the
 selected instrument values, sources and latency. /ws carries settings,
 commands and direct-instrument status; /ws_data carries display readings.
 The existing wind widget still uses the direct ESP-NOW instrument globals;
 it does not switch to NMEA/pypilot/Signal K wind data in this change.
-History web support is still deferred. Firmware uploads to /update return
+/dashboard.html manages pages and displays live instruments and history plots.
+Firmware uploads to /update return
 501 on Linux. Wi-Fi scanning/AP configuration does not configure the host OS.
 
 Boost.Beast/Asio handle HTTP/WebSocket traffic in one background thread.
@@ -414,20 +415,58 @@ input (or --demo); Signal K is not required.
 
 The viewer, editor and history renderer are separate JavaScript modules, all
 served from embedded gzip assets. The editor loads only when Edit is opened.
+Widget IDs are short internal references (w0, w1, ...), local to each page.
+Labels, measurement/type names and the Place existing widget dropdown remain
+unchanged. Loading a legacy layout remaps all aspect references together; the
+next Save persists the compact IDs. Existing short IDs remain stable when other
+widgets are added or deleted. Page IDs and dashboard letters are separate.
+
+Numeric and pypilot text widgets have a Text color property using the native
+palette (white by default). The browser adapts those colors to its day/night
+theme; the monochrome LCD continues to use its grayscale rendering. A blank
+Label means the automatic measurement label. Saved JSON omits automatic/empty
+labels, default white, and null object properties. Null array entries remain as
+empty grid cells or history gaps. Textual pypilot updates omit the numeric value
+instead of sending `value: null`; each update replaces the previous reading.
+
 No external CDN, WebGL or chart framework is required. dashboard_layout.cpp
 owns the bounded, resolution-independent layout format; web_dashboard.cpp
 owns its shared HTTP/WebSocket behavior. dashboard_display.cpp interprets the
-same saved pages using native LCD drawing routines. Existing pages A-Y remain;
-dashboard pages follow them as 1-32 in the normal Up/Down page cycle. They start
-enabled and can be toggled individually in the web Display page. The enabled_pages
-setting includes both letters and numbers. With up to nine dashboards, the legacy
-compact form remains (ABCD123). Larger collections use comma-separated numbers:
-`set enabled_pages AC,1,12,28` enables original pages A/C and dashboards 1/12/28.
-`12` selects dashboard 12; `1,2` selects dashboards 1 and 2. Existing compact
-mixed selections such as AB13 remain accepted. The web Display checkboxes use
-the same setting. Disabled
-dashboard IDs are stored as a space-separated disabled_dashboard_pages setting,
-so renaming/reordering a page does not change which layouts are enabled.
+same saved pages using native LCD drawing routines. The default A-Z library is
+compiled from data/dashboard-presets.json: compact JSON for the LCD and a gzip
+asset for the browser. Saved dashboard.json files override that default library.
+On the ESP32 that saved file is /storage/dashboard.json in LittleFS; on Linux
+it is dashboard.json in the selected profile directory. No saved layout is
+needed to use the defaults embedded in the app binary.
+
+Dashboard format version 2 defaults `fill` to false on every grid and widget
+placement. False is omitted when saving; expanding placements retain
+`"fill": true`. Flags live in the aspect layouts, so one aspect can expand a
+widget while another does not. Version 1 files are migrated on load, preserving
+their old type-dependent defaults and overrides; the next Save persists the
+compact version 2 representation. Newly added widgets/grids start non-expanding.
+The hardcoded C++ definitions remain only in Linux builds for comparison/export;
+they are not in the firmware's page list or normal Linux navigation.
+
+The Enabled checkbox beside Page applies immediately to browser arrows/swipes
+and LCD cycling. The dropdown still permits viewing a disabled page. Finish or
+cancel layout editing before changing enablement. Auto-enable pages replaces the
+selection with pages whose required measurements are currently available for the
+LCD layout; empty pages are disabled. If none are enabled, the LCD says so.
+Enablement is stored once in settings.json as enabled_dashboard_pages, a
+comma-separated letter list such as "A,C,Z,AA". For example,
+`set enabled_dashboard_pages A,C,Z,AA` selects those pages and
+`get enabled_dashboard_pages` shows the selection. Empty/none disables all;
+all/* enables all current pages. Letters are case-insensitive. A and AA are
+separate tokens; use commas or spaces instead of concatenating letters.
+
+Old enabled_pages numbers and disabled_dashboard_pages IDs are migrated on
+load and omitted on subsequent saves. The old dashboard_navigation_v2 marker
+is also retired from saved settings. Runtime IDs preserve selection across
+renaming/reordering/restoring, and the letter list is updated if custom letters
+change. The browser's disabled-ID messages are derived from this selection,
+not stored as a second setting. Existing saved LCD indices are migrated when
+first switching from the old hardcoded page list.
 
 The LCD selects portrait/square/landscape from its usable width/height (after
 the optional status strip), using the same .7/1.4 boundaries as the browser.
@@ -435,8 +474,12 @@ Missing aspects fall back to the first saved layout. The JSON loader constructs
 an ordinary page containing grid_display objects and native widgets, so fitting,
 centering and rendering use the same methods as A-Y. The loader only owns the
 tree and records IDs for the geometry probe. The browser has a direct JavaScript
-port of both fitting passes, including square gauges giving unused space back
-to non-expanding groups. There are no fixed fractional track weights or gaps.
+port of the same three layout passes. expand() discovers sizes recursively,
+including compact groups and square instruments. redistribute() gives spare
+width/height equally to expanding columns/rows, falling back to the other tracks,
+and assigns final cell rectangles. fit() prepares drawing without shrinking those
+rectangles. Gauges, route guidance and GPS/wind keep a centered square drawing
+inside their cells. There are no fixed fractional track weights or gaps.
 Grids have their own Expanding setting, independent of their children. Numeric
 and statistics widgets default to non-expanding; gauges and history expand.
 The browser reserves a minimum readable size for text and statistics before
@@ -455,11 +498,19 @@ Widget-level fill in older saved layouts remains supported. Rearranging preserve
 these properties, but only explicitly editing each aspect can guarantee a desired
 layout on different shapes.
 
-Choose any Display A-Y template beside + Page to create a comparison page from
-embedded dashboard-presets.json. Apply template loads it into the current page
-instead, keeping its name/ID. Both actions affect the editing draft until Save;
-Cancel restores the previous layout. Templates have portrait, landscape and
-square layouts. The original C++ pages A-Y remain independent for comparison.
+In Edit, select a widget or nested grid and use Remove beside + Widget/+ Grid.
+The widget settings dialog also has Remove. Removal affects the current aspect;
+definitions used by other aspects are retained. Removing the last placement also
+removes its unused definition. Grid dimensions do not need to change.
+
++ Page opens a custom-page dialog with a name and Start from: Blank page or an
+A-Z template. Copies are custom pages. Built-in pages have Restore, which confirms
+before resetting their names, widgets and all aspect layouts to compiled defaults.
+Custom pages have -Page instead, with deletion confirmation. Restore All confirms
+before restoring A-Z (adding any missing defaults) while retaining custom pages
+and enabled selections. These layout changes stay in the draft until Save; Cancel
+undoes them. Built-in identity survives renaming, including earlier DashboardA-Y
+comparison pages with custom IDs.
 
 The JSON renderer constructs the original native classes for all of these
 pages, including compass/heading outlines, turn-rate/rudder gauges, depth and
@@ -483,11 +534,11 @@ To regenerate the preset library from the original constructors, from src/:
     make -C linux
 
 The Linux-only exporter captures grids, expansion flags and explicit dimensions
-before fit() changes them. It checks that RGB/mono agree, merges both orientations,
+before layout changes them. It checks that RGB/mono agree, merges both orientations,
 and starts the square aspect from landscape. `--check` compares without writing.
 No exporter/RTTI code is included in the ESP build.
 
-History and statistics keep their own saved ranges. Native A-Y continue to use
+History and statistics keep their own saved ranges. The Linux references continue to use
 the shared range selected by the LCD menu key. The JSON widgets use the chosen
 range without changing that global; the web range button saves it for the LCD.
 Native history now also accepts vertical orientation in the shared class.
@@ -497,12 +548,25 @@ there is no separate per-widget snapshot cache.
 
 To preview a specific page using your existing dashboard.json:
 
-    ./pypilot_mfd --data-dir PATH --dashboard-page sailing --rgb
-    ./pypilot_mfd --data-dir PATH --dashboard-page sailing --mono --rotation 1
+    ./pypilot_mfd --data-dir PATH --dashboard-page A --rgb
+    ./pypilot_mfd --data-dir PATH --dashboard-page A --mono --rotation 1
 
-Console command `dashboard` lists page IDs; `dashboard ID` selects an enabled
-page. `dashboard_layout` prints logical pixel rectangles for comparing the LCD
-with the browser. For automated snapshots select --rgb or --mono and add
+Console command `dashboard` lists each letter and description. `dashboard A`
+enables and selects A; `dashboard A disable` disables it (repeating this is safe).
+`dashboard A restore` resets a built-in page's name/widgets/layouts while keeping
+its saved ID and enabled state. `dashboard AA delete` removes a custom page.
+Actions accept unambiguous prefixes (`r`, `del`, `di`); `d` is ambiguous and shows
+usage. Each action prints a one-line result. `help dashboard` and `dashboard help`
+show the same usage. Console layout changes are saved immediately, appear in open
+browsers, and reject a browser Save based on an older revision.
+Built-in pages keep A-Z across renames and reordering; Z is Sailing. Custom pages
+use AA, AB, etc. Saved IDs are also accepted for existing scripts. The status
+bar shows the description when it fits beside the source indicators, otherwise
+the letter. Old DisplayA/DashboardA labels acquire the original descriptions
+without replacing edited widgets or layouts; the next Save persists the names.
+The interactive `dashboard_layout` debug dump has been removed; use the
+`--dump-dashboard FILE` option to inspect geometry without flooding the console.
+For automated snapshots select --rgb or --mono and add
 --headless --run-for 2 together with --screenshot /tmp/lcd.ppm and
 --dump-dashboard /tmp/layout.json. Layout
 dumping is optional and has no per-frame serialization cost. --frames 2 exits
@@ -524,8 +588,16 @@ updates, snapshot expiry and preserving the LCD's history view.
 check_display_pages.py compares all A-Y native and JSON trees with status
 spacing enabled/disabled, RGB/mono and all four rotations. The real renderer is
 linked into testdisplaypages; frozen sensor/history/pypilot fixtures make exact
-pixel comparisons repeatable. The status strip is masked because its page IDs
-are intentionally different. JavaScript fitting is checked against the native
+pixel comparisons repeatable. The status strip is masked so page metadata does
+not affect widget comparisons. JavaScript fitting is checked against the native
 rectangles using Node.js. `--keep /tmp/mfd-pages` keeps reference screenshots;
 `--quick` checks the two aspect orientations. All checks use temporary profiles.
 The older check_dashboard_parity.py remains a small A-D/NMEA comparison.
+
+For a layout change, capture a baseline with check_display_pages.py --keep PATH
+before editing. Then run it with --baseline PATH to check that no widget drawing
+area shrinks and that same-size widgets retain identical pixels at a common
+drawing origin. --keep also captures isolated widget images, so neighboring
+text, screen-edge clipping and position-dependent rasterization cannot be
+mistaken for a change to that widget. Comparisons cover RGB/mono,
+all four rotations and both status-strip settings.

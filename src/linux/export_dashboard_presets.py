@@ -50,7 +50,23 @@ license_text=("Copyright (C) 2026 Sean D'Epagnier <seandepagnier@gmail.com>. "
     "This Program is free software; you can redistribute it and/or modify it under the terms of the "
     "GNU General Public License as published by the Free Software Foundation; either version 3 of "
     "the License, or (at your option) any later version.")
-result=dict(_copyright=license_text,version=1,pages=reference)
+# Z (Sailing) and future JSON-only defaults have no C++ comparison constructor.
+# Regenerating A-Y must retain those definitions.
+native_ids={p['id'] for p in reference}
+extras=[p for p in json.loads(args.output.read_text())['pages'] if p['id'] not in native_ids] if args.output.exists() else []
+# Assign IDs after merging orientations: constructor traversal order can differ.
+# Measurement/type/label fields remain descriptive; only layout references shrink.
+for page in reference:
+    ids={old:'w'+str(i) for i,old in enumerate(page['widgets'])}
+    page['widgets']={ids[old]:widget for old,widget in page['widgets'].items()}
+    def short_node(node):
+        if isinstance(node,str): return ids[node]
+        if isinstance(node,dict):
+            if 'widget' in node: node['widget']=ids[node['widget']]
+            if 'cells' in node: node['cells']=[short_node(child) for child in node['cells']]
+        return node
+    page['layouts']={aspect:short_node(grid) for aspect,grid in page['layouts'].items()}
+result=dict(_copyright=license_text,version=2,pages=reference+extras)
 if args.check:
     assert json.loads(args.output.read_text())==result,'Native page definitions differ; regenerate dashboard-presets.json'
 else:

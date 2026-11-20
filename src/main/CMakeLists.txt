@@ -25,3 +25,15 @@ add_custom_command(OUTPUT "${WEB_HEADER}"
 add_custom_target(mfd_web_assets DEPENDS "${WEB_HEADER}")
 add_dependencies(${COMPONENT_LIB} mfd_web_assets)
 target_include_directories(${COMPONENT_LIB} PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+
+# The LCD and browser use the same A-Y definitions. Embed an uncompressed copy
+# for the native JSON loader; HTTP continues to serve its gzip asset.
+set(DASHBOARD_HEADER "${CMAKE_CURRENT_BINARY_DIR}/dashboard_builtin_data.h")
+add_custom_command(OUTPUT "${DASHBOARD_HEADER}"
+    COMMAND "${PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/../filetoarray.py"
+            --compact-json --output "${DASHBOARD_HEADER}" "${CMAKE_CURRENT_SOURCE_DIR}/../data/dashboard-presets.json"
+    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/../data/dashboard-presets.json"
+            "${CMAKE_CURRENT_SOURCE_DIR}/../filetoarray.py"
+    VERBATIM)
+add_custom_target(mfd_dashboard_defaults DEPENDS "${DASHBOARD_HEADER}")
+add_dependencies(${COMPONENT_LIB} mfd_dashboard_defaults)

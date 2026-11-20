@@ -73,6 +73,12 @@ build/web_data.h: ../filetoarray.py $(WEB_ASSETS)
 
 build/shared/web_app.o: build/web_data.h
 
+build/dashboard_builtin_data.h: ../filetoarray.py ../data/dashboard-presets.json
+	@mkdir -p $(@D)
+	$(PYTHON) ../filetoarray.py --compact-json --output $@ ../data/dashboard-presets.json
+
+build/shared/dashboard_layout.o: build/dashboard_builtin_data.h
+
 # Debian/Ubuntu. Run as: sudo make install-deps (or sudo make -C linux install-deps).
 install-deps:
 	apt-get update
@@ -88,6 +94,11 @@ check: pypilot_mfd ../tests/testdisplaypages
 	$(PYTHON) check_dashboard.py
 	$(PYTHON) check_dashboard_ais.py
 	$(PYTHON) check_dashboard_catalog.py
+	$(PYTHON) check_dashboard_pages.py
+	$(PYTHON) check_dashboard_names.py
+	$(PYTHON) check_dashboard_actions.py
+	$(PYTHON) check_dashboard_fill.py
+	$(PYTHON) check_widget_ids.py
 	$(PYTHON) check_dashboard_lcd.py
 	$(PYTHON) check_command_font.py
 	$(PYTHON) check_display_pages.py
@@ -102,6 +113,11 @@ check-dashboard: pypilot_mfd ../tests/testdisplaypages
 	$(PYTHON) check_dashboard.py
 	$(PYTHON) check_dashboard_ais.py
 	$(PYTHON) check_dashboard_catalog.py
+	$(PYTHON) check_dashboard_pages.py
+	$(PYTHON) check_dashboard_names.py
+	$(PYTHON) check_dashboard_actions.py
+	$(PYTHON) check_dashboard_fill.py
+	$(PYTHON) check_widget_ids.py
 	$(PYTHON) check_dashboard_lcd.py
 	$(PYTHON) check_command_font.py
 	$(PYTHON) check_display_pages.py

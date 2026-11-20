@@ -54,7 +54,7 @@ with tempfile.TemporaryDirectory(prefix='mfd-dashboard-check.') as directory:
         w.send(json.dumps(message));return receive(w,lambda m:key in m)
     try:
         status,initial=get('/api/dashboard');assert status==200
-        config=initial['config'];assert len(config['pages'])==3
+        config=initial['config'];assert len(config['pages'])==26
         assert get('/api/history?item=latitude&range=5m')[0]==400
         assert get('/api/history?item=wind_speed&range=bad')[0]==400
         assert not (root/'dashboard.json').exists()

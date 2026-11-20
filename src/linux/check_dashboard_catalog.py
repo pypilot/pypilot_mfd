@@ -20,7 +20,7 @@ import websocket
 here=Path(__file__).resolve().parent
 binary=os.environ.get('PYPILOT_MFD',str(here/'pypilot_mfd'))
 config=json.loads((here/'../data/dashboard-presets.json').read_text())
-assert len(config['pages'])==25
+assert len(config['pages'])==26
 
 def receive(ws,field):
     deadline=time.monotonic()+6
@@ -54,8 +54,8 @@ with tempfile.TemporaryDirectory(prefix='mfd-catalog-') as directory:
         state=json.loads(get('/api/dashboard'));assert state['config']==config
         assert state['limits']['pages']==32 and state['limits']['bytes']>=65536
         controls=connect('ws');receive(controls,'cur_page')
-        controls.send(json.dumps(dict(enabled_pages='AC,1,12,25')))
-        receive(controls,'enabled_pages')
+        controls.send(json.dumps(dict(enabled_dashboard_pages='A,L,Y')))
+        receive(controls,'enabled_dashboard_pages')
         deadline=time.monotonic()+5
         while True:
             html=get('/display_pages')
@@ -63,17 +63,18 @@ with tempfile.TemporaryDirectory(prefix='mfd-catalog-') as directory:
             assert time.monotonic()<deadline;time.sleep(.05)
         assert "name='2' id='page2' checked" not in html
         assert "name='25' id='page25' checked" in html
-        process.stdin.write('dashboard display_y\n');process.stdin.flush()
+        process.stdin.write('dashboard Y\n');process.stdin.flush()
         for _ in range(100):
             controls.send('{}');settings=receive(controls,'cur_page')
-            if settings['cur_page']==49:break
+            if settings['cur_page']==24:break
             time.sleep(.03)
-        assert settings['cur_page']==49 and settings['enabled_pages']=='AC,1,12,25'
-        print('PASS 25-page load and console/web selectors 1, 12 and 25 without aliasing',flush=True)
+        assert settings['cur_page']==24 and settings['enabled_dashboard_pages']=='A,L,Y'
+        print('PASS 26-page load and letter selection A, L and Y without aliasing',flush=True)
         dashboard=connect('ws_dashboard');receive(dashboard,'hello')
         expanded=copy.deepcopy(config)
-        for i in range(7):
-            page=copy.deepcopy(config['pages'][0]);page['id']=f'extra_{i}';page['name']=f'Extra {i}'
+        largest=max(config['pages'],key=lambda p:len(json.dumps(p)))
+        for i in range(6):
+            page=copy.deepcopy(largest);page['id']=f'extra_{i}';page['name']=f'Extra {i}'
             expanded['pages'].append(page)
         message=json.dumps(dict(op='save',epoch=state['epoch'],revision=state['revision'],config=expanded))
         assert 32768<len(message.encode())<state['limits']['bytes']

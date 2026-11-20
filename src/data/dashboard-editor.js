@@ -5,10 +5,10 @@
  * License as published by the Free Software Foundation; either
  * version 3 of the License, or (at your option) any later version.
  */
-import {aspects, clone, at, replace, swap, rearrange, usedWidgets, widgetId, isGrid, defaultExpanding} from './dashboard-layout.js';
+import {aspects, clone, at, replace, swap, rearrange, usedWidgets, widgetId, isGrid} from './dashboard-layout.js';
 export function createEditor(app) {
     const {$, page, root, render, toast} = app;
-    let original, selectedWidget = null, drag = null;
+    let original, originalPageId, selectedWidget = null, drag = null, creatingPage = false, templatesPromise, pageDialogGeneration = 0;
     const path = () =>
         app.selected === null ? null : app.selected.split('.').filter(Boolean).map(Number);
     const selected = () => path() === null ? null : at(root(), path());
@@ -33,14 +33,17 @@ export function createEditor(app) {
         }
         document.querySelectorAll('.size-property').forEach(e => e.hidden = !grid && !widget);
         if (grid || widget) {
-            $('node-fill').checked = node.fill ?? definition?.fill ?? (grid || defaultExpanding(definition));
+            $('node-fill').checked = node.fill ?? false;
             for (const key of ['width', 'height']) {
                 const value = node[key] ?? definition?.[key];
                 $('node-' + key).value = value ? +(value * 100).toFixed(6) : '';
             }
         }
         $('widget-options').hidden = !widget;
-        $('remove').hidden = app.selected === null || app.selected === '';
+        $('remove').disabled = !path()?.length || !node;
+        $('restore-page').hidden = !app.builtin(page());
+        $('delete-page').hidden = !!app.builtin(page());
+        $('delete-page').disabled = app.config.pages.length <= 1;
         const used = usedWidgets(root()), available = $('available');
         available.replaceChildren(new Option('Place existing widget…', ''));
         for (const [id, w] of Object.entries(page().widgets))
@@ -50,6 +53,7 @@ export function createEditor(app) {
     }
     function begin() {
         original = clone(app.config);
+        originalPageId = app.pageId;
         app.editing = true;
         app.selected = '';
         document.body.classList.add('editing');
@@ -91,11 +95,15 @@ export function createEditor(app) {
     }
     $('cancel').onclick = () => {
         app.config = original;
+        app.pageId = originalPageId;
         end();
     };
     $('save').onclick = async () => {
-        const button = $('save');
-        button.disabled = true;
+        if (app.saving) return;
+        const controls = [...$('edit-tools').querySelectorAll('button,input,select')].map(element => [element, element.disabled]);
+        controls.forEach(([element]) => element.disabled = true);
+        app.saving = true;
+        app.updatePageControls();
         try {
             app.revision = await app.stream.save(app.config, app.revision, app.epoch);
             end();
@@ -103,7 +111,9 @@ export function createEditor(app) {
         } catch (e) {
             toast(e.message);
         } finally {
-            button.disabled = false;
+            controls.forEach(([element, disabled]) => element.disabled = disabled);
+            app.saving = false;
+            render();
         }
     };
     $('aspect').onchange = () => {
@@ -153,7 +163,10 @@ export function createEditor(app) {
                 node = {widget: node};
                 page().layouts[app.aspect] = replace(root(), path(), node);
             }
-            if (key === 'fill') node.fill = $('node-fill').checked;
+            if (key === 'fill') {
+                if ($('node-fill').checked) node.fill = true;
+                else delete node.fill;
+            }
             else {
                 const value = Number($('node-' + key).value);
                 if (!value) delete node[key];
@@ -162,13 +175,19 @@ export function createEditor(app) {
             }
             render();
         };
-    $('remove').onclick = () => {
-        const p = path();
-        if (!p?.length)
-            return;
+    function removeSelection() {
+        const p = path(), node = selected();
+        if (!p?.length || !node) return;
+        const removed = usedWidgets(node);
         page().layouts[app.aspect] = replace(root(), p, null);
+        const retained = new Set();
+        for (const layout of Object.values(page().layouts)) usedWidgets(layout, retained);
+        for (const id of removed) if (!retained.has(id)) delete page().widgets[id];
+        app.selected = null;
         render();
-    };
+    }
+    $('remove').onclick = removeSelection;
+    $('remove-widget').onclick = () => { $('widget-dialog').close(); removeSelection(); };
     $('available').onchange = () => {
         const id = $('available').value;
         if (id)
@@ -176,59 +195,98 @@ export function createEditor(app) {
     };
     $('add-grid').onclick = () => put({rows : 1, cols : 2, cells : [ null, null ]});
     function renamePage() {
+        creatingPage = false;
+        pageDialogGeneration++;
+        $('page-dialog-title').textContent = 'Page name';
+        $('page-template-label').hidden = true;
         $('page-title').value = page().name;
         $('page-dialog').showModal();
         $('page-title').focus();
         $('page-title').select();
     }
     $('rename-page').onclick = renamePage;
-    $('page-form').onsubmit = event => {
-        if (event.submitter?.value !== 'apply')
-            return;
-        const name = $('page-title').value.trim();
-        if (!name) {
-            event.preventDefault();
-            return;
-        }
-        page().name = name;
-        render();
-    };
-    async function template() {
-        const response = await fetch('/dashboard-presets.json');
-        if (!response.ok) throw new Error('Could not load page templates');
-        const presets = await response.json();
-        return clone(presets.pages.find(p => p.id === $('page-template').value));
+    async function templates() {
+        if (!templatesPromise) templatesPromise = fetch('/dashboard-presets.json').then(response => {
+            if (!response.ok) throw new Error('Could not load built-in pages');
+            return response.json();
+        }).then(data => data.pages).catch(error => { templatesPromise = null; throw error; });
+        return templatesPromise;
     }
-    $('page-template').onchange = () => $('apply-template').disabled = !$('page-template').value;
-    $('apply-template').onclick = async () => {
+    function restored(target, defaults) {
+        const id = app.builtin(target), preset = defaults.find(p => p.id === id);
+        if (!preset) throw new Error('Built-in page is unavailable');
+        return {...clone(preset), id:target.id, builtin:id};
+    }
+    $('restore-page').onclick = async () => {
+        if (!app.builtin(page()) || !confirm('Restore this built-in page’s name, widgets and layouts to their defaults? This undoes edits to this page. Save to keep the restoration.')) return;
         try {
-            const target = page(), preset = await template();
-            target.widgets = preset.widgets;
-            target.layouts = preset.layouts;
+            const target = page(), defaults = await templates();
+            if (!app.editing || !app.config.pages.includes(target)) return;
+            app.config.pages[app.config.pages.indexOf(target)] = restored(target, defaults);
             app.selected = '';
             render();
-            toast('Template loaded into this page. Save or Cancel to finish.');
         } catch (error) { toast(error.message); }
     };
-    $('new-page').onclick = async () => {
-        if (app.config.pages.length >= (app.limits?.pages || 8)) {
-            toast('Up to '+(app.limits?.pages || 8)+' pages are supported.');
-            return;
-        }
-        const id = 'page_' + Date.now().toString(36);
-        let next = {id, name: 'New page ' + (app.config.pages.length + 1), widgets: {},
-                    layouts: {[app.aspect]: {rows: 1, cols: 1, cells: [null]}}};
-        if ($('page-template').value) {
-            try {
-                next = await template();
-                next.id = id;
-            } catch (error) { toast(error.message); return; }
-        }
-        app.config.pages.push(next);
-        app.pageId = id;
+    $('restore-all').onclick = async () => {
+        if (!confirm('Restore all built-in A–Z page names, widgets and layouts to their defaults? Custom pages and enabled selections are kept. Save to keep the restoration.')) return;
+        try {
+            const config = app.config, defaults = await templates();
+            if (!app.editing || app.config !== config) return;
+            const seen = new Set(app.config.pages.map(app.builtin));
+            const pages = app.config.pages.map(p => app.builtin(p) ? restored(p, defaults) : p);
+            for (const preset of defaults) if (!seen.has(preset.id)) pages.push({...clone(preset), builtin:preset.id});
+            if (pages.length > (app.limits?.pages || 32)) throw new Error('Restoring all built-ins would exceed the page limit. Remove some custom pages first.');
+            if (new Set(pages.map(p => p.id)).size !== pages.length) throw new Error('A custom page ID conflicts with a built-in page.');
+            app.config.pages = pages;
+            app.selected = '';
+            render();
+        } catch (error) { toast(error.message); }
+    };
+    $('delete-page').onclick = () => {
+        if (app.builtin(page()) || app.config.pages.length <= 1) return;
+        if (!confirm('Delete the custom page “'+page().name+'”? Save to keep the deletion.')) return;
+        const index = app.config.pages.indexOf(page());
+        app.config.pages.splice(index, 1);
+        app.pageId = app.config.pages[Math.min(index, app.config.pages.length-1)].id;
         app.selected = '';
         render();
-        renamePage();
+    };
+    $('new-page').onclick = () => {
+        if (app.config.pages.length >= (app.limits?.pages || 32)) {
+            toast('Up to '+(app.limits?.pages || 32)+' pages are supported.');
+            return;
+        }
+        creatingPage = true;
+        pageDialogGeneration++;
+        $('page-dialog-title').textContent = 'New custom page';
+        $('page-template-label').hidden = false;
+        $('page-template').value = '';
+        $('page-title').value = 'New page '+(app.config.pages.length+1);
+        $('page-dialog').showModal();
+        $('page-title').focus();
+        $('page-title').select();
+    };
+    $('page-form').onsubmit = async event => {
+        if (event.submitter?.value !== 'apply') return;
+        event.preventDefault();
+        const generation = pageDialogGeneration, name = $('page-title').value.trim();
+        if (!name) return;
+        try {
+            if (creatingPage) {
+                let id;
+                do { id = 'page_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,6); }
+                while (app.config.pages.some(p => p.id === id));
+                let next = {widgets:{}, layouts:{[app.aspect]:{rows:1, cols:1, cells:[null]}}};
+                if ($('page-template').value) next = clone((await templates()).find(p => p.id === $('page-template').value));
+                if (!app.editing || !$('page-dialog').open || generation !== pageDialogGeneration) return;
+                Object.assign(next, {id, name, builtin:''});
+                app.config.pages.push(next);
+                app.pageId = id;
+                app.selected = '';
+            } else page().name = name;
+            $('page-dialog').close();
+            render();
+        } catch (error) { toast(error.message); }
     };
     function fields(item) {
         const type = $('widget-type').value, current = item || $('widget-item').value;
@@ -244,6 +302,7 @@ export function createEditor(app) {
         $('orientation-label').hidden = type !== 'history';
         $('ais-options').hidden = type !== 'ais';
         $('widget-label').parentElement.hidden = ['route','gps_wind'].includes(type);
+        $('text-color-options').hidden = !['numeric','pypilot'].includes(type);
     }
     function widgetDialog(id = null) {
         if (!id && Object.keys(page().widgets).length >= 32) {
@@ -253,9 +312,11 @@ export function createEditor(app) {
         selectedWidget = id;
         const w = id ? page().widgets[id] : {type : 'numeric', item : 'wind_speed'};
         $('dialog-title').textContent = id ? 'Widget settings' : 'Add widget';
+        $('remove-widget').hidden = !id;
         $('widget-type').value = w.type;
         fields(w.item);
         $('widget-label').value = w.label || '';
+        $('widget-text-color').value = w.text_color || 'white';
         $('widget-range').value = w.range || '5m';
         $('widget-orientation').value = w.orientation || 'horizontal';
         $('widget-ais-range').value = w.range_nm || 1;
@@ -272,18 +333,25 @@ export function createEditor(app) {
             type : $('widget-type').value,
             item : $('widget-item').value
         };
-        if (!$('widget-label').parentElement.hidden && $('widget-label').value.trim())
-            w.label = $('widget-label').value.trim();
+        const label = $('widget-label').value.trim(), meta = app.metas.get(w.item);
+        if (!$('widget-label').parentElement.hidden && label && label !== (meta.native_label || meta.label))
+            w.label = label;
+        if (!$('text-color-options').hidden && $('widget-text-color').value !== 'white')
+            w.text_color = $('widget-text-color').value;
         // Preserve existing expansion/extension settings when editing the widget.
         if (selectedWidget)
-            for (const key of ['fill', 'width', 'height'])
+            for (const key of ['width', 'height'])
                 if (key in page().widgets[selectedWidget]) w[key] = page().widgets[selectedWidget][key];
         if (['history', 'stats'].includes(w.type)) {
             w.range = $('widget-range').value;
             if (w.type === 'history') w.orientation = $('widget-orientation').value;
         }
         if (w.type === 'ais') w.range_nm = Number($('widget-ais-range').value);
-        const id = selectedWidget || 'widget_' + Date.now().toString(36);
+        let id = selectedWidget;
+        if (!id) {
+            let next = 0;
+            do { id = 'w' + next++; } while (Object.hasOwn(page().widgets, id));
+        }
         page().widgets[id] = w;
         if (selectedWidget)
             render();
@@ -303,7 +371,7 @@ export function createEditor(app) {
         properties();
     }
     $('stage').addEventListener('pointerdown', e => {
-        if (!app.editing || e.button !== 0 || e.target.closest('button,select,input,a'))
+        if (!app.editing || app.saving || e.button !== 0 || e.target.closest('button,select,input,a'))
             return;
         const target = e.target.closest('.grid-handle,.cell,.grid');
         if (!target)

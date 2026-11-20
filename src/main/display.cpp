@@ -1750,6 +1750,8 @@ void page::fit()
     grid_display::fit();
 }
 
+// The old C++ layouts remain only as Linux comparison/export references.
+#ifdef __linux__
 // mnemonics for all possible displays
 #define WIND_DIR_T new dir_angle_text_display(WIND_ANGLE, true)
 #define WIND_DIR_G new wind_direction_gauge(WIND_DIR_T)
@@ -2164,7 +2166,6 @@ struct pageY : public page {
     }
 };
 
-#ifdef __linux__
 #include <stdexcept>
 #include "../linux/native_pages.inc"
 #endif
@@ -2175,7 +2176,9 @@ static std::vector<std::unique_ptr<dashboard_display>> dashboard_displays;
 route_info_t route_info;
 static std::vector<page_info> display_pages;
 static std::mutex pages_mutex;
-static constexpr size_t builtin_pages = 25;
+#ifdef __linux__
+static std::vector<page *> reference_pages;
+#endif
 static unsigned dashboard_revision = 0;
 
 std::vector<page_info> display_get_pages()
@@ -2186,7 +2189,7 @@ std::vector<page_info> display_get_pages()
 
 static bool page_enabled(const page_info &p)
 {
-    return settings_page_enabled(p.name);
+    return !p.dashboard_id.empty() && settings_page_enabled(p.letter);
 }
 
 // Called on the display task only. Web saves just publish a revision; they
@@ -2197,6 +2200,7 @@ static void reload_dashboard_pages()
     rapidjson::Document config;
     auto json = dashboard_load_layout(&revision);
     if (config.Parse<rapidjson::kParseIterativeFlag>(json.c_str()).HasParseError()) return;
+    const auto letters = dashboard_page_letters(config["pages"]);
     std::vector<std::unique_ptr<dashboard_display>> replacements;
     for (const auto &definition : config["pages"].GetArray()) {
         auto p = std::make_unique<dashboard_display>(definition);
@@ -2204,37 +2208,79 @@ static void reload_dashboard_pages()
         replacements.push_back(std::move(p));
     }
     std::lock_guard<std::mutex> guard(pages_mutex);
+    const int previous_page = settings.cur_page;
+    const std::string previous_enabled = settings.enabled_dashboard_pages;
     std::vector<std::string> ids;
     for (const auto &p : replacements) ids.push_back(p->id);
-    settings_dashboard_pages(ids);
+    settings_dashboard_pages(ids,letters);
     std::string selected;
-    if (settings.cur_page >= int(builtin_pages) && settings.cur_page < int(display_pages.size()))
+    if (settings.cur_page >= 0 && settings.cur_page < int(display_pages.size()))
         selected = display_pages[settings.cur_page].dashboard_id;
-    pages.resize(builtin_pages);
-    display_pages.erase(display_pages.begin()+builtin_pages, display_pages.end());
+    pages.clear();
+    display_pages.clear();
     dashboard_displays = std::move(replacements);
     for (size_t i = 0; i < dashboard_displays.size(); ++i) {
         auto &p = *dashboard_displays[i];
-        display_pages.emplace_back(std::to_string(i+1), p.view().description, p.id);
+        display_pages.emplace_back(std::to_string(i+1), p.view().description, p.id, letters[i]);
         display_pages.back().enabled = page_enabled(display_pages.back());
         pages.push_back(&p.view());
-        if (p.id == selected) settings.cur_page = builtin_pages+i;
+        if (p.id == selected) settings.cur_page = i;
     }
     if (!selected.empty() && std::none_of(display_pages.begin(), display_pages.end(),
         [&](const page_info &p) { return p.dashboard_id == selected; })) settings.cur_page = 0;
     dashboard_revision = revision;
+    if (settings.dashboard_navigation_v2 &&
+        (settings.cur_page != previous_page || settings.enabled_dashboard_pages != previous_enabled))
+        settings_store();
 }
 
-bool display_select_dashboard(const std::string &id)
+static int dashboard_index(const std::string &id)
+{
+    std::string letter = id;
+    for (auto &c : letter) if (c>='a' && c<='z') c -= 'a'-'A';
+    for (size_t i = 0; i < display_pages.size(); ++i)
+        if (display_pages[i].letter == letter) return i;
+    // Keep stored IDs valid for scripts; a letter always takes precedence.
+    for (size_t i = 0; i < display_pages.size(); ++i)
+        if (display_pages[i].dashboard_id == id) return i;
+    return -1;
+}
+
+void display_refresh_dashboard_pages()
+{
+    if (dashboard_revision != dashboard_layout_revision()) reload_dashboard_pages();
+    if (!in_menu) display_change_page(0);
+}
+
+bool display_select_dashboard(const std::string &id, bool enable)
 {
     std::lock_guard<std::mutex> guard(pages_mutex);
-    for (size_t i = builtin_pages; i < display_pages.size(); ++i)
-        if (display_pages[i].dashboard_id == id && display_pages[i].enabled) {
-            settings.cur_page = i;
-            in_menu = false;
-            return true;
-        }
-    return false;
+    const int index = dashboard_index(id);
+    if (index < 0) return false;
+    auto &p = display_pages[index];
+    if (enable) {
+        settings_dashboard_enable(p.dashboard_id, true);
+        p.enabled = true;
+    } else if (!page_enabled(p)) return false;
+    settings.cur_page = index;
+    in_menu = false;
+    if (enable) settings_store();
+    return true;
+}
+
+bool display_disable_dashboard(const std::string &id)
+{
+    std::lock_guard<std::mutex> guard(pages_mutex);
+    const int index = dashboard_index(id);
+    if (index < 0) return false;
+    auto &p = display_pages[index];
+    if (page_enabled(p)) {
+        settings_dashboard_enable(p.dashboard_id, false);
+        p.enabled = false;
+        if (!in_menu) display_change_page(0);
+        settings_store();
+    }
+    return true;
 }
 
 std::string display_dashboard_geometry()
@@ -2265,35 +2311,42 @@ std::string display_dashboard_geometry()
         out.EndObject();
     };
     out.Key("builtins"); out.StartArray();
-    for (size_t i = 0; i < builtin_pages; ++i) geometry(geometry, pages[i]);
+    for (auto *p : reference_pages) geometry(geometry, p);
     out.EndArray();
 #endif
     out.EndObject();return b.GetString();
 }
 
-static char page_chr = 'A';
-static void add(page *p) {
 #ifdef __linux__
-    capture_native_page(p,page_chr);
-#endif
+static char page_chr = 'A';
+static void add_reference(page *p) {
+    capture_native_page(p,page_chr++);
     p->fit();
-    pages.push_back(p);
-    display_pages.push_back(page_info(std::string(1,page_chr), p->description));
-    page_chr++;
+    reference_pages.push_back(p);
 }
+#endif
 
 void display_auto() {
+    if (dashboard_revision != dashboard_layout_revision()) reload_dashboard_pages();
     std::lock_guard<std::mutex> guard(pages_mutex);
-    for (int i = 0; i < pages.size(); i++) {
+    std::string selected;
+    for (size_t i = 0; i < pages.size(); i++) {
         std::list<display_item_e> items;
-        display_pages[i].enabled = true;
         pages[i]->getAllItems(items);
+        bool enabled = !items.empty();
         for (std::list<display_item_e>::iterator jt = items.begin(); jt != items.end(); jt++)
-            if (isnan(display_data[*jt].value)) {  // do not have needed data, disable page
-                display_pages[i].enabled = true;
+            if (isnan(display_data[*jt].value) || !source_enabled(display_data[*jt].source)) {
+                enabled = false;
                 break;
             }
+        display_pages[i].enabled = enabled;
+        if (enabled) {
+            if (!selected.empty()) selected += ',';
+            selected += display_pages[i].letter;
+        }
     }
+    settings_select_pages(selected);
+    settings_store();
 }
 
 // return a list of all possible display items for enabled pages
@@ -2367,6 +2420,33 @@ bool display_toggle(bool on) {
 }
 
 static uint64_t display_data_timeout[DISPLAY_COUNT];
+static bool layout_show_status;
+
+static void display_page_size()
+{
+    landscape = rotation == 0 || rotation == 2;
+    page_width = landscape ? DRAW_LCD_H_RES : DRAW_LCD_V_RES;
+    page_height = landscape ? DRAW_LCD_V_RES : DRAW_LCD_H_RES;
+    page_status_height = (DRAW_LCD_V_RES + 21) / 10.6;
+    page_status_off = (DRAW_LCD_V_RES + 160) / 80;
+    if (settings.show_status) page_height -= page_status_height - page_status_off;
+    layout_show_status = settings.show_status;
+}
+
+static void refit_dashboard_pages()
+{
+    unsigned revision;
+    rapidjson::Document config;
+    auto json = dashboard_load_layout(&revision);
+    if (config.Parse<rapidjson::kParseIterativeFlag>(json.c_str()).HasParseError()) return;
+    if (revision != dashboard_revision) {
+        reload_dashboard_pages();
+        return;
+    }
+    std::lock_guard<std::mutex> guard(pages_mutex);
+    for (size_t i = 0; i < dashboard_displays.size(); ++i)
+        dashboard_displays[i]->refit(config["pages"][i]);
+}
 
 void display_setup() {
 #ifndef __linux__
@@ -2389,26 +2469,7 @@ void display_setup() {
     ESP_LOGI(TAG, "display_setup %d\n", rotation);
 
     
-    switch (rotation) {
-    case 0:
-    case 2:
-        page_width = DRAW_LCD_H_RES;
-        page_height = DRAW_LCD_V_RES;
-        landscape = true;
-        break;
-    case 1:
-    case 3:
-        page_width = DRAW_LCD_V_RES;
-        page_height = DRAW_LCD_H_RES;
-        landscape = false;
-        break;
-    }
-
-    if(settings.show_status) {
-        page_status_height = (DRAW_LCD_V_RES + 21) / 10.6;
-        page_status_off = (DRAW_LCD_V_RES+160)/80;
-        page_height -= page_status_height - page_status_off;
-    }
+    display_page_size();
 #ifdef __linux__
     // Keep page definitions available to the web/console without a framebuffer.
     if (host_options.render_display)
@@ -2416,45 +2477,58 @@ void display_setup() {
         draw_setup(rotation);
 
     std::unique_lock<std::mutex> guard(pages_mutex);
-    for (size_t i = 0; i < std::min(builtin_pages, pages.size()); ++i) delete pages[i];
     pages.clear();
     dashboard_displays.clear();
     display_pages.clear();
-    page_chr = 'A';
 #ifdef __linux__
+    for (auto *p : reference_pages) delete p;
+    reference_pages.clear();
+    page_chr = 'A';
     reset_native_pages();
+    // These definitions are not part of the LCD page list.
+    add_reference(new pageA);
+    add_reference(new pageB);
+    add_reference(new pageC);
+    add_reference(new pageD);
+    add_reference(new pageE);
+    add_reference(new pageF);
+    add_reference(new pageG);
+    add_reference(new pageH);
+    add_reference(new pageI);
+    add_reference(new pageJ);
+    add_reference(new pageK);
+    add_reference(new pageL);
+    add_reference(new pageM);
+    add_reference(new pageN);
+    add_reference(new pageO);
+    add_reference(new pageP);
+    add_reference(new pageQ);
+    add_reference(new pageR);
+    add_reference(new pageS);
+    add_reference(new pageT);
+    add_reference(new pageU);
+    add_reference(new pageV);
+    add_reference(new pageW);
+    add_reference(new pageX);
+    add_reference(new pageY);
+
 #endif
-
-    // rebuild display pages
-    add(new pageA);
-    add(new pageB);
-    add(new pageC);
-    add(new pageD);
-    add(new pageE);
-    add(new pageF);
-    add(new pageG);
-    add(new pageH);
-    add(new pageI);
-    add(new pageJ);
-    add(new pageK);
-    add(new pageL);
-    add(new pageM);
-    add(new pageN);
-    add(new pageO);
-    add(new pageP);
-    add(new pageQ);
-    add(new pageR);
-    add(new pageS);
-    add(new pageT);
-    add(new pageU);
-    add(new pageV);
-    add(new pageW);
-    add(new pageX);
-    add(new pageY);
-
-    for (auto &p : display_pages) p.enabled = page_enabled(p);
     guard.unlock();
     reload_dashboard_pages();
+    if (!settings.dashboard_navigation_v2) {
+        // Previously cur_page included 25 C++ references before JSON pages.
+        // Retain a saved JSON selection, or map a native letter to its JSON page.
+        const int previous = settings.cur_page;
+        if (previous >= 25) settings.cur_page = previous-25;
+        else if (previous >= 0) {
+            const std::string builtin = "display_"+std::string(1,char('a'+previous));
+            settings.cur_page = 0;
+            for (size_t i=0; i<dashboard_displays.size(); ++i)
+                if (dashboard_displays[i]->builtin == builtin) { settings.cur_page=i; break; }
+        }
+        settings.dashboard_navigation_v2 = true;
+        settings_store();
+    }
 
     setup_analog_pins();
     display_toggle(true);
@@ -2483,15 +2557,20 @@ void display_change_page(int dir) {
     }
 
     if (dir == 0) {
-        if (display_pages[cur_page()].enabled)
+        if (settings.cur_page >= 0 && settings.cur_page < int(display_pages.size()) &&
+            display_pages[settings.cur_page].enabled)
             return;
         dir = 1;
     } else
         buzzer_buzz(500, 20, 0);
 
-    int looped = 0;
+    if (settings.cur_page < 0 || settings.cur_page >= int(display_pages.size()))
+        settings.cur_page = dir > 0 ? -1 : int(display_pages.size());
+    size_t looped = 0;
     while (looped < display_pages.size()) {
         settings.cur_page += dir;
+        if (settings.cur_page >= int(display_pages.size())) settings.cur_page = 0;
+        if (settings.cur_page < 0) settings.cur_page = display_pages.size()-1;
         looped++;
         if (display_pages[cur_page()].enabled) {
             ESP_LOGI(TAG, "display changed to page %s (%s)\n", display_pages[cur_page()].name.c_str(),
@@ -2500,13 +2579,7 @@ void display_change_page(int dir) {
         }
     }
 
-    // all pages disabled??
-    {
-        std::lock_guard<std::mutex> guard(pages_mutex);
-        display_pages[0].enabled = true;
-    }
-    settings.cur_page = 0;
-    ESP_LOGI(TAG, "warning, all pages disabled, enabling first page");
+    settings.cur_page = -1; // Keep disabled pages disabled, including when none are enabled.
 }
 
 void display_menu_scale() {
@@ -2520,7 +2593,8 @@ void display_menu_scale() {
 
         // Built-in widgets follow the global range; JSON widgets start with
         // their configured range and cycle independently on the active page.
-        if (!pages.empty()) pages[cur_page()]->cycle_range();
+        if (settings.cur_page >= 0 && settings.cur_page < int(pages.size()))
+            pages[settings.cur_page]->cycle_range();
 
         if (++ships_range >= ais_range_count)
             ships_range = 0;
@@ -2529,38 +2603,51 @@ void display_menu_scale() {
 
 static void render_status() {
     draw_color(GREEN);
-    draw_set_font(page_status_height);
+    const page_info *current = settings.cur_page >= 0 && settings.cur_page < int(display_pages.size()) ?
+        &display_pages[settings.cur_page] : nullptr;
+    const int height = (landscape ? DRAW_LCD_V_RES : DRAW_LCD_H_RES) - page_height;
+    static const std::string alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+    int font = page_status_height;
+    // Font sizes are nominal: descenders can extend below them. Fit the actual
+    // glyphs into the status strip so full descriptions aren't cut off.
+    while (draw_set_font(font, alphabet)) {
+        if (draw_text_height(alphabet) <= height &&
+            (!current || draw_text_height(current->description) <= height)) break;
+        --font;
+    }
 
     int y = page_height;
     char wifi[] = "WIFI";
     if (wifi_connected)
         draw_text(0, y, wifi);
 
-    int x = draw_text_width(wifi) + 15;
+    int x = wifi_connected ? draw_text_width(wifi) + 15 : 0;
+    const int right = current ? page_width - draw_text_width(current->letter) - 6 : page_width;
     // show data source
     uint64_t t0 = esp_timer_get_time();
 
     for (int i = 0; i < DATA_SOURCE_COUNT; i++) {
         uint64_t dt = t0 - data_source_time[i];
         if (data_source_time[i] && dt < 5000000ULL) {
+            const int width = draw_text_width(source_name[i]);
+            if (x + width > right) continue;
             draw_text(x, y, source_name[i]);
-            x += draw_text_width(source_name[i]) + 5;
+            x += width + 5;
             //if (i == WIFI_NMEA_DATA)
             //draw_text(x, y, get_wifi_data_str());
         }
     }
 
-    // show page letter
-    const std::string &letter = display_pages[cur_page()].name;
-    int w = draw_text_width(letter);
-
-    draw_text(page_width - w - 1, y, letter);
+    if (!current) return;
+    const std::string &label = draw_text_width(current->description) <= page_width-x-1 ?
+        current->description : current->letter;
+    draw_text(page_width - draw_text_width(label) - 1, y, label);
 }
 
 #ifdef __linux__
 display *display_render_widget_for_test(size_t index, const std::vector<size_t> &path)
 {
-    display *item = pages.at(index);
+    display *item = index < reference_pages.size() ? reference_pages.at(index) : pages.at(index-reference_pages.size());
     for (size_t cell : path) {
         auto *grid = dynamic_cast<grid_display *>(item);
         if (!grid || cell >= grid->items.size()) throw std::runtime_error("Invalid widget path");
@@ -2585,10 +2672,10 @@ display *display_render_widget_for_test(size_t index, const std::vector<size_t> 
 
 void display_render_page_for_test(size_t index, bool mask_status)
 {
-    if (index >= pages.size()) throw std::runtime_error("Invalid comparison page");
-    settings.cur_page = index;
+    page *view = index < reference_pages.size() ? reference_pages.at(index) : pages.at(index-reference_pages.size());
+    settings.cur_page = index < reference_pages.size() ? int(index) : int(index-reference_pages.size());
     draw_clear(true); draw_color(WHITE);
-    pages[index]->render();
+    view->render();
     if (settings.show_status) {
         render_status();
         if (mask_status) {
@@ -2615,14 +2702,17 @@ void data_timeout() {
 }
 
 void display_poll() {
+    const bool resize = layout_show_status != settings.show_status;
+    if (resize) display_page_size();
     if (dashboard_revision != dashboard_layout_revision()) reload_dashboard_pages();
-    static std::string previous_enabled, previous_disabled;
-    if (previous_enabled != settings.enabled_pages || previous_disabled != settings.disabled_dashboard_pages) {
-        previous_enabled = settings.enabled_pages;
-        previous_disabled = settings.disabled_dashboard_pages;
+    else if (resize) refit_dashboard_pages();
+    static std::string previous_enabled;
+    if (previous_enabled != settings.enabled_dashboard_pages) {
+        previous_enabled = settings.enabled_dashboard_pages;
         std::lock_guard<std::mutex> guard(pages_mutex);
         for (auto &p : display_pages) p.enabled = page_enabled(p);
     }
+    if (!in_menu) display_change_page(0);
 #ifdef __linux__
     if (!host_options.render_display) {
         // Data expiry and history gaps still matter without an LCD renderer.
@@ -2630,7 +2720,6 @@ void display_poll() {
         return;
     }
 #endif
-    if (!in_menu) display_change_page(0);
     if (!display_on)
         return;
 
@@ -2726,8 +2815,14 @@ void display_poll() {
 
     if (in_menu)
         menu_render();
-    else
+    else if (settings.cur_page >= 0)
         pages[cur_page()]->render();
+    else {
+        const std::string message = "No dashboard pages enabled";
+        int font = hardware_is_rgb() ? 30 : 13;
+        while (draw_set_font(font) && draw_text_width(message) > page_width-4 && font>8) --font;
+        draw_text(std::max(0,(page_width-draw_text_width(message))/2), (page_height-font)/2, message);
+    }
 
     if (settings.show_status)
         render_status();

@@ -164,12 +164,18 @@ with tempfile.TemporaryDirectory(prefix="pypilot-linux-check.") as directory:
         time.sleep(.08)
         os.write(master, b"A\r")
         wait_for(lambda: output_lines().count(b"6") >= 2 and transcript.endswith(b"> "))
+        os.write(master, b"dashboard\rdashboard A disable\rdashboard A\rdashboard_layout\rget cur_page\r")
+        wait_for(lambda: b"0" in output_lines() and transcript.endswith(b"> "))
+        require(b"A Wind gauges with stats" in output_lines() and b"Z Sailing" in output_lines(),
+                "Dashboard listing lost its letter/descriptions in the terminal")
+        require(b"command not found, try 'help'" in output_lines(),
+                "The interactive geometry dump was not removed")
         os.write(master, b"\x03")
         process.wait(timeout=3)
         require(process.returncode == 0, repr(bytes(transcript)))
     require(termios.tcgetattr(slave) == original, "Terminal attributes were not restored")
     os.close(master)
     os.close(slave)
-    print("PASS terminal: asynchronous CRLF output, completion, history, split keys, Ctrl-C and restoration")
+    print("PASS terminal: asynchronous CRLF output, completion, history, dashboard commands, split keys, Ctrl-C and restoration")
 
 print("All Linux integration checks passed.")

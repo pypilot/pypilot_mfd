@@ -59,10 +59,11 @@ void display_items(std::list<display_item_e> &items);
 std::string display_get_item_label(display_item_e item);
 
 struct page_info {
-    page_info(const std::string &n, const std::string &d, const std::string &id = "")
-        : name(n), description(d), dashboard_id(id), enabled(false) {}
-    std::string name;
+    page_info(const std::string &n, const std::string &d, const std::string &id = "", const std::string &l = "")
+        : name(n), description(d), dashboard_id(id), letter(l), enabled(false) {}
+    std::string name; // Legacy numeric enabled_pages key; stable letters are shown to users.
     std::string description, dashboard_id;
+    std::string letter;
     bool enabled;
 };
 
@@ -130,7 +131,10 @@ std::unique_ptr<display> display_make_widget(const std::string &type, display_it
 extern route_info_t route_info;
 
 std::vector<page_info> display_get_pages();
-bool display_select_dashboard(const std::string &id);
+bool display_select_dashboard(const std::string &id, bool enable = false);
+bool display_disable_dashboard(const std::string &id);
+// Called on the main/display task after console edits, including command bursts.
+void display_refresh_dashboard_pages();
 std::string display_dashboard_geometry();
 extern bool landscape;
 extern int page_width, page_height;

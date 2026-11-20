@@ -92,51 +92,50 @@ int main()
     settings.wifi_channel = 1;
     settings_load();
     assert(settings.wifi_channel == 11); // recover the valid backup
-    // Legacy letter selections acquire enabled dashboard numbers. Console and
-    // web edits use the same setting; persisted IDs survive page reordering.
-    settings_dashboard_pages({"one", "two", "three"});
-    assert(settings_get_string("enabled_pages", value) && value == "ABCD123");
-    assert(settings_set_value("enabled_pages", "AB13"));
-    assert(settings.disabled_dashboard_pages == "two");
-    assert(settings_set_value("wifi_channel", "6"));
-    assert(settings_get_string("enabled_pages", value) && value == "AB13");
-    settings_dashboard_pages({"three", "one", "two"});
-    assert(settings_get_string("enabled_pages", value) && value == "AB12");
-    settings_store(); settings_load();
-    assert(settings.enabled_pages == "AB12" && settings.disabled_dashboard_pages == "two");
-    assert(settings_set_value("disabled_dashboard_pages", "one"));
-    assert(settings_get_string("enabled_pages", value) && value == "AB13");
-    legacy.Parse(R"({"enabled_pages":"AB","disabled_dashboard_pages":"two"})");
-    settings_read(legacy);
-    assert(settings.enabled_pages == "AB12");
-    settings_dashboard_pages({"three", "one", "two", "four"});
-    assert(settings.enabled_pages == "AB124");
-    assert(settings_set_value("enabled_pages", "A"));
-    settings_store(); settings_load();
-    assert(settings_get_string("enabled_pages", value) && value == "A");
-    legacy.Parse(R"({"enabled_pages":"2"})");
-    settings_read(legacy);
-    assert(settings.enabled_pages == "2" && settings.disabled_dashboard_pages == "four three two");
-    assert(settings_set_value("enabled_pages", ""));
-    assert(settings_get_string("enabled_pages", value) && value.empty());
-    // Multi-digit dashboard numbers must not alias page 1 or native letters.
-    std::vector<std::string> many;
-    for (int i=1;i<=28;++i) many.push_back("dashboard_"+std::to_string(i));
-    settings_dashboard_pages(many);
-    assert(settings_set_value("enabled_pages", "AC,1,12,28"));
-    assert(settings.enabled_pages == "AC,1,12,28");
-    assert(settings_page_enabled("A") && settings_page_enabled("1") && settings_page_enabled("12"));
-    assert(!settings_page_enabled("2") && !settings_page_enabled("B"));
-    assert(settings_set_value("enabled_pages", "12"));
-    assert(settings_page_enabled("12") && !settings_page_enabled("1") && !settings_page_enabled("2"));
-    assert(settings_set_value("enabled_pages", "A4")); // legacy compact mixed selection
-    assert(settings.enabled_pages == "A,4");
-    assert(settings_set_value("enabled_pages", "B 2 28"));
-    assert(settings.enabled_pages == "B,2,28");
-    settings_store(); settings_load();
-    assert(settings.enabled_pages == "B,2,28");
-    std::reverse(many.begin(),many.end());settings_dashboard_pages(many);
-    assert(settings.enabled_pages == "B,1,27"); // stable IDs follow the reordered pages
+    // A legacy selection can be backed up before the LCD catalog is known.
+    legacy.Parse(R"({"enabled_pages":"13","disabled_dashboard_pages":"two"})");
+    settings_read(legacy);settings_store();settings_load();
+    settings_dashboard_pages({"one","two","three"},{"A","AA","AB"});
+    assert(settings.enabled_dashboard_pages=="A,AB");
+    assert(settings_dashboard_disabled()=="two");
+    assert(settings_set_value("enabled_dashboard_pages","aa, a"));
+    assert(settings.enabled_dashboard_pages=="A,AA");
+    assert(settings_page_enabled("A") && settings_page_enabled("AA") && !settings_page_enabled("AB"));
+    assert(!settings_set_value("enabled_dashboard_pages","ABC"));
+    assert(!settings_set_value("enabled_dashboard_pages","1"));
+    assert(!settings_set_value("enabled_dashboard_pages","Z"));
+    assert(settings.enabled_dashboard_pages=="A,AA");
+    assert(!settings_get_string("enabled_pages",value));
+    assert(!settings_get_string("disabled_dashboard_pages",value));
+    assert(!settings_get_string("dashboard_navigation_v2",value));
+
+    // Internal IDs retain custom-page choices when their letter changes.
+    settings_dashboard_pages({"one","three","two"},{"A","AA","AB"});
+    assert(settings.enabled_dashboard_pages=="A,AB" && settings_dashboard_disabled()=="three");
+    settings_store();settings_load();
+    assert(settings.enabled_dashboard_pages=="A,AB");
+    settings_dashboard_pages({"one","three","two","four"},{"A","AA","AB","AC"});
+    assert(settings.enabled_dashboard_pages=="A,AB,AC"); // New pages start enabled.
+    assert(settings_set_value("enabled_dashboard_pages","none"));
+    settings_store();settings_load();assert(settings.enabled_dashboard_pages.empty());
+    assert(settings_set_value("enabled_dashboard_pages","*"));
+    assert(settings.enabled_dashboard_pages=="A,AA,AB,AC");
+
+    legacy.Parse(R"({"enabled_pages":"2,4"})");settings_read(legacy);
+    assert(settings.enabled_dashboard_pages=="AA,AC");
+    legacy.Parse(R"({"enabled_pages":"A13"})");settings_read(legacy);
+    assert(settings.enabled_dashboard_pages=="A,AB");
+    legacy.Parse(R"({"enabled_pages":"A","disabled_dashboard_pages":"one four"})");settings_read(legacy);
+    assert(settings.enabled_dashboard_pages=="AA,AB"); // Old IDs take precedence.
+    legacy.Parse(R"({"enabled_dashboard_pages":"AC","disabled_dashboard_pages":"four"})");settings_read(legacy);
+    assert(settings.enabled_dashboard_pages=="AC"); // New field takes precedence.
+    legacy.Parse(R"({"enabled_dashboard_pages":"invalid!"})");settings_read(legacy);
+    assert(settings.enabled_dashboard_pages=="AC");
+    settings_store();settings_load();
+    assert(settings.enabled_dashboard_pages=="AC");
+    auto final_keys=settings_keys();
+    assert(final_keys.count("enabled_dashboard_pages") && !final_keys.count("enabled_pages") &&
+           !final_keys.count("disabled_dashboard_pages") && !final_keys.count("dashboard_navigation_v2"));
 
     remove("settings.json");
     remove("settings.json.bak");

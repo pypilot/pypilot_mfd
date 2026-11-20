@@ -46,7 +46,7 @@ def position(mmsi,latitude,course,speed=10):
 with tempfile.TemporaryDirectory(prefix='mfd-dashboard-ais-') as directory:
     for mode,demo in [('rgb',True),('mono',True),('rgb',False)]:
         root=Path(directory)/f'{mode}-{demo}';root.mkdir()
-        config=dict(version=1,pages=[copy.deepcopy(preset)])
+        config=dict(version=2,pages=[copy.deepcopy(preset)])
         (root/'dashboard.json').write_text(json.dumps(config))
         (root/'settings.json').write_text(json.dumps(dict(magic='3A61CF00',input_usb=True,
             input_pypilot=False,pypilot_addr='',input_signalk=False,output_signalk=False,
@@ -100,11 +100,11 @@ with tempfile.TemporaryDirectory(prefix='mfd-dashboard-ais-') as directory:
             reset=receive(w,lambda m:m.get('ais',{}).get('reset'))['ais'];assert len(reset['targets'])==4
             state=get()
             for invalid in [dict(range_nm=3),dict(range_nm='1'),dict(item='wind_speed')]:
-                bad=copy.deepcopy(config);bad['pages'][0]['widgets']['ais'].update(invalid)
+                bad=copy.deepcopy(config);next(w for w in bad['pages'][0]['widgets'].values() if w['type']=='ais').update(invalid)
                 w.send(json.dumps(dict(op='save',epoch=state['epoch'],revision=state['revision'],config=bad)))
                 message=json.loads(w.recv())
                 while 'error' not in message:message=json.loads(w.recv())
-            config['pages'][0]['widgets']['ais']['range_nm']=10
+            next(w for w in config['pages'][0]['widgets'].values() if w['type']=='ais')['range_nm']=10
             w.send(json.dumps(dict(op='save',epoch=state['epoch'],revision=state['revision'],config=config)))
             receive(w,lambda m:m.get('saved'))
             assert get()['config']==config and json.loads((root/'dashboard.json').read_text())==config
@@ -122,7 +122,7 @@ with tempfile.TemporaryDirectory(prefix='mfd-ais-native-') as directory:
             images=[]
             for dashboard in [False,True]:
                 root=Path(directory)/f'{mode}-{rotation}-{dashboard}';root.mkdir()
-                (root/'dashboard.json').write_text(json.dumps(dict(version=1,pages=[preset])))
+                (root/'dashboard.json').write_text(json.dumps(dict(version=2,pages=[preset])))
                 (root/'settings.json').write_text(json.dumps(dict(magic='3A61CF00',input_usb=True,
                     enabled_pages='V1',disabled_dashboard_pages='',show_status=False,cur_page=21,mirror=0)))
                 args=[binary,'--headless','--'+mode,'--rotation',str(rotation),'--no-network','--no-web',

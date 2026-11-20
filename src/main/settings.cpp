@@ -55,77 +55,134 @@ uint8_t hw_version;
 #ifdef CONFIG_IDF_TARGET_ESP32S3
 namespace {
 std::mutex dashboard_pages_mutex;
-std::vector<std::string> dashboard_page_ids;
-bool dashboard_pages_ready, dashboard_selection_pending;
+std::vector<std::string> dashboard_page_ids, dashboard_letters;
+std::set<std::string> enabled_dashboard_ids;
+bool dashboard_pages_ready;
+enum class page_selection_kind { none, letters, legacy_numbers, legacy_disabled, legacy_letters };
+page_selection_kind pending_selection = page_selection_kind::letters;
+std::string pending_page_selection = "*";
 
-// Accept compact legacy selections (AB13), and unambiguous lists (AB,1,12).
-// With more than nine dashboards a bare number is a single dashboard index.
-std::set<std::string> parse_page_selection(const std::string &selection)
+bool parse_page_letters(const std::string &selection, std::set<std::string> &letters)
 {
-    std::set<std::string> result;
-    const bool separated = selection.find_first_of(", \t\r\n") != std::string::npos;
-    std::string input = selection;
-    std::replace(input.begin(), input.end(), ',', ' ');
+    std::string input=selection;
+    for (auto &c:input) {
+        if (c==',') c=' ';
+        else if (c>='a' && c<='z') c-='a'-'A';
+    }
+    if (input=="*" || input=="ALL") { letters.insert("*"); return true; }
+    if (input=="NONE") return true;
     std::istringstream stream(input);
-    for (std::string token; stream >> token;) {
-        bool numeric = std::all_of(token.begin(), token.end(), [](char c) { return c >= '0' && c <= '9'; });
-        if (numeric && (separated || dashboard_page_ids.size() > 9)) {
-            unsigned number = 0;
-            for (char c : token) { number = number*10 + c-'0'; if (number > dashboard_max_pages) break; }
-            if (number && number <= dashboard_max_pages) result.insert(std::to_string(number));
-        } else {
-            for (char c : token)
-                if ((c >= 'A' && c <= 'Y') || (c >= '1' && c <= '9')) result.insert(std::string(1,c));
-        }
+    for (std::string token;stream>>token;) {
+        if (token.size()>2 || !std::all_of(token.begin(),token.end(),[](char c){return c>='A' && c<='Z';})) return false;
+        letters.insert(token);
+    }
+    return true;
+}
+
+std::set<unsigned> legacy_page_numbers(const std::string &selection)
+{
+    std::set<unsigned> result;
+    const bool separated=selection.find_first_of(", \t\r\n")!=std::string::npos;
+    std::string input=selection; std::replace(input.begin(),input.end(),',',' ');
+    std::istringstream stream(input);
+    for (std::string token;stream>>token;) {
+        const bool numeric=std::all_of(token.begin(),token.end(),[](char c){return c>='0' && c<='9';});
+        if (numeric && (separated || dashboard_page_ids.size()>9)) {
+            unsigned number=0;
+            for(char c:token) { number=number*10+c-'0'; if(number>dashboard_max_pages) break; }
+            if(number && number<=dashboard_max_pages) result.insert(number);
+        } else for(char c:token) if(c>='1' && c<='9') result.insert(c-'0');
     }
     return result;
 }
 
-// enabled_pages is the public letter/number selection. The saved IDs retain
-// dashboard choices across reordering and let newly added pages start enabled.
 void sync_page_selection()
 {
     if (!dashboard_pages_ready) return;
-    const auto selected = parse_page_selection(settings.enabled_pages);
+    if (pending_selection!=page_selection_kind::none) {
+        std::set<std::string> selected;
+        if (pending_selection==page_selection_kind::letters) parse_page_letters(pending_page_selection,selected);
+        else if (pending_selection==page_selection_kind::legacy_disabled) {
+            std::istringstream stream(pending_page_selection);
+            for(std::string id;stream>>id;) selected.insert(id);
+        } else if (pending_selection==page_selection_kind::legacy_letters)
+            for(char c:pending_page_selection) if(c>='A' && c<='Z') selected.insert(std::string(1,c));
+        const auto numbers=pending_selection==page_selection_kind::legacy_numbers ?
+            legacy_page_numbers(pending_page_selection) : std::set<unsigned>{};
+        enabled_dashboard_ids.clear();
+        for(size_t i=0;i<dashboard_page_ids.size();++i) {
+            bool enabled=pending_selection==page_selection_kind::legacy_disabled ? !selected.count(dashboard_page_ids[i]) :
+                pending_selection==page_selection_kind::legacy_numbers ? numbers.count(i+1) :
+                selected.count("*") || selected.count(dashboard_letters[i]);
+            if(enabled) enabled_dashboard_ids.insert(dashboard_page_ids[i]);
+        }
+        pending_selection=page_selection_kind::none;
+        pending_page_selection.clear();
+    }
+    std::vector<std::string> enabled;
+    for(size_t i=0;i<dashboard_page_ids.size();++i)
+        if(enabled_dashboard_ids.count(dashboard_page_ids[i])) enabled.push_back(dashboard_letters[i]);
+    std::sort(enabled.begin(),enabled.end(),[](const auto &a,const auto &b){
+        return a.size()!=b.size() ? a.size()<b.size() : a<b;
+    });
+    settings.enabled_dashboard_pages.clear();
+    for(const auto &letter:enabled) {
+        if(!settings.enabled_dashboard_pages.empty()) settings.enabled_dashboard_pages+=',';
+        settings.enabled_dashboard_pages+=letter;
+    }
+}
+}
+
+bool settings_page_enabled(const std::string &letter)
+{
+    std::lock_guard<std::mutex> guard(dashboard_pages_mutex);
+    for(size_t i=0;i<dashboard_letters.size();++i)
+        if(dashboard_letters[i]==letter) return enabled_dashboard_ids.count(dashboard_page_ids[i]);
+    return false;
+}
+
+// Web clients use IDs to refer to pages while editing. This is derived state,
+// not another setting stored alongside the human-readable letter selection.
+std::string settings_dashboard_disabled()
+{
+    std::lock_guard<std::mutex> guard(dashboard_pages_mutex);
     std::set<std::string> disabled;
-    std::istringstream input(settings.disabled_dashboard_pages);
-    for (std::string id; input >> id;) disabled.insert(id);
-    if (dashboard_selection_pending) {
-        for (size_t i = 0; i < dashboard_page_ids.size(); ++i) {
-            const auto &id = dashboard_page_ids[i];
-            if (selected.count(std::to_string(i+1))) disabled.erase(id);
-            else disabled.insert(id);
-        }
-        settings.disabled_dashboard_pages.clear();
-        for (const auto &id : disabled) {
-            if (!settings.disabled_dashboard_pages.empty()) settings.disabled_dashboard_pages += ' ';
-            settings.disabled_dashboard_pages += id;
-        }
-        dashboard_selection_pending = false;
-    }
-    auto &enabled = settings.enabled_pages;
-    enabled.clear();
-    for (char c = 'A'; c <= 'Y'; ++c)
-        if (selected.count(std::string(1,c))) enabled += c;
-    for (size_t i = 0; i < dashboard_page_ids.size(); ++i) {
-        if (disabled.count(dashboard_page_ids[i])) continue;
-        if (dashboard_page_ids.size() > 9 && !enabled.empty()) enabled += ',';
-        enabled += std::to_string(i+1);
-    }
-}
+    for(const auto &id:dashboard_page_ids) if(!enabled_dashboard_ids.count(id)) disabled.insert(id);
+    std::string result;
+    for(const auto &id:disabled) { if(!result.empty()) result+=' ';result+=id; }
+    return result;
 }
 
-bool settings_page_enabled(const std::string &name)
+void settings_dashboard_enable(const std::string &id, bool enabled)
 {
     std::lock_guard<std::mutex> guard(dashboard_pages_mutex);
-    return parse_page_selection(settings.enabled_pages).count(name);
+    if(std::find(dashboard_page_ids.begin(),dashboard_page_ids.end(),id)==dashboard_page_ids.end()) return;
+    if(enabled) enabled_dashboard_ids.insert(id); else enabled_dashboard_ids.erase(id);
+    sync_page_selection();
 }
 
-void settings_dashboard_pages(const std::vector<std::string> &ids)
+void settings_select_pages(const std::string &letters)
 {
     std::lock_guard<std::mutex> guard(dashboard_pages_mutex);
-    dashboard_page_ids = ids;
-    dashboard_pages_ready = true;
+    std::set<std::string> parsed;
+    if(!parse_page_letters(letters,parsed)) return;
+    pending_selection=page_selection_kind::letters;
+    pending_page_selection=letters;
+    settings.enabled_dashboard_pages=letters;
+    sync_page_selection();
+}
+
+void settings_dashboard_pages(const std::vector<std::string> &ids, const std::vector<std::string> &letters)
+{
+    std::lock_guard<std::mutex> guard(dashboard_pages_mutex);
+    if(ids.size()!=letters.size()) return;
+    if(dashboard_pages_ready && pending_selection==page_selection_kind::none) {
+        for(const auto &id:ids)
+            if(std::find(dashboard_page_ids.begin(),dashboard_page_ids.end(),id)==dashboard_page_ids.end()) enabled_dashboard_ids.insert(id);
+        for(auto it=enabled_dashboard_ids.begin();it!=enabled_dashboard_ids.end();)
+            if(std::find(ids.begin(),ids.end(),*it)==ids.end()) it=enabled_dashboard_ids.erase(it);else ++it;
+    }
+    dashboard_page_ids=ids;dashboard_letters=letters;dashboard_pages_ready=true;
     sync_page_selection();
 }
 #endif
@@ -134,6 +191,9 @@ void settings_t::defaults() {
 #define SET_DEFAULT(type, name, def, ...) name = def;
     SETTINGS_FIELDS(SET_DEFAULT)
 #undef SET_DEFAULT
+#ifdef CONFIG_IDF_TARGET_ESP32S3
+    if(this==&settings) settings_select_pages(enabled_dashboard_pages);
+#endif
 }
 
 /* read settings from json document into settings_t
@@ -289,6 +349,7 @@ void settings_read(rapidjson::Document &s)
 #ifdef CONFIG_IDF_TARGET_ESP32S3
     const int previous_host_baud = settings.usb_host_baud_rate;
     const int previous_rs422_baud[] = {settings.rs422_1_baud_rate, settings.rs422_2_baud_rate};
+    const std::string previous_page_selection = settings.enabled_dashboard_pages;
 #endif
 #define VISIT_FIELD(type, name, def, ...)        \
     if(s.HasMember(#name))                       \
@@ -297,14 +358,25 @@ void settings_read(rapidjson::Document &s)
 #undef VISIT_FIELD
 
 #ifdef CONFIG_IDF_TARGET_ESP32S3
-    if (s.HasMember("enabled_pages") || s.HasMember("disabled_dashboard_pages")) {
+    if (s.HasMember("enabled_dashboard_pages") && s["enabled_dashboard_pages"].IsString()) {
         std::lock_guard<std::mutex> guard(dashboard_pages_mutex);
-        // Full saved settings (and older web clients) carry the stable IDs.
-        // A public enabled_pages edit instead selects the current numbers.
-        // Letter-only legacy files still enable new dashboard pages.
-        dashboard_selection_pending = s.HasMember("enabled_pages") &&
-            !s.HasMember("disabled_dashboard_pages") &&
-            (dashboard_pages_ready || settings.enabled_pages.find_first_of("123456789") != std::string::npos);
+        std::set<std::string> letters;
+        if(parse_page_letters(settings.enabled_dashboard_pages,letters)) {
+            pending_selection=page_selection_kind::letters;
+            pending_page_selection=settings.enabled_dashboard_pages;
+            settings.dashboard_navigation_v2=true; // New files use dashboard-only indexes.
+            sync_page_selection();
+        } else settings.enabled_dashboard_pages=previous_page_selection;
+    } else if(s.HasMember("disabled_dashboard_pages") && s["disabled_dashboard_pages"].IsString()) {
+        std::lock_guard<std::mutex> guard(dashboard_pages_mutex);
+        pending_selection=page_selection_kind::legacy_disabled;
+        pending_page_selection=s["disabled_dashboard_pages"].GetString();
+        sync_page_selection();
+    } else if(s.HasMember("enabled_pages") && s["enabled_pages"].IsString()) {
+        std::lock_guard<std::mutex> guard(dashboard_pages_mutex);
+        pending_page_selection=s["enabled_pages"].GetString();
+        pending_selection=pending_page_selection.empty() || pending_page_selection.find_first_of("0123456789")!=std::string::npos ?
+            page_selection_kind::legacy_numbers : page_selection_kind::legacy_letters;
         sync_page_selection();
     }
 #endif
@@ -387,6 +459,21 @@ static void write_field(OutputSources x, PrettyWriter &w)
 /* return stringbuffer wtih complete */
 rapidjson::StringBuffer settings_json()
 {
+    // A backup can be written before the LCD catalog is registered. Retain an
+    // unresolved legacy selection until its IDs/numbers can be mapped safely.
+    bool legacy_pending=false;
+    std::string legacy_key, legacy_selection;
+#ifdef CONFIG_IDF_TARGET_ESP32S3
+    {
+        std::lock_guard<std::mutex> guard(dashboard_pages_mutex);
+        legacy_pending=!dashboard_pages_ready && pending_selection!=page_selection_kind::none &&
+            pending_selection!=page_selection_kind::letters;
+        if(legacy_pending) {
+            legacy_key=pending_selection==page_selection_kind::legacy_disabled ? "disabled_dashboard_pages" : "enabled_pages";
+            legacy_selection=pending_page_selection;
+        }
+    }
+#endif
     rapidjson::StringBuffer s;
     PrettyWriter w(s);
     w.SetMaxDecimalPlaces(6);
@@ -397,12 +484,18 @@ rapidjson::StringBuffer settings_json()
     w.String(MAGIC);
 
 #define VISIT_FIELD(type, name, def, ...)            \
-        if(strcmp(#name, "signalk_token")) {        \
+        if(strcmp(#name, "signalk_token") && strcmp(#name, "dashboard_navigation_v2") && \
+           (!legacy_pending || strcmp(#name, "enabled_dashboard_pages"))) { \
             w.Key(#name);                          \
             write_field(settings.name, w);         \
         }
     SETTINGS_FIELDS(VISIT_FIELD)
 #undef VISIT_FIELD
+
+    if(legacy_pending) { w.Key(legacy_key.c_str());w.String(legacy_selection.c_str()); }
+#ifdef CONFIG_IDF_TARGET_ESP32S3
+    if(legacy_pending) { w.Key("dashboard_navigation_v2");w.Bool(settings.dashboard_navigation_v2); }
+#endif
 
     // transmitters
     w.Key("transmitters");
@@ -493,13 +586,7 @@ void settings_reset() {
         ESP_LOGW(TAG, "failed to remove: %s", filename.c_str());
 
     settings.defaults();
-#ifdef CONFIG_IDF_TARGET_ESP32S3
-    {
-        std::lock_guard<std::mutex> guard(dashboard_pages_mutex);
-        dashboard_selection_pending = false;
-        sync_page_selection();
-    }
-#endif
+
     settings_store();
 }
 
@@ -703,10 +790,16 @@ bool settings_set_value(const std::string &key, const std::string &value) {
         return false;
 #endif
 
-    // Only the edited page setting is authoritative; the other member in this
-    // full snapshot describes the old selection.
-    if (key == "enabled_pages") s.RemoveMember("disabled_dashboard_pages");
-    else if (key == "disabled_dashboard_pages") s.RemoveMember("enabled_pages");
+#ifdef CONFIG_IDF_TARGET_ESP32S3
+    if(key=="enabled_dashboard_pages") {
+        std::lock_guard<std::mutex> guard(dashboard_pages_mutex);
+        std::set<std::string> letters;
+        if(!parse_page_letters(value,letters)) return false;
+        if(dashboard_pages_ready && !letters.count("*"))
+            for(const auto &letter:letters)
+                if(std::find(dashboard_letters.begin(),dashboard_letters.end(),letter)==dashboard_letters.end()) return false;
+    }
+#endif
     settings_read(s); // put it back in settings
 
     // now read back into document, validating fields

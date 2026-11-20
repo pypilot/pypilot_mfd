@@ -63,7 +63,8 @@ NativeValue native_widget(display *d, NativeAllocator &a, std::string &base) {
          type=="pypilot"?field:type+"_"+field;
     result.AddMember("type",native_string(type,a),a);
     result.AddMember("item",native_string(field,a),a);
-    if (!label.empty()) result.AddMember("label",native_string(label,a),a);
+    // The widget's native default supplies its label. Keep only real overrides.
+    if (!label.empty() && label != dashboard_default_label(result)) result.AddMember("label",native_string(label,a),a);
     return result;
 }
 double native_fraction(int value,int total) {
@@ -74,7 +75,7 @@ double native_fraction(int value,int total) {
 NativeValue native_node(display *d, NativeValue &widgets, NativeAllocator &a,
                         std::map<std::string,int> &counts, bool root=false) {
     NativeValue node(rapidjson::kObjectType);
-    node.AddMember("fill",d->expanding,a);
+    if (d->expanding) node.AddMember("fill",true,a);
     if (!root) {
         if (d->w) node.AddMember("width",native_fraction(d->w,page_width),a);
         if (d->h) node.AddMember("height",native_fraction(d->h,page_height),a);
@@ -97,7 +98,7 @@ NativeValue native_node(display *d, NativeValue &widgets, NativeAllocator &a,
 }
 void reset_native_pages() {
     native_page_definitions.SetObject();auto &a=native_page_definitions.GetAllocator();
-    native_page_definitions.AddMember("version",1,a);
+    native_page_definitions.AddMember("version",2,a);
     native_page_definitions.AddMember("pages",NativeValue(rapidjson::kArrayType),a);
 }
 void capture_native_page(page *p,char letter) {
@@ -108,7 +109,7 @@ void capture_native_page(page *p,char letter) {
     auto grid=native_node(p,widgets,a,counts,true);
     layouts.AddMember(NativeValue(landscape?"landscape":"portrait",a),grid,a);
     definition.AddMember("id",native_string("display_"+std::string(1,char(letter-'A'+'a')),a),a);
-    definition.AddMember("name",native_string("Display "+std::string(1,letter),a),a);
+    definition.AddMember("name",native_string(p->description.substr(0,p->description.find_last_not_of(" \t\r\n")+1),a),a);
     definition.AddMember("widgets",widgets,a);definition.AddMember("layouts",layouts,a);
     native_page_definitions["pages"].PushBack(definition,a);
 }

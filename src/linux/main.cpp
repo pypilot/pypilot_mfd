@@ -44,7 +44,7 @@ static void usage()
          "  --run-for SECONDS    Exit after this duration\n"
          "  --frames NUMBER      Exit after this many rendered UI frames\n"
          "  --screenshot FILE    Save the final native-resolution image as PPM\n"
-         "  --dashboard-page ID  Start on a saved dashboard page (e.g. sailing)\n"
+         "  --dashboard-page LETTER  Start on an enabled dashboard page (e.g. A or Z)\n"
          "  --dump-dashboard FILE  Save LCD dashboard cell rectangles as JSON\n"
          "  --export-native-pages FILE  Export original page definitions for this orientation\n"
          "  --help               Show this help\n\n"

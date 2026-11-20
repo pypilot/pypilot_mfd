@@ -31,6 +31,7 @@
 #include "usb_host_serial.h"
 #include "rs422_serial.h"
 #include "usb_serial_protocol.h"
+#include "dashboard_layout.h"
 #endif
 #include "nmea.h"
 #include "web.h"
@@ -419,21 +420,74 @@ static void transmitters_completion(const arg_list& args, linenoiseCompletions* 
     }
 }
 
+#ifdef CONFIG_IDF_TARGET_ESP32S3
+static void dashboard_usage()
+{
+    printf("Usage: dashboard [LETTER [disable|restore|delete]]\n"
+           "  dashboard             list pages\n"
+           "  dashboard A           enable and show A\n"
+           "  dashboard A disable   disable A\n"
+           "  dashboard A restore   restore built-in A to its defaults\n"
+           "  dashboard AA delete   delete custom AA\n"
+           "Actions accept unambiguous prefixes: r, del, di (d is ambiguous).\n");
+}
+
 static bool dashboard_exec(arg_list &args)
 {
+    display_refresh_dashboard_pages();
     if (args.size() == 1) {
-        for (const auto &p : display_get_pages())
+        auto pages = display_get_pages();
+        std::sort(pages.begin(), pages.end(), [](const auto &a, const auto &b) {
+            return a.letter.size() != b.letter.size() ? a.letter.size() < b.letter.size() : a.letter < b.letter;
+        });
+        for (const auto &p : pages)
             if (!p.dashboard_id.empty())
-                printf("%s %s: %s%s\n", p.name.c_str(), p.dashboard_id.c_str(), p.description.c_str(),
+                printf("%s %s%s\n", p.letter.c_str(), p.description.c_str(),
                        p.enabled ? "" : " (disabled)");
         return true;
     }
-    if (args.size() == 2 && display_select_dashboard(args[1])) return true;
-    printf("Usage: dashboard [page-id] (page must be enabled in Display settings)\n");
+    if (args.size()==2 && args[1]=="help") { dashboard_usage(); return true; }
+    const char *action = "";
+    if (args.size()==3 && !args[2].empty()) {
+        int matches=0;
+        for (const char *candidate : {"disable", "restore", "delete"})
+            if (std::string(candidate).starts_with(args[2])) { action=candidate; ++matches; }
+        if (matches!=1) { dashboard_usage(); return false; }
+    }
+    if (args.size()==3 && (strcmp(action,"restore")==0 || strcmp(action,"delete")==0)) {
+        std::string result, error;
+        if (dashboard_edit_page(args[1],strcmp(action,"delete")==0,result,error)) {
+            display_refresh_dashboard_pages();
+            printf("%s\n",result.c_str());
+            return true;
+        }
+        printf("%s\n",error.c_str());
+    } else if ((args.size()==2 && display_select_dashboard(args[1],true)) ||
+               (args.size()==3 && strcmp(action,"disable")==0 && display_disable_dashboard(args[1]))) {
+        auto pages=display_get_pages();
+        std::string letter=args[1];
+        for (auto &c:letter) if(c>='a' && c<='z') c-='a'-'A';
+        auto it=std::find_if(pages.begin(),pages.end(),[&](const auto &p){return p.letter==letter;});
+        if (it==pages.end()) it=std::find_if(pages.begin(),pages.end(),[&](const auto &p){return p.dashboard_id==args[1];});
+        if (it!=pages.end()) printf("%s %s %s\n", args.size()==2?"Selected":"Disabled",it->letter.c_str(),it->description.c_str());
+        return true;
+    }
+    dashboard_usage();
     return false;
 }
 
-static void dashboard_geometry() { printf("%s\n", display_dashboard_geometry().c_str()); }
+static void dashboard_completion(const arg_list &args, linenoiseCompletions *lc)
+{
+    for (const auto &p : display_get_pages()) {
+        if (args.size()==1 || (args.size()==2 && p.letter.starts_with(args[1])))
+            linenoiseAddCompletion(lc, ("dashboard "+p.letter).c_str());
+        if (args.size()>=2 && p.letter==args[1])
+            for (const std::string action : {"disable", "restore", "delete"})
+                if (args.size()==2 || (args.size()==3 && action.starts_with(args[2])))
+                    linenoiseAddCompletion(lc, ("dashboard "+p.letter+" "+action).c_str());
+    }
+}
+#endif
 
 struct command {
     const char* cmd;
@@ -444,15 +498,15 @@ struct command {
 };
 
 static void help();
+static bool help_exec(arg_list &args);
 static const command commands[] = {
     {"cpu",    "print cpu info",               cpu_usage,         NULL, NULL},
 #ifdef CONFIG_IDF_TARGET_ESP32S3
     {"display_auto", "automatically enable relevant display pages", display_auto, NULL, NULL},
-    {"dashboard", "list/select LCD dashboard pages", NULL, dashboard_exec, NULL},
-    {"dashboard_layout", "print LCD dashboard cell rectangles as JSON", dashboard_geometry, NULL, NULL},
+    {"dashboard", "list/select, disable, restore or delete dashboard pages", NULL, dashboard_exec, dashboard_completion},
 #endif
     {"get", "show value of setting",           NULL, get_exec, get_completion},
-    {"help",   "print this help message",      help,              NULL, NULL},
+    {"help",   "print help (help COMMAND for details)", NULL, help_exec, NULL},
     {"list", "list settings",                  settings_list,     NULL, NULL},
     {"mem",    "print memory info",            mem,               NULL, NULL},
     {"net",    "print network info",           net,               NULL, NULL},
@@ -478,6 +532,21 @@ static void help() {
     printf("Commands:\n");
     for (const auto& command : commands)
         printf("%s -- %s\n", command.cmd, command.help);
+}
+
+static bool help_exec(arg_list &args)
+{
+    if (args.size()==1) { help(); return true; }
+    if (args.size()==2) {
+#ifdef CONFIG_IDF_TARGET_ESP32S3
+        if (args[1]=="dashboard") { dashboard_usage(); return true; }
+#endif
+        for (const auto &command : commands) if (args[1]==command.cmd) {
+            printf("%s -- %s\n",command.cmd,command.help); return true;
+        }
+    }
+    printf("Usage: help [COMMAND]\n");
+    return false;
 }
 
 bool serial_process_line(const std::string buf) {

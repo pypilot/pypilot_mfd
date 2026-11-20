@@ -18,3 +18,4 @@
 
 /* Spare layout space uses the same background as the instrument canvases. */
 #stage,body:not(.editing) #workspace{background:var(--card)}
+.page-enabled input{width:auto;min-height:0;margin:0}.toolbar button:disabled{cursor:default}

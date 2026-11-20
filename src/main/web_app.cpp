@@ -187,6 +187,7 @@ bool web_apply_message(const std::string &message, std::string &error)
         error = "Expected a JSON settings object";
         return false;
     }
+    if (doc.ObjectEmpty()) return true; // Reading current settings must not rewrite flash.
     if(doc.HasMember("command") && !doc["command"].IsString()) {
         error = "command must be a string";
         return false;
@@ -225,6 +226,7 @@ WebAsset web_asset(std::string path)
 {
     path.resize(path.find('?') == std::string::npos ? path.size() : path.find('?'));
     if(path == "/") path = "/index.html";
+    if(path == "/mfd.html") path = "/display.html"; // Existing bookmarks.
     if(path.empty() || path[0] != '/') return {};
     for(const auto &file : data_files) {
         if(path.compare(1, std::string::npos, file.path)) continue;

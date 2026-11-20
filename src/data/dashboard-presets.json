@@ -1,26 +1,23 @@
 {
   "_copyright": "Copyright (C) 2026 Sean D'Epagnier <seandepagnier@gmail.com>. This Program is free software; you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation; either version 3 of the License, or (at your option) any later version.",
-  "version": 1,
+  "version": 2,
   "pages": [
     {
       "id": "display_a",
-      "name": "Display A",
+      "name": "Wind gauges with stats",
       "widgets": {
-        "wind_wind_angle": {
+        "w0": {
           "type": "wind",
-          "item": "wind_angle",
-          "label": "Wind Angle"
+          "item": "wind_angle"
         },
-        "gauge_wind_speed": {
+        "w1": {
           "type": "gauge",
-          "item": "wind_speed",
-          "label": "Wind Speed"
+          "item": "wind_speed"
         },
-        "stats_wind_speed": {
+        "w2": {
           "range": "5m",
           "type": "stats",
-          "item": "wind_speed",
-          "label": "Wind Speed"
+          "item": "wind_speed"
         }
       },
       "layouts": {
@@ -31,20 +28,18 @@
           "cells": [
             {
               "fill": true,
-              "widget": "wind_wind_angle"
+              "widget": "w0"
             },
             {
-              "fill": false,
               "rows": 2,
               "cols": 1,
               "cells": [
                 {
                   "fill": true,
-                  "widget": "gauge_wind_speed"
+                  "widget": "w1"
                 },
                 {
-                  "fill": false,
-                  "widget": "stats_wind_speed"
+                  "widget": "w2"
                 }
               ]
             }
@@ -57,20 +52,18 @@
           "cells": [
             {
               "fill": true,
-              "widget": "wind_wind_angle"
+              "widget": "w0"
             },
             {
-              "fill": false,
               "rows": 1,
               "cols": 2,
               "cells": [
                 {
                   "fill": true,
-                  "widget": "gauge_wind_speed"
+                  "widget": "w1"
                 },
                 {
-                  "fill": false,
-                  "widget": "stats_wind_speed"
+                  "widget": "w2"
                 }
               ]
             }
@@ -83,20 +76,18 @@
           "cells": [
             {
               "fill": true,
-              "widget": "wind_wind_angle"
+              "widget": "w0"
             },
             {
-              "fill": false,
               "rows": 2,
               "cols": 1,
               "cells": [
                 {
                   "fill": true,
-                  "widget": "gauge_wind_speed"
+                  "widget": "w1"
                 },
                 {
-                  "fill": false,
-                  "widget": "stats_wind_speed"
+                  "widget": "w2"
                 }
               ]
             }
@@ -106,23 +97,20 @@
     },
     {
       "id": "display_b",
-      "name": "Display B",
+      "name": "Wind Speed Gauge",
       "widgets": {
-        "gauge_wind_speed": {
+        "w0": {
           "type": "gauge",
-          "item": "wind_speed",
-          "label": "Wind Speed"
+          "item": "wind_speed"
         },
-        "numeric_wind_angle": {
+        "w1": {
           "type": "numeric",
-          "item": "wind_angle",
-          "label": "Wind Angle"
+          "item": "wind_angle"
         },
-        "stats_wind_speed": {
+        "w2": {
           "range": "5m",
           "type": "stats",
-          "item": "wind_speed",
-          "label": "Wind Speed"
+          "item": "wind_speed"
         }
       },
       "layouts": {
@@ -133,20 +121,17 @@
           "cells": [
             {
               "fill": true,
-              "widget": "gauge_wind_speed"
+              "widget": "w0"
             },
             {
-              "fill": false,
               "rows": 2,
               "cols": 1,
               "cells": [
                 {
-                  "fill": false,
-                  "widget": "numeric_wind_angle"
+                  "widget": "w1"
                 },
                 {
-                  "fill": false,
-                  "widget": "stats_wind_speed"
+                  "widget": "w2"
                 }
               ]
             }
@@ -159,20 +144,17 @@
           "cells": [
             {
               "fill": true,
-              "widget": "gauge_wind_speed"
+              "widget": "w0"
             },
             {
-              "fill": false,
               "rows": 2,
               "cols": 1,
               "cells": [
                 {
-                  "fill": false,
-                  "widget": "numeric_wind_angle"
+                  "widget": "w1"
                 },
                 {
-                  "fill": false,
-                  "widget": "stats_wind_speed"
+                  "widget": "w2"
                 }
               ]
             }
@@ -185,20 +167,17 @@
           "cells": [
             {
               "fill": true,
-              "widget": "gauge_wind_speed"
+              "widget": "w0"
             },
             {
-              "fill": false,
               "rows": 2,
               "cols": 1,
               "cells": [
                 {
-                  "fill": false,
-                  "widget": "numeric_wind_angle"
+                  "widget": "w1"
                 },
                 {
-                  "fill": false,
-                  "widget": "stats_wind_speed"
+                  "widget": "w2"
                 }
               ]
             }
@@ -208,14 +187,13 @@
     },
     {
       "id": "display_c",
-      "name": "Display C",
+      "name": "Wind Speed history",
       "widgets": {
-        "history_wind_speed": {
+        "w0": {
           "range": "5m",
           "orientation": "horizontal",
           "type": "history",
-          "item": "wind_speed",
-          "label": "Wind Speed"
+          "item": "wind_speed"
         }
       },
       "layouts": {
@@ -226,7 +204,7 @@
           "cells": [
             {
               "fill": true,
-              "widget": "history_wind_speed"
+              "widget": "w0"
             }
           ]
         },
@@ -237,7 +215,7 @@
           "cells": [
             {
               "fill": true,
-              "widget": "history_wind_speed"
+              "widget": "w0"
             }
           ]
         },
@@ -248,7 +226,7 @@
           "cells": [
             {
               "fill": true,
-              "widget": "history_wind_speed"
+              "widget": "w0"
             }
           ]
         }
@@ -256,42 +234,35 @@
     },
     {
       "id": "display_d",
-      "name": "Display D",
+      "name": "Wind gauges with weather text",
       "widgets": {
-        "wind_wind_angle": {
+        "w0": {
           "type": "wind",
-          "item": "wind_angle",
-          "label": "Wind Angle"
+          "item": "wind_angle"
         },
-        "gauge_wind_speed": {
+        "w1": {
           "type": "gauge",
-          "item": "wind_speed",
-          "label": "Wind Speed"
+          "item": "wind_speed"
         },
-        "numeric_pressure": {
+        "w2": {
           "type": "numeric",
-          "item": "pressure",
-          "label": "Baro Pressure"
+          "item": "pressure"
         },
-        "numeric_air_temperature": {
+        "w3": {
           "type": "numeric",
-          "item": "air_temperature",
-          "label": "Air Temp"
+          "item": "air_temperature"
         },
-        "numeric_humidity": {
+        "w4": {
           "type": "numeric",
-          "item": "humidity",
-          "label": "Rel Humidity"
+          "item": "humidity"
         },
-        "numeric_battery_voltage": {
+        "w5": {
           "type": "numeric",
-          "item": "battery_voltage",
-          "label": "Battery Voltage"
+          "item": "battery_voltage"
         },
-        "numeric_air_quality": {
+        "w6": {
           "type": "numeric",
-          "item": "air_quality",
-          "label": "Air Quality"
+          "item": "air_quality"
         }
       },
       "layouts": {
@@ -307,23 +278,21 @@
               "cells": [
                 {
                   "fill": true,
-                  "widget": "wind_wind_angle"
+                  "widget": "w0"
                 },
                 {
                   "fill": true,
-                  "widget": "gauge_wind_speed"
+                  "widget": "w1"
                 }
               ]
             },
             {
-              "fill": false,
               "rows": 1,
               "cols": 2,
               "cells": [
                 {
-                  "fill": false,
                   "width": 0.3333333333333333,
-                  "widget": "numeric_pressure"
+                  "widget": "w2"
                 },
                 {
                   "fill": true,
@@ -331,20 +300,16 @@
                   "cols": 2,
                   "cells": [
                     {
-                      "fill": false,
-                      "widget": "numeric_air_temperature"
+                      "widget": "w3"
                     },
                     {
-                      "fill": false,
-                      "widget": "numeric_humidity"
+                      "widget": "w4"
                     },
                     {
-                      "fill": false,
-                      "widget": "numeric_battery_voltage"
+                      "widget": "w5"
                     },
                     {
-                      "fill": false,
-                      "widget": "numeric_air_quality"
+                      "widget": "w6"
                     }
                   ]
                 }
@@ -364,34 +329,29 @@
               "cells": [
                 {
                   "fill": true,
-                  "widget": "wind_wind_angle"
+                  "widget": "w0"
                 },
                 {
                   "fill": true,
-                  "widget": "gauge_wind_speed"
+                  "widget": "w1"
                 }
               ]
             },
             {
-              "fill": false,
               "rows": 4,
               "cols": 1,
               "cells": [
                 {
-                  "fill": false,
-                  "widget": "numeric_air_temperature"
+                  "widget": "w3"
                 },
                 {
-                  "fill": false,
-                  "widget": "numeric_humidity"
+                  "widget": "w4"
                 },
                 {
-                  "fill": false,
-                  "widget": "numeric_battery_voltage"
+                  "widget": "w5"
                 },
                 {
-                  "fill": false,
-                  "widget": "numeric_air_quality"
+                  "widget": "w6"
                 }
               ]
             }
@@ -409,23 +369,21 @@
               "cells": [
                 {
                   "fill": true,
-                  "widget": "wind_wind_angle"
+                  "widget": "w0"
                 },
                 {
                   "fill": true,
-                  "widget": "gauge_wind_speed"
+                  "widget": "w1"
                 }
               ]
             },
             {
-              "fill": false,
               "rows": 1,
               "cols": 2,
               "cells": [
                 {
-                  "fill": false,
                   "width": 0.3333333333333333,
-                  "widget": "numeric_pressure"
+                  "widget": "w2"
                 },
                 {
                   "fill": true,
@@ -433,20 +391,16 @@
                   "cols": 2,
                   "cells": [
                     {
-                      "fill": false,
-                      "widget": "numeric_air_temperature"
+                      "widget": "w3"
                     },
                     {
-                      "fill": false,
-                      "widget": "numeric_humidity"
+                      "widget": "w4"
                     },
                     {
-                      "fill": false,
-                      "widget": "numeric_battery_voltage"
+                      "widget": "w5"
                     },
                     {
-                      "fill": false,
-                      "widget": "numeric_air_quality"
+                      "widget": "w6"
                     }
                   ]
                 }
@@ -458,37 +412,31 @@
     },
     {
       "id": "display_e",
-      "name": "Display E",
+      "name": "Wind and IMU text",
       "widgets": {
-        "numeric_wind_angle": {
+        "w0": {
           "type": "numeric",
-          "item": "wind_angle",
-          "label": "Wind Angle"
+          "item": "wind_angle"
         },
-        "numeric_wind_speed": {
+        "w1": {
           "type": "numeric",
-          "item": "wind_speed",
-          "label": "Wind Speed"
+          "item": "wind_speed"
         },
-        "numeric_heading": {
+        "w2": {
           "type": "numeric",
-          "item": "heading",
-          "label": "Compass Heading"
+          "item": "heading"
         },
-        "numeric_rate_of_turn": {
+        "w3": {
           "type": "numeric",
-          "item": "rate_of_turn",
-          "label": "Rate of Turn"
+          "item": "rate_of_turn"
         },
-        "numeric_pitch": {
+        "w4": {
           "type": "numeric",
-          "item": "pitch",
-          "label": "Pitch"
+          "item": "pitch"
         },
-        "numeric_heel": {
+        "w5": {
           "type": "numeric",
-          "item": "heel",
-          "label": "Heel"
+          "item": "heel"
         }
       },
       "layouts": {
@@ -503,12 +451,10 @@
               "cols": 1,
               "cells": [
                 {
-                  "fill": false,
-                  "widget": "numeric_wind_angle"
+                  "widget": "w0"
                 },
                 {
-                  "fill": false,
-                  "widget": "numeric_wind_speed"
+                  "widget": "w1"
                 }
               ]
             },
@@ -518,20 +464,16 @@
               "cols": 1,
               "cells": [
                 {
-                  "fill": false,
-                  "widget": "numeric_heading"
+                  "widget": "w2"
                 },
                 {
-                  "fill": false,
-                  "widget": "numeric_rate_of_turn"
+                  "widget": "w3"
                 },
                 {
-                  "fill": false,
-                  "widget": "numeric_pitch"
+                  "widget": "w4"
                 },
                 {
-                  "fill": false,
-                  "widget": "numeric_heel"
+                  "widget": "w5"
                 }
               ]
             }
@@ -548,12 +490,10 @@
               "cols": 2,
               "cells": [
                 {
-                  "fill": false,
-                  "widget": "numeric_wind_angle"
+                  "widget": "w0"
                 },
                 {
-                  "fill": false,
-                  "widget": "numeric_wind_speed"
+                  "widget": "w1"
                 }
               ]
             },
@@ -563,20 +503,16 @@
               "cols": 2,
               "cells": [
                 {
-                  "fill": false,
-                  "widget": "numeric_heading"
+                  "widget": "w2"
                 },
                 {
-                  "fill": false,
-                  "widget": "numeric_rate_of_turn"
+                  "widget": "w3"
                 },
                 {
-                  "fill": false,
-                  "widget": "numeric_pitch"
+                  "widget": "w4"
                 },
                 {
-                  "fill": false,
-                  "widget": "numeric_heel"
+                  "widget": "w5"
                 }
               ]
             }
@@ -593,12 +529,10 @@
               "cols": 1,
               "cells": [
                 {
-                  "fill": false,
-                  "widget": "numeric_wind_angle"
+                  "widget": "w0"
                 },
                 {
-                  "fill": false,
-                  "widget": "numeric_wind_speed"
+                  "widget": "w1"
                 }
               ]
             },
@@ -608,20 +542,16 @@
               "cols": 1,
               "cells": [
                 {
-                  "fill": false,
-                  "widget": "numeric_heading"
+                  "widget": "w2"
                 },
                 {
-                  "fill": false,
-                  "widget": "numeric_rate_of_turn"
+                  "widget": "w3"
                 },
                 {
-                  "fill": false,
-                  "widget": "numeric_pitch"
+                  "widget": "w4"
                 },
                 {
-                  "fill": false,
-                  "widget": "numeric_heel"
+                  "widget": "w5"
                 }
               ]
             }
@@ -631,27 +561,23 @@
     },
     {
       "id": "display_f",
-      "name": "Display F",
+      "name": "Compass Gauge with inertial information",
       "widgets": {
-        "gauge_heading": {
+        "w0": {
           "type": "gauge",
-          "item": "heading",
-          "label": "Compass Heading"
+          "item": "heading"
         },
-        "gauge_rate_of_turn": {
+        "w1": {
           "type": "gauge",
-          "item": "rate_of_turn",
-          "label": "Rate of Turn"
+          "item": "rate_of_turn"
         },
-        "numeric_pitch": {
+        "w2": {
           "type": "numeric",
-          "item": "pitch",
-          "label": "Pitch"
+          "item": "pitch"
         },
-        "numeric_heel": {
+        "w3": {
           "type": "numeric",
-          "item": "heel",
-          "label": "Heel"
+          "item": "heel"
         }
       },
       "layouts": {
@@ -662,29 +588,25 @@
           "cells": [
             {
               "fill": true,
-              "widget": "gauge_heading"
+              "widget": "w0"
             },
             {
-              "fill": false,
               "rows": 2,
               "cols": 1,
               "cells": [
                 {
                   "fill": true,
-                  "widget": "gauge_rate_of_turn"
+                  "widget": "w1"
                 },
                 {
-                  "fill": false,
                   "rows": 2,
                   "cols": 1,
                   "cells": [
                     {
-                      "fill": false,
-                      "widget": "numeric_pitch"
+                      "widget": "w2"
                     },
                     {
-                      "fill": false,
-                      "widget": "numeric_heel"
+                      "widget": "w3"
                     }
                   ]
                 }
@@ -699,29 +621,25 @@
           "cells": [
             {
               "fill": true,
-              "widget": "gauge_heading"
+              "widget": "w0"
             },
             {
-              "fill": false,
               "rows": 1,
               "cols": 2,
               "cells": [
                 {
                   "fill": true,
-                  "widget": "gauge_rate_of_turn"
+                  "widget": "w1"
                 },
                 {
-                  "fill": false,
                   "rows": 2,
                   "cols": 1,
                   "cells": [
                     {
-                      "fill": false,
-                      "widget": "numeric_pitch"
+                      "widget": "w2"
                     },
                     {
-                      "fill": false,
-                      "widget": "numeric_heel"
+                      "widget": "w3"
                     }
                   ]
                 }
@@ -736,29 +654,25 @@
           "cells": [
             {
               "fill": true,
-              "widget": "gauge_heading"
+              "widget": "w0"
             },
             {
-              "fill": false,
               "rows": 2,
               "cols": 1,
               "cells": [
                 {
                   "fill": true,
-                  "widget": "gauge_rate_of_turn"
+                  "widget": "w1"
                 },
                 {
-                  "fill": false,
                   "rows": 2,
                   "cols": 1,
                   "cells": [
                     {
-                      "fill": false,
-                      "widget": "numeric_pitch"
+                      "widget": "w2"
                     },
                     {
-                      "fill": false,
-                      "widget": "numeric_heel"
+                      "widget": "w3"
                     }
                   ]
                 }
@@ -770,27 +684,23 @@
     },
     {
       "id": "display_g",
-      "name": "Display G",
+      "name": "GPS Gauges",
       "widgets": {
-        "gauge_gps_heading": {
+        "w0": {
           "type": "gauge",
-          "item": "gps_heading",
-          "label": "GPS Heading"
+          "item": "gps_heading"
         },
-        "gauge_gps_speed": {
+        "w1": {
           "type": "gauge",
-          "item": "gps_speed",
-          "label": "GPS Speed"
+          "item": "gps_speed"
         },
-        "numeric_latitude": {
+        "w2": {
           "type": "numeric",
-          "item": "latitude",
-          "label": "Lat"
+          "item": "latitude"
         },
-        "numeric_longitude": {
+        "w3": {
           "type": "numeric",
-          "item": "longitude",
-          "label": "Lon"
+          "item": "longitude"
         }
       },
       "layouts": {
@@ -801,19 +711,17 @@
           "cells": [
             {
               "fill": true,
-              "widget": "gauge_gps_heading"
+              "widget": "w0"
             },
             {
               "fill": true,
-              "widget": "gauge_gps_speed"
+              "widget": "w1"
             },
             {
-              "fill": false,
-              "widget": "numeric_latitude"
+              "widget": "w2"
             },
             {
-              "fill": false,
-              "widget": "numeric_longitude"
+              "widget": "w3"
             }
           ]
         },
@@ -824,11 +732,11 @@
           "cells": [
             {
               "fill": true,
-              "widget": "gauge_gps_heading"
+              "widget": "w0"
             },
             {
               "fill": true,
-              "widget": "gauge_gps_speed"
+              "widget": "w1"
             }
           ]
         },
@@ -839,19 +747,17 @@
           "cells": [
             {
               "fill": true,
-              "widget": "gauge_gps_heading"
+              "widget": "w0"
             },
             {
               "fill": true,
-              "widget": "gauge_gps_speed"
+              "widget": "w1"
             },
             {
-              "fill": false,
-              "widget": "numeric_latitude"
+              "widget": "w2"
             },
             {
-              "fill": false,
-              "widget": "numeric_longitude"
+              "widget": "w3"
             }
           ]
         }
@@ -859,28 +765,24 @@
     },
     {
       "id": "display_h",
-      "name": "Display H",
+      "name": "GPS speed gauges with position/time text",
       "widgets": {
-        "gauge_gps_speed": {
+        "w0": {
           "type": "gauge",
-          "item": "gps_speed",
-          "label": "GPS Speed"
+          "item": "gps_speed"
         },
-        "numeric_gps_heading": {
+        "w1": {
           "type": "numeric",
-          "item": "gps_heading",
-          "label": "GPS Heading"
+          "item": "gps_heading"
         },
-        "stats_gps_speed": {
+        "w2": {
           "range": "5m",
           "type": "stats",
-          "item": "gps_speed",
-          "label": "GPS Speed"
+          "item": "gps_speed"
         },
-        "numeric_time": {
+        "w3": {
           "type": "numeric",
-          "item": "time",
-          "label": "Time"
+          "item": "time"
         }
       },
       "layouts": {
@@ -891,24 +793,20 @@
           "cells": [
             {
               "fill": true,
-              "widget": "gauge_gps_speed"
+              "widget": "w0"
             },
             {
-              "fill": false,
               "rows": 3,
               "cols": 1,
               "cells": [
                 {
-                  "fill": false,
-                  "widget": "numeric_gps_heading"
+                  "widget": "w1"
                 },
                 {
-                  "fill": false,
-                  "widget": "stats_gps_speed"
+                  "widget": "w2"
                 },
                 {
-                  "fill": false,
-                  "widget": "numeric_time"
+                  "widget": "w3"
                 }
               ]
             }
@@ -921,24 +819,20 @@
           "cells": [
             {
               "fill": true,
-              "widget": "gauge_gps_speed"
+              "widget": "w0"
             },
             {
-              "fill": false,
               "rows": 3,
               "cols": 1,
               "cells": [
                 {
-                  "fill": false,
-                  "widget": "numeric_gps_heading"
+                  "widget": "w1"
                 },
                 {
-                  "fill": false,
-                  "widget": "stats_gps_speed"
+                  "widget": "w2"
                 },
                 {
-                  "fill": false,
-                  "widget": "numeric_time"
+                  "widget": "w3"
                 }
               ]
             }
@@ -951,24 +845,20 @@
           "cells": [
             {
               "fill": true,
-              "widget": "gauge_gps_speed"
+              "widget": "w0"
             },
             {
-              "fill": false,
               "rows": 3,
               "cols": 1,
               "cells": [
                 {
-                  "fill": false,
-                  "widget": "numeric_gps_heading"
+                  "widget": "w1"
                 },
                 {
-                  "fill": false,
-                  "widget": "stats_gps_speed"
+                  "widget": "w2"
                 },
                 {
-                  "fill": false,
-                  "widget": "numeric_time"
+                  "widget": "w3"
                 }
               ]
             }
@@ -978,37 +868,31 @@
     },
     {
       "id": "display_i",
-      "name": "Display I",
+      "name": "Wind and GPS speed gauge",
       "widgets": {
-        "wind_wind_angle": {
+        "w0": {
           "type": "wind",
-          "item": "wind_angle",
-          "label": "Wind Angle"
+          "item": "wind_angle"
         },
-        "gauge_wind_speed": {
+        "w1": {
           "type": "gauge",
-          "item": "wind_speed",
-          "label": "Wind Speed"
+          "item": "wind_speed"
         },
-        "numeric_wind_angle": {
+        "w2": {
           "type": "numeric",
-          "item": "wind_angle",
-          "label": "Wind Angle"
+          "item": "wind_angle"
         },
-        "numeric_gps_speed": {
+        "w3": {
           "type": "numeric",
-          "item": "gps_speed",
-          "label": "GPS Speed"
+          "item": "gps_speed"
         },
-        "numeric_gps_heading": {
+        "w4": {
           "type": "numeric",
-          "item": "gps_heading",
-          "label": "GPS Heading"
+          "item": "gps_heading"
         },
-        "gauge_gps_speed": {
+        "w5": {
           "type": "gauge",
-          "item": "gps_speed",
-          "label": "GPS Speed"
+          "item": "gps_speed"
         }
       },
       "layouts": {
@@ -1019,28 +903,24 @@
           "cells": [
             {
               "fill": true,
-              "widget": "wind_wind_angle"
+              "widget": "w0"
             },
             {
-              "fill": false,
               "rows": 4,
               "cols": 1,
               "cells": [
                 {
                   "fill": true,
-                  "widget": "gauge_wind_speed"
+                  "widget": "w1"
                 },
                 {
-                  "fill": false,
-                  "widget": "numeric_wind_angle"
+                  "widget": "w2"
                 },
                 {
-                  "fill": false,
-                  "widget": "numeric_gps_speed"
+                  "widget": "w3"
                 },
                 {
-                  "fill": false,
-                  "widget": "numeric_gps_heading"
+                  "widget": "w4"
                 }
               ]
             }
@@ -1053,20 +933,19 @@
           "cells": [
             {
               "fill": true,
-              "widget": "wind_wind_angle"
+              "widget": "w0"
             },
             {
-              "fill": false,
               "rows": 1,
               "cols": 2,
               "cells": [
                 {
                   "fill": true,
-                  "widget": "gauge_wind_speed"
+                  "widget": "w1"
                 },
                 {
                   "fill": true,
-                  "widget": "gauge_gps_speed"
+                  "widget": "w5"
                 }
               ]
             }
@@ -1079,28 +958,24 @@
           "cells": [
             {
               "fill": true,
-              "widget": "wind_wind_angle"
+              "widget": "w0"
             },
             {
-              "fill": false,
               "rows": 4,
               "cols": 1,
               "cells": [
                 {
                   "fill": true,
-                  "widget": "gauge_wind_speed"
+                  "widget": "w1"
                 },
                 {
-                  "fill": false,
-                  "widget": "numeric_wind_angle"
+                  "widget": "w2"
                 },
                 {
-                  "fill": false,
-                  "widget": "numeric_gps_speed"
+                  "widget": "w3"
                 },
                 {
-                  "fill": false,
-                  "widget": "numeric_gps_heading"
+                  "widget": "w4"
                 }
               ]
             }
@@ -1110,17 +985,15 @@
     },
     {
       "id": "display_j",
-      "name": "Display J",
+      "name": "Wind Speed and GPS speed",
       "widgets": {
-        "gauge_wind_speed": {
+        "w0": {
           "type": "gauge",
-          "item": "wind_speed",
-          "label": "Wind Speed"
+          "item": "wind_speed"
         },
-        "gauge_gps_speed": {
+        "w1": {
           "type": "gauge",
-          "item": "gps_speed",
-          "label": "GPS Speed"
+          "item": "gps_speed"
         }
       },
       "layouts": {
@@ -1131,11 +1004,11 @@
           "cells": [
             {
               "fill": true,
-              "widget": "gauge_wind_speed"
+              "widget": "w0"
             },
             {
               "fill": true,
-              "widget": "gauge_gps_speed"
+              "widget": "w1"
             }
           ]
         },
@@ -1146,11 +1019,11 @@
           "cells": [
             {
               "fill": true,
-              "widget": "gauge_wind_speed"
+              "widget": "w0"
             },
             {
               "fill": true,
-              "widget": "gauge_gps_speed"
+              "widget": "w1"
             }
           ]
         },
@@ -1161,11 +1034,11 @@
           "cells": [
             {
               "fill": true,
-              "widget": "gauge_wind_speed"
+              "widget": "w0"
             },
             {
               "fill": true,
-              "widget": "gauge_gps_speed"
+              "widget": "w1"
             }
           ]
         }
@@ -1173,19 +1046,17 @@
     },
     {
       "id": "display_k",
-      "name": "Display K",
+      "name": "GPS speed gauge and history",
       "widgets": {
-        "gauge_gps_speed": {
+        "w0": {
           "type": "gauge",
-          "item": "gps_speed",
-          "label": "GPS Speed"
+          "item": "gps_speed"
         },
-        "history_gps_speed": {
+        "w1": {
           "range": "5m",
           "orientation": "horizontal",
           "type": "history",
-          "item": "gps_speed",
-          "label": "GPS Speed"
+          "item": "gps_speed"
         }
       },
       "layouts": {
@@ -1196,11 +1067,10 @@
           "cells": [
             {
               "fill": true,
-              "widget": "gauge_gps_speed"
+              "widget": "w0"
             },
             {
-              "fill": false,
-              "widget": "history_gps_speed"
+              "widget": "w1"
             }
           ]
         },
@@ -1211,11 +1081,10 @@
           "cells": [
             {
               "fill": true,
-              "widget": "gauge_gps_speed"
+              "widget": "w0"
             },
             {
-              "fill": false,
-              "widget": "history_gps_speed"
+              "widget": "w1"
             }
           ]
         },
@@ -1226,11 +1095,10 @@
           "cells": [
             {
               "fill": true,
-              "widget": "gauge_gps_speed"
+              "widget": "w0"
             },
             {
-              "fill": false,
-              "widget": "history_gps_speed"
+              "widget": "w1"
             }
           ]
         }
@@ -1238,32 +1106,27 @@
     },
     {
       "id": "display_l",
-      "name": "Display L",
+      "name": "GPS heading/speed text large",
       "widgets": {
-        "numeric_gps_heading": {
+        "w0": {
           "type": "numeric",
-          "item": "gps_heading",
-          "label": "GPS Heading"
+          "item": "gps_heading"
         },
-        "numeric_gps_speed": {
+        "w1": {
           "type": "numeric",
-          "item": "gps_speed",
-          "label": "GPS Speed"
+          "item": "gps_speed"
         },
-        "numeric_latitude": {
+        "w2": {
           "type": "numeric",
-          "item": "latitude",
-          "label": "Lat"
+          "item": "latitude"
         },
-        "numeric_longitude": {
+        "w3": {
           "type": "numeric",
-          "item": "longitude",
-          "label": "Lon"
+          "item": "longitude"
         },
-        "numeric_time": {
+        "w4": {
           "type": "numeric",
-          "item": "time",
-          "label": "Time"
+          "item": "time"
         }
       },
       "layouts": {
@@ -1273,12 +1136,10 @@
           "cols": 1,
           "cells": [
             {
-              "fill": false,
-              "widget": "numeric_gps_heading"
+              "widget": "w0"
             },
             {
-              "fill": false,
-              "widget": "numeric_gps_speed"
+              "widget": "w1"
             }
           ]
         },
@@ -1288,29 +1149,23 @@
           "cols": 1,
           "cells": [
             {
-              "fill": false,
-              "widget": "numeric_gps_heading"
+              "widget": "w0"
             },
             {
-              "fill": false,
-              "widget": "numeric_gps_speed"
+              "widget": "w1"
             },
             {
-              "fill": false,
               "rows": 3,
               "cols": 1,
               "cells": [
                 {
-                  "fill": false,
-                  "widget": "numeric_latitude"
+                  "widget": "w2"
                 },
                 {
-                  "fill": false,
-                  "widget": "numeric_longitude"
+                  "widget": "w3"
                 },
                 {
-                  "fill": false,
-                  "widget": "numeric_time"
+                  "widget": "w4"
                 }
               ]
             }
@@ -1322,12 +1177,10 @@
           "cols": 1,
           "cells": [
             {
-              "fill": false,
-              "widget": "numeric_gps_heading"
+              "widget": "w0"
             },
             {
-              "fill": false,
-              "widget": "numeric_gps_speed"
+              "widget": "w1"
             }
           ]
         }
@@ -1335,67 +1188,55 @@
     },
     {
       "id": "display_m",
-      "name": "Display M",
+      "name": "Wind gauges, GPS and inertial text",
       "widgets": {
-        "wind_wind_angle": {
+        "w0": {
           "type": "wind",
-          "item": "wind_angle",
-          "label": "Wind Angle"
+          "item": "wind_angle"
         },
-        "gauge_wind_speed": {
+        "w1": {
           "type": "gauge",
-          "item": "wind_speed",
-          "label": "Wind Speed"
+          "item": "wind_speed"
         },
-        "numeric_pressure": {
+        "w2": {
           "type": "numeric",
-          "item": "pressure",
-          "label": "Baro Pressure"
+          "item": "pressure"
         },
-        "numeric_air_temperature": {
+        "w3": {
           "type": "numeric",
-          "item": "air_temperature",
-          "label": "Air Temp"
+          "item": "air_temperature"
         },
-        "numeric_heading": {
+        "w4": {
           "type": "numeric",
-          "item": "heading",
-          "label": "Compass Heading"
+          "item": "heading"
         },
-        "numeric_rate_of_turn": {
+        "w5": {
           "type": "numeric",
-          "item": "rate_of_turn",
-          "label": "Rate of Turn"
+          "item": "rate_of_turn"
         },
-        "numeric_heel": {
+        "w6": {
           "type": "numeric",
-          "item": "heel",
-          "label": "Heel"
+          "item": "heel"
         },
-        "numeric_gps_heading": {
+        "w7": {
           "type": "numeric",
-          "item": "gps_heading",
-          "label": "GPS Heading"
+          "item": "gps_heading"
         },
-        "numeric_gps_speed": {
+        "w8": {
           "type": "numeric",
-          "item": "gps_speed",
-          "label": "GPS Speed"
+          "item": "gps_speed"
         },
-        "numeric_latitude": {
+        "w9": {
           "type": "numeric",
-          "item": "latitude",
-          "label": "Lat"
+          "item": "latitude"
         },
-        "numeric_longitude": {
+        "w10": {
           "type": "numeric",
-          "item": "longitude",
-          "label": "Lon"
+          "item": "longitude"
         },
-        "numeric_pitch": {
+        "w11": {
           "type": "numeric",
-          "item": "pitch",
-          "label": "Pitch"
+          "item": "pitch"
         }
       },
       "layouts": {
@@ -1411,54 +1252,44 @@
               "cells": [
                 {
                   "fill": true,
-                  "widget": "wind_wind_angle"
+                  "widget": "w0"
                 },
                 {
                   "fill": true,
-                  "widget": "gauge_wind_speed"
+                  "widget": "w1"
                 }
               ]
             },
             {
-              "fill": false,
               "rows": 3,
               "cols": 3,
               "cells": [
                 {
-                  "fill": false,
-                  "widget": "numeric_pressure"
+                  "widget": "w2"
                 },
                 {
-                  "fill": false,
-                  "widget": "numeric_air_temperature"
+                  "widget": "w3"
                 },
                 {
-                  "fill": false,
-                  "widget": "numeric_heading"
+                  "widget": "w4"
                 },
                 {
-                  "fill": false,
-                  "widget": "numeric_rate_of_turn"
+                  "widget": "w5"
                 },
                 {
-                  "fill": false,
-                  "widget": "numeric_heel"
+                  "widget": "w6"
                 },
                 {
-                  "fill": false,
-                  "widget": "numeric_gps_heading"
+                  "widget": "w7"
                 },
                 {
-                  "fill": false,
-                  "widget": "numeric_gps_speed"
+                  "widget": "w8"
                 },
                 {
-                  "fill": false,
-                  "widget": "numeric_latitude"
+                  "widget": "w9"
                 },
                 {
-                  "fill": false,
-                  "widget": "numeric_longitude"
+                  "widget": "w10"
                 }
               ]
             }
@@ -1476,58 +1307,47 @@
               "cells": [
                 {
                   "fill": true,
-                  "widget": "wind_wind_angle"
+                  "widget": "w0"
                 },
                 {
                   "fill": true,
-                  "widget": "gauge_wind_speed"
+                  "widget": "w1"
                 }
               ]
             },
             {
-              "fill": false,
               "rows": 5,
               "cols": 2,
               "cells": [
                 {
-                  "fill": false,
-                  "widget": "numeric_pressure"
+                  "widget": "w2"
                 },
                 {
-                  "fill": false,
-                  "widget": "numeric_air_temperature"
+                  "widget": "w3"
                 },
                 {
-                  "fill": false,
-                  "widget": "numeric_heading"
+                  "widget": "w4"
                 },
                 {
-                  "fill": false,
-                  "widget": "numeric_rate_of_turn"
+                  "widget": "w5"
                 },
                 {
-                  "fill": false,
-                  "widget": "numeric_pitch"
+                  "widget": "w11"
                 },
                 {
-                  "fill": false,
-                  "widget": "numeric_heel"
+                  "widget": "w6"
                 },
                 {
-                  "fill": false,
-                  "widget": "numeric_gps_heading"
+                  "widget": "w7"
                 },
                 {
-                  "fill": false,
-                  "widget": "numeric_gps_speed"
+                  "widget": "w8"
                 },
                 {
-                  "fill": false,
-                  "widget": "numeric_latitude"
+                  "widget": "w9"
                 },
                 {
-                  "fill": false,
-                  "widget": "numeric_longitude"
+                  "widget": "w10"
                 }
               ]
             }
@@ -1545,54 +1365,44 @@
               "cells": [
                 {
                   "fill": true,
-                  "widget": "wind_wind_angle"
+                  "widget": "w0"
                 },
                 {
                   "fill": true,
-                  "widget": "gauge_wind_speed"
+                  "widget": "w1"
                 }
               ]
             },
             {
-              "fill": false,
               "rows": 3,
               "cols": 3,
               "cells": [
                 {
-                  "fill": false,
-                  "widget": "numeric_pressure"
+                  "widget": "w2"
                 },
                 {
-                  "fill": false,
-                  "widget": "numeric_air_temperature"
+                  "widget": "w3"
                 },
                 {
-                  "fill": false,
-                  "widget": "numeric_heading"
+                  "widget": "w4"
                 },
                 {
-                  "fill": false,
-                  "widget": "numeric_rate_of_turn"
+                  "widget": "w5"
                 },
                 {
-                  "fill": false,
-                  "widget": "numeric_heel"
+                  "widget": "w6"
                 },
                 {
-                  "fill": false,
-                  "widget": "numeric_gps_heading"
+                  "widget": "w7"
                 },
                 {
-                  "fill": false,
-                  "widget": "numeric_gps_speed"
+                  "widget": "w8"
                 },
                 {
-                  "fill": false,
-                  "widget": "numeric_latitude"
+                  "widget": "w9"
                 },
                 {
-                  "fill": false,
-                  "widget": "numeric_longitude"
+                  "widget": "w10"
                 }
               ]
             }
@@ -1602,19 +1412,17 @@
     },
     {
       "id": "display_n",
-      "name": "Display N",
+      "name": "Depth text and history",
       "widgets": {
-        "numeric_depth": {
+        "w0": {
           "type": "numeric",
-          "item": "depth",
-          "label": "Depth"
+          "item": "depth"
         },
-        "history_depth": {
+        "w1": {
           "range": "5m",
           "orientation": "horizontal",
           "type": "history",
-          "item": "depth",
-          "label": "Depth"
+          "item": "depth"
         }
       },
       "layouts": {
@@ -1624,12 +1432,11 @@
           "cols": 2,
           "cells": [
             {
-              "fill": false,
-              "widget": "numeric_depth"
+              "widget": "w0"
             },
             {
               "fill": true,
-              "widget": "history_depth"
+              "widget": "w1"
             }
           ]
         },
@@ -1639,13 +1446,12 @@
           "cols": 1,
           "cells": [
             {
-              "fill": false,
               "height": 0.3333333333333333,
-              "widget": "numeric_depth"
+              "widget": "w0"
             },
             {
               "fill": true,
-              "widget": "history_depth"
+              "widget": "w1"
             }
           ]
         },
@@ -1655,12 +1461,11 @@
           "cols": 2,
           "cells": [
             {
-              "fill": false,
-              "widget": "numeric_depth"
+              "widget": "w0"
             },
             {
               "fill": true,
-              "widget": "history_depth"
+              "widget": "w1"
             }
           ]
         }
@@ -1668,17 +1473,15 @@
     },
     {
       "id": "display_o",
-      "name": "Display O",
+      "name": "Rudder angle and compass gauges",
       "widgets": {
-        "gauge_rudder": {
+        "w0": {
           "type": "gauge",
-          "item": "rudder",
-          "label": "Rudder Angle"
+          "item": "rudder"
         },
-        "gauge_heading": {
+        "w1": {
           "type": "gauge",
-          "item": "heading",
-          "label": "Compass Heading"
+          "item": "heading"
         }
       },
       "layouts": {
@@ -1689,11 +1492,11 @@
           "cells": [
             {
               "fill": true,
-              "widget": "gauge_rudder"
+              "widget": "w0"
             },
             {
               "fill": true,
-              "widget": "gauge_heading"
+              "widget": "w1"
             }
           ]
         },
@@ -1704,11 +1507,11 @@
           "cells": [
             {
               "fill": true,
-              "widget": "gauge_rudder"
+              "widget": "w0"
             },
             {
               "fill": true,
-              "widget": "gauge_heading"
+              "widget": "w1"
             }
           ]
         },
@@ -1719,11 +1522,11 @@
           "cells": [
             {
               "fill": true,
-              "widget": "gauge_rudder"
+              "widget": "w0"
             },
             {
               "fill": true,
-              "widget": "gauge_heading"
+              "widget": "w1"
             }
           ]
         }
@@ -1731,47 +1534,39 @@
     },
     {
       "id": "display_p",
-      "name": "Display P",
+      "name": "wind, rudder, compass gauges",
       "widgets": {
-        "wind_wind_angle": {
+        "w0": {
           "type": "wind",
-          "item": "wind_angle",
-          "label": "Wind Angle"
+          "item": "wind_angle"
         },
-        "gauge_wind_speed": {
+        "w1": {
           "type": "gauge",
-          "item": "wind_speed",
-          "label": "Wind Speed"
+          "item": "wind_speed"
         },
-        "numeric_pressure": {
+        "w2": {
           "type": "numeric",
-          "item": "pressure",
-          "label": "Baro Pressure"
+          "item": "pressure"
         },
-        "numeric_air_temperature": {
+        "w3": {
           "type": "numeric",
-          "item": "air_temperature",
-          "label": "Air Temp"
+          "item": "air_temperature"
         },
-        "numeric_pitch": {
+        "w4": {
           "type": "numeric",
-          "item": "pitch",
-          "label": "Pitch"
+          "item": "pitch"
         },
-        "numeric_heel": {
+        "w5": {
           "type": "numeric",
-          "item": "heel",
-          "label": "Heel"
+          "item": "heel"
         },
-        "gauge_rudder": {
+        "w6": {
           "type": "gauge",
-          "item": "rudder",
-          "label": "Rudder Angle"
+          "item": "rudder"
         },
-        "gauge_heading": {
+        "w7": {
           "type": "gauge",
-          "item": "heading",
-          "label": "Compass Heading"
+          "item": "heading"
         }
       },
       "layouts": {
@@ -1787,11 +1582,11 @@
               "cells": [
                 {
                   "fill": true,
-                  "widget": "wind_wind_angle"
+                  "widget": "w0"
                 },
                 {
                   "fill": true,
-                  "widget": "gauge_wind_speed"
+                  "widget": "w1"
                 }
               ]
             },
@@ -1801,20 +1596,16 @@
               "cols": 1,
               "cells": [
                 {
-                  "fill": false,
-                  "widget": "numeric_pressure"
+                  "widget": "w2"
                 },
                 {
-                  "fill": false,
-                  "widget": "numeric_air_temperature"
+                  "widget": "w3"
                 },
                 {
-                  "fill": false,
-                  "widget": "numeric_pitch"
+                  "widget": "w4"
                 },
                 {
-                  "fill": false,
-                  "widget": "numeric_heel"
+                  "widget": "w5"
                 }
               ]
             },
@@ -1825,11 +1616,11 @@
               "cells": [
                 {
                   "fill": true,
-                  "widget": "gauge_rudder"
+                  "widget": "w6"
                 },
                 {
                   "fill": true,
-                  "widget": "gauge_heading"
+                  "widget": "w7"
                 }
               ]
             }
@@ -1842,35 +1633,31 @@
           "cells": [
             {
               "fill": true,
-              "widget": "wind_wind_angle"
+              "widget": "w0"
             },
             {
               "fill": true,
-              "widget": "gauge_wind_speed"
+              "widget": "w1"
             },
             {
               "fill": true,
-              "widget": "gauge_rudder"
+              "widget": "w6"
             },
             {
               "fill": true,
-              "widget": "gauge_heading"
+              "widget": "w7"
             },
             {
-              "fill": false,
-              "widget": "numeric_pressure"
+              "widget": "w2"
             },
             {
-              "fill": false,
-              "widget": "numeric_air_temperature"
+              "widget": "w3"
             },
             {
-              "fill": false,
-              "widget": "numeric_pitch"
+              "widget": "w4"
             },
             {
-              "fill": false,
-              "widget": "numeric_heel"
+              "widget": "w5"
             }
           ]
         },
@@ -1886,11 +1673,11 @@
               "cells": [
                 {
                   "fill": true,
-                  "widget": "wind_wind_angle"
+                  "widget": "w0"
                 },
                 {
                   "fill": true,
-                  "widget": "gauge_wind_speed"
+                  "widget": "w1"
                 }
               ]
             },
@@ -1900,20 +1687,16 @@
               "cols": 1,
               "cells": [
                 {
-                  "fill": false,
-                  "widget": "numeric_pressure"
+                  "widget": "w2"
                 },
                 {
-                  "fill": false,
-                  "widget": "numeric_air_temperature"
+                  "widget": "w3"
                 },
                 {
-                  "fill": false,
-                  "widget": "numeric_pitch"
+                  "widget": "w4"
                 },
                 {
-                  "fill": false,
-                  "widget": "numeric_heel"
+                  "widget": "w5"
                 }
               ]
             },
@@ -1924,11 +1707,11 @@
               "cells": [
                 {
                   "fill": true,
-                  "widget": "gauge_rudder"
+                  "widget": "w6"
                 },
                 {
                   "fill": true,
-                  "widget": "gauge_heading"
+                  "widget": "w7"
                 }
               ]
             }
@@ -1938,24 +1721,21 @@
     },
     {
       "id": "display_q",
-      "name": "Display Q",
+      "name": "water speed and history",
       "widgets": {
-        "gauge_water_speed": {
+        "w0": {
           "type": "gauge",
-          "item": "water_speed",
-          "label": "Water Speed"
+          "item": "water_speed"
         },
-        "history_water_speed": {
+        "w1": {
           "range": "5m",
           "orientation": "horizontal",
           "type": "history",
-          "item": "water_speed",
-          "label": "Water Speed"
+          "item": "water_speed"
         },
-        "numeric_water_temperature": {
+        "w2": {
           "type": "numeric",
-          "item": "water_temperature",
-          "label": "Water Temp"
+          "item": "water_temperature"
         }
       },
       "layouts": {
@@ -1966,7 +1746,7 @@
           "cells": [
             {
               "fill": true,
-              "widget": "gauge_water_speed"
+              "widget": "w0"
             },
             {
               "fill": true,
@@ -1975,11 +1755,10 @@
               "cells": [
                 {
                   "fill": true,
-                  "widget": "history_water_speed"
+                  "widget": "w1"
                 },
                 {
-                  "fill": false,
-                  "widget": "numeric_water_temperature"
+                  "widget": "w2"
                 }
               ]
             }
@@ -1992,7 +1771,7 @@
           "cells": [
             {
               "fill": true,
-              "widget": "gauge_water_speed"
+              "widget": "w0"
             },
             {
               "fill": true,
@@ -2001,11 +1780,10 @@
               "cells": [
                 {
                   "fill": true,
-                  "widget": "history_water_speed"
+                  "widget": "w1"
                 },
                 {
-                  "fill": false,
-                  "widget": "numeric_water_temperature"
+                  "widget": "w2"
                 }
               ]
             }
@@ -2018,7 +1796,7 @@
           "cells": [
             {
               "fill": true,
-              "widget": "gauge_water_speed"
+              "widget": "w0"
             },
             {
               "fill": true,
@@ -2027,11 +1805,10 @@
               "cells": [
                 {
                   "fill": true,
-                  "widget": "history_water_speed"
+                  "widget": "w1"
                 },
                 {
-                  "fill": false,
-                  "widget": "numeric_water_temperature"
+                  "widget": "w2"
                 }
               ]
             }
@@ -2041,17 +1818,15 @@
     },
     {
       "id": "display_r",
-      "name": "Display R",
+      "name": "water and gps speed gauge",
       "widgets": {
-        "gauge_water_speed": {
+        "w0": {
           "type": "gauge",
-          "item": "water_speed",
-          "label": "Water Speed"
+          "item": "water_speed"
         },
-        "gauge_gps_speed": {
+        "w1": {
           "type": "gauge",
-          "item": "gps_speed",
-          "label": "GPS Speed"
+          "item": "gps_speed"
         }
       },
       "layouts": {
@@ -2062,11 +1837,11 @@
           "cells": [
             {
               "fill": true,
-              "widget": "gauge_water_speed"
+              "widget": "w0"
             },
             {
               "fill": true,
-              "widget": "gauge_gps_speed"
+              "widget": "w1"
             }
           ]
         },
@@ -2077,11 +1852,11 @@
           "cells": [
             {
               "fill": true,
-              "widget": "gauge_water_speed"
+              "widget": "w0"
             },
             {
               "fill": true,
-              "widget": "gauge_gps_speed"
+              "widget": "w1"
             }
           ]
         },
@@ -2092,11 +1867,11 @@
           "cells": [
             {
               "fill": true,
-              "widget": "gauge_water_speed"
+              "widget": "w0"
             },
             {
               "fill": true,
-              "widget": "gauge_gps_speed"
+              "widget": "w1"
             }
           ]
         }
@@ -2104,29 +1879,25 @@
     },
     {
       "id": "display_s",
-      "name": "Display S",
+      "name": "water and gps speed text",
       "widgets": {
-        "numeric_water_speed": {
+        "w0": {
           "type": "numeric",
-          "item": "water_speed",
-          "label": "Water Speed"
+          "item": "water_speed"
         },
-        "stats_water_speed": {
+        "w1": {
           "range": "5m",
           "type": "stats",
-          "item": "water_speed",
-          "label": "Water Speed"
+          "item": "water_speed"
         },
-        "numeric_gps_speed": {
+        "w2": {
           "type": "numeric",
-          "item": "gps_speed",
-          "label": "GPS Speed"
+          "item": "gps_speed"
         },
-        "stats_gps_speed": {
+        "w3": {
           "range": "5m",
           "type": "stats",
-          "item": "gps_speed",
-          "label": "GPS Speed"
+          "item": "gps_speed"
         }
       },
       "layouts": {
@@ -2136,20 +1907,16 @@
           "cols": 2,
           "cells": [
             {
-              "fill": false,
-              "widget": "numeric_water_speed"
+              "widget": "w0"
             },
             {
-              "fill": false,
-              "widget": "stats_water_speed"
+              "widget": "w1"
             },
             {
-              "fill": false,
-              "widget": "numeric_gps_speed"
+              "widget": "w2"
             },
             {
-              "fill": false,
-              "widget": "stats_gps_speed"
+              "widget": "w3"
             }
           ]
         },
@@ -2159,20 +1926,16 @@
           "cols": 1,
           "cells": [
             {
-              "fill": false,
-              "widget": "numeric_water_speed"
+              "widget": "w0"
             },
             {
-              "fill": false,
-              "widget": "stats_water_speed"
+              "widget": "w1"
             },
             {
-              "fill": false,
-              "widget": "numeric_gps_speed"
+              "widget": "w2"
             },
             {
-              "fill": false,
-              "widget": "stats_gps_speed"
+              "widget": "w3"
             }
           ]
         },
@@ -2182,20 +1945,16 @@
           "cols": 2,
           "cells": [
             {
-              "fill": false,
-              "widget": "numeric_water_speed"
+              "widget": "w0"
             },
             {
-              "fill": false,
-              "widget": "stats_water_speed"
+              "widget": "w1"
             },
             {
-              "fill": false,
-              "widget": "numeric_gps_speed"
+              "widget": "w2"
             },
             {
-              "fill": false,
-              "widget": "stats_gps_speed"
+              "widget": "w3"
             }
           ]
         }
@@ -2203,87 +1962,71 @@
     },
     {
       "id": "display_t",
-      "name": "Display T",
+      "name": "all sensor text",
       "widgets": {
-        "numeric_wind_angle": {
+        "w0": {
           "type": "numeric",
-          "item": "wind_angle",
-          "label": "Wind Angle"
+          "item": "wind_angle"
         },
-        "numeric_wind_speed": {
+        "w1": {
           "type": "numeric",
-          "item": "wind_speed",
-          "label": "Wind Speed"
+          "item": "wind_speed"
         },
-        "numeric_pressure": {
+        "w2": {
           "type": "numeric",
-          "item": "pressure",
-          "label": "Baro Pressure"
+          "item": "pressure"
         },
-        "numeric_air_temperature": {
+        "w3": {
           "type": "numeric",
-          "item": "air_temperature",
-          "label": "Air Temp"
+          "item": "air_temperature"
         },
-        "numeric_pitch": {
+        "w4": {
           "type": "numeric",
-          "item": "pitch",
-          "label": "Pitch"
+          "item": "pitch"
         },
-        "numeric_heel": {
+        "w5": {
           "type": "numeric",
-          "item": "heel",
-          "label": "Heel"
+          "item": "heel"
         },
-        "numeric_heading": {
+        "w6": {
           "type": "numeric",
-          "item": "heading",
-          "label": "Compass Heading"
+          "item": "heading"
         },
-        "numeric_rate_of_turn": {
+        "w7": {
           "type": "numeric",
-          "item": "rate_of_turn",
-          "label": "Rate of Turn"
+          "item": "rate_of_turn"
         },
-        "numeric_gps_heading": {
+        "w8": {
           "type": "numeric",
-          "item": "gps_heading",
-          "label": "GPS Heading"
+          "item": "gps_heading"
         },
-        "numeric_gps_speed": {
+        "w9": {
           "type": "numeric",
-          "item": "gps_speed",
-          "label": "GPS Speed"
+          "item": "gps_speed"
         },
-        "numeric_latitude": {
+        "w10": {
           "type": "numeric",
-          "item": "latitude",
-          "label": "Lat"
+          "item": "latitude"
         },
-        "numeric_longitude": {
+        "w11": {
           "type": "numeric",
-          "item": "longitude",
-          "label": "Lon"
+          "item": "longitude"
         },
-        "numeric_depth": {
+        "w12": {
           "type": "numeric",
-          "item": "depth",
-          "label": "Depth"
+          "item": "depth"
         },
-        "numeric_rudder": {
+        "w13": {
           "type": "numeric",
-          "item": "rudder",
-          "label": "Rudder Angle"
+          "item": "rudder"
         },
-        "numeric_water_speed": {
+        "w14": {
           "type": "numeric",
-          "item": "water_speed",
-          "label": "Water Speed"
+          "item": "water_speed"
         },
-        "numeric_water_temperature": {
+        "w15": {
           "type": "numeric",
-          "item": "water_temperature",
-          "label": "Water Temp"
+          "item": "water_temperature"
         }
       },
       "layouts": {
@@ -2293,64 +2036,49 @@
           "cols": 3,
           "cells": [
             {
-              "fill": false,
-              "widget": "numeric_wind_angle"
+              "widget": "w0"
             },
             {
-              "fill": false,
-              "widget": "numeric_wind_speed"
+              "widget": "w1"
             },
             {
-              "fill": false,
-              "widget": "numeric_pressure"
+              "widget": "w2"
             },
             {
-              "fill": false,
-              "widget": "numeric_air_temperature"
+              "widget": "w3"
             },
             {
-              "fill": false,
-              "widget": "numeric_pitch"
+              "widget": "w4"
             },
             {
-              "fill": false,
-              "widget": "numeric_heel"
+              "widget": "w5"
             },
             {
-              "fill": false,
-              "widget": "numeric_heading"
+              "widget": "w6"
             },
             {
-              "fill": false,
-              "widget": "numeric_rate_of_turn"
+              "widget": "w7"
             },
             {
-              "fill": false,
-              "widget": "numeric_gps_heading"
+              "widget": "w8"
             },
             {
-              "fill": false,
-              "widget": "numeric_gps_speed"
+              "widget": "w9"
             },
             {
-              "fill": false,
-              "widget": "numeric_latitude"
+              "widget": "w10"
             },
             {
-              "fill": false,
-              "widget": "numeric_longitude"
+              "widget": "w11"
             },
             {
-              "fill": false,
-              "widget": "numeric_depth"
+              "widget": "w12"
             },
             {
-              "fill": false,
-              "widget": "numeric_rudder"
+              "widget": "w13"
             },
             {
-              "fill": false,
-              "widget": "numeric_water_speed"
+              "widget": "w14"
             }
           ]
         },
@@ -2360,68 +2088,52 @@
           "cols": 2,
           "cells": [
             {
-              "fill": false,
-              "widget": "numeric_wind_angle"
+              "widget": "w0"
             },
             {
-              "fill": false,
-              "widget": "numeric_wind_speed"
+              "widget": "w1"
             },
             {
-              "fill": false,
-              "widget": "numeric_pressure"
+              "widget": "w2"
             },
             {
-              "fill": false,
-              "widget": "numeric_air_temperature"
+              "widget": "w3"
             },
             {
-              "fill": false,
-              "widget": "numeric_pitch"
+              "widget": "w4"
             },
             {
-              "fill": false,
-              "widget": "numeric_heel"
+              "widget": "w5"
             },
             {
-              "fill": false,
-              "widget": "numeric_heading"
+              "widget": "w6"
             },
             {
-              "fill": false,
-              "widget": "numeric_rate_of_turn"
+              "widget": "w7"
             },
             {
-              "fill": false,
-              "widget": "numeric_gps_heading"
+              "widget": "w8"
             },
             {
-              "fill": false,
-              "widget": "numeric_gps_speed"
+              "widget": "w9"
             },
             {
-              "fill": false,
-              "widget": "numeric_latitude"
+              "widget": "w10"
             },
             {
-              "fill": false,
-              "widget": "numeric_longitude"
+              "widget": "w11"
             },
             {
-              "fill": false,
-              "widget": "numeric_depth"
+              "widget": "w12"
             },
             {
-              "fill": false,
-              "widget": "numeric_rudder"
+              "widget": "w13"
             },
             {
-              "fill": false,
-              "widget": "numeric_water_speed"
+              "widget": "w14"
             },
             {
-              "fill": false,
-              "widget": "numeric_water_temperature"
+              "widget": "w15"
             }
           ]
         },
@@ -2431,64 +2143,49 @@
           "cols": 3,
           "cells": [
             {
-              "fill": false,
-              "widget": "numeric_wind_angle"
+              "widget": "w0"
             },
             {
-              "fill": false,
-              "widget": "numeric_wind_speed"
+              "widget": "w1"
             },
             {
-              "fill": false,
-              "widget": "numeric_pressure"
+              "widget": "w2"
             },
             {
-              "fill": false,
-              "widget": "numeric_air_temperature"
+              "widget": "w3"
             },
             {
-              "fill": false,
-              "widget": "numeric_pitch"
+              "widget": "w4"
             },
             {
-              "fill": false,
-              "widget": "numeric_heel"
+              "widget": "w5"
             },
             {
-              "fill": false,
-              "widget": "numeric_heading"
+              "widget": "w6"
             },
             {
-              "fill": false,
-              "widget": "numeric_rate_of_turn"
+              "widget": "w7"
             },
             {
-              "fill": false,
-              "widget": "numeric_gps_heading"
+              "widget": "w8"
             },
             {
-              "fill": false,
-              "widget": "numeric_gps_speed"
+              "widget": "w9"
             },
             {
-              "fill": false,
-              "widget": "numeric_latitude"
+              "widget": "w10"
             },
             {
-              "fill": false,
-              "widget": "numeric_longitude"
+              "widget": "w11"
             },
             {
-              "fill": false,
-              "widget": "numeric_depth"
+              "widget": "w12"
             },
             {
-              "fill": false,
-              "widget": "numeric_rudder"
+              "widget": "w13"
             },
             {
-              "fill": false,
-              "widget": "numeric_water_speed"
+              "widget": "w14"
             }
           ]
         }
@@ -2496,36 +2193,31 @@
     },
     {
       "id": "display_u",
-      "name": "Display U",
+      "name": "route display",
       "widgets": {
-        "route": {
+        "w0": {
           "type": "route",
           "item": "route_course"
         },
-        "numeric_route_xte": {
+        "w1": {
           "type": "numeric",
-          "item": "route_xte",
-          "label": "XTE"
+          "item": "route_xte"
         },
-        "numeric_route_bearing": {
+        "w2": {
           "type": "numeric",
-          "item": "route_bearing",
-          "label": "BRG"
+          "item": "route_bearing"
         },
-        "numeric_route_vmg": {
+        "w3": {
           "type": "numeric",
-          "item": "route_vmg",
-          "label": "VMG"
+          "item": "route_vmg"
         },
-        "numeric_route_range": {
+        "w4": {
           "type": "numeric",
-          "item": "route_range",
-          "label": "RNG"
+          "item": "route_range"
         },
-        "numeric_route_ttg": {
+        "w5": {
           "type": "numeric",
-          "item": "route_ttg",
-          "label": "TTG"
+          "item": "route_ttg"
         }
       },
       "layouts": {
@@ -2536,32 +2228,26 @@
           "cells": [
             {
               "fill": true,
-              "widget": "route"
+              "widget": "w0"
             },
             {
-              "fill": false,
               "rows": 5,
               "cols": 1,
               "cells": [
                 {
-                  "fill": false,
-                  "widget": "numeric_route_xte"
+                  "widget": "w1"
                 },
                 {
-                  "fill": false,
-                  "widget": "numeric_route_bearing"
+                  "widget": "w2"
                 },
                 {
-                  "fill": false,
-                  "widget": "numeric_route_vmg"
+                  "widget": "w3"
                 },
                 {
-                  "fill": false,
-                  "widget": "numeric_route_range"
+                  "widget": "w4"
                 },
                 {
-                  "fill": false,
-                  "widget": "numeric_route_ttg"
+                  "widget": "w5"
                 }
               ]
             }
@@ -2574,32 +2260,26 @@
           "cells": [
             {
               "fill": true,
-              "widget": "route"
+              "widget": "w0"
             },
             {
-              "fill": false,
               "rows": 3,
               "cols": 2,
               "cells": [
                 {
-                  "fill": false,
-                  "widget": "numeric_route_xte"
+                  "widget": "w1"
                 },
                 {
-                  "fill": false,
-                  "widget": "numeric_route_bearing"
+                  "widget": "w2"
                 },
                 {
-                  "fill": false,
-                  "widget": "numeric_route_vmg"
+                  "widget": "w3"
                 },
                 {
-                  "fill": false,
-                  "widget": "numeric_route_range"
+                  "widget": "w4"
                 },
                 {
-                  "fill": false,
-                  "widget": "numeric_route_ttg"
+                  "widget": "w5"
                 },
                 null
               ]
@@ -2613,32 +2293,26 @@
           "cells": [
             {
               "fill": true,
-              "widget": "route"
+              "widget": "w0"
             },
             {
-              "fill": false,
               "rows": 5,
               "cols": 1,
               "cells": [
                 {
-                  "fill": false,
-                  "widget": "numeric_route_xte"
+                  "widget": "w1"
                 },
                 {
-                  "fill": false,
-                  "widget": "numeric_route_bearing"
+                  "widget": "w2"
                 },
                 {
-                  "fill": false,
-                  "widget": "numeric_route_vmg"
+                  "widget": "w3"
                 },
                 {
-                  "fill": false,
-                  "widget": "numeric_route_range"
+                  "widget": "w4"
                 },
                 {
-                  "fill": false,
-                  "widget": "numeric_route_ttg"
+                  "widget": "w5"
                 }
               ]
             }
@@ -2648,9 +2322,9 @@
     },
     {
       "id": "display_v",
-      "name": "Display V",
+      "name": "AIS display",
       "widgets": {
-        "ais": {
+        "w0": {
           "range_nm": 1.0,
           "type": "ais",
           "item": "ais"
@@ -2664,7 +2338,7 @@
           "cells": [
             {
               "fill": true,
-              "widget": "ais"
+              "widget": "w0"
             },
             null
           ]
@@ -2676,7 +2350,7 @@
           "cells": [
             {
               "fill": true,
-              "widget": "ais"
+              "widget": "w0"
             }
           ]
         },
@@ -2687,7 +2361,7 @@
           "cells": [
             {
               "fill": true,
-              "widget": "ais"
+              "widget": "w0"
             },
             null
           ]
@@ -2696,62 +2370,51 @@
     },
     {
       "id": "display_w",
-      "name": "Display W",
+      "name": "pypilot statistics",
       "widgets": {
-        "pypilot_heading": {
+        "w0": {
           "type": "pypilot",
-          "item": "pypilot_heading",
-          "label": "heading"
+          "item": "pypilot_heading"
         },
-        "pypilot_command": {
+        "w1": {
           "type": "pypilot",
-          "item": "pypilot_command",
-          "label": "command"
+          "item": "pypilot_command"
         },
-        "pypilot_mode": {
+        "w2": {
           "type": "pypilot",
-          "item": "pypilot_mode",
-          "label": "mode"
+          "item": "pypilot_mode"
         },
-        "pypilot_profile": {
+        "w3": {
           "type": "pypilot",
-          "item": "pypilot_profile",
-          "label": "profile"
+          "item": "pypilot_profile"
         },
-        "pypilot_runtime": {
+        "w4": {
           "type": "pypilot",
-          "item": "pypilot_runtime",
-          "label": "runtime"
+          "item": "pypilot_runtime"
         },
-        "pypilot_watts": {
+        "w5": {
           "type": "pypilot",
-          "item": "pypilot_watts",
-          "label": "watts"
+          "item": "pypilot_watts"
         },
-        "pypilot_amp_hours": {
+        "w6": {
           "type": "pypilot",
-          "item": "pypilot_amp_hours",
-          "label": "amp hours"
+          "item": "pypilot_amp_hours"
         },
-        "pypilot_rudder": {
+        "w7": {
           "type": "pypilot",
-          "item": "pypilot_rudder",
-          "label": "rudder"
+          "item": "pypilot_rudder"
         },
-        "pypilot_voltage": {
+        "w8": {
           "type": "pypilot",
-          "item": "pypilot_voltage",
-          "label": "voltage"
+          "item": "pypilot_voltage"
         },
-        "pypilot_motor_temp": {
+        "w9": {
           "type": "pypilot",
-          "item": "pypilot_motor_temp",
-          "label": "motor T"
+          "item": "pypilot_motor_temp"
         },
-        "pypilot_controller_temp": {
+        "w10": {
           "type": "pypilot",
-          "item": "pypilot_controller_temp",
-          "label": "controller T"
+          "item": "pypilot_controller_temp"
         }
       },
       "layouts": {
@@ -2767,11 +2430,11 @@
               "cells": [
                 {
                   "fill": true,
-                  "widget": "pypilot_heading"
+                  "widget": "w0"
                 },
                 {
                   "fill": true,
-                  "widget": "pypilot_command"
+                  "widget": "w1"
                 }
               ]
             },
@@ -2781,40 +2444,31 @@
               "cols": 2,
               "cells": [
                 {
-                  "fill": false,
-                  "widget": "pypilot_mode"
+                  "widget": "w2"
                 },
                 {
-                  "fill": false,
-                  "widget": "pypilot_profile"
+                  "widget": "w3"
                 },
                 {
-                  "fill": false,
-                  "widget": "pypilot_runtime"
+                  "widget": "w4"
                 },
                 {
-                  "fill": false,
-                  "widget": "pypilot_watts"
+                  "widget": "w5"
                 },
                 {
-                  "fill": false,
-                  "widget": "pypilot_amp_hours"
+                  "widget": "w6"
                 },
                 {
-                  "fill": false,
-                  "widget": "pypilot_rudder"
+                  "widget": "w7"
                 },
                 {
-                  "fill": false,
-                  "widget": "pypilot_voltage"
+                  "widget": "w8"
                 },
                 {
-                  "fill": false,
-                  "widget": "pypilot_motor_temp"
+                  "widget": "w9"
                 },
                 {
-                  "fill": false,
-                  "widget": "pypilot_controller_temp"
+                  "widget": "w10"
                 },
                 null
               ]
@@ -2833,11 +2487,11 @@
               "cells": [
                 {
                   "fill": true,
-                  "widget": "pypilot_heading"
+                  "widget": "w0"
                 },
                 {
                   "fill": true,
-                  "widget": "pypilot_command"
+                  "widget": "w1"
                 }
               ]
             },
@@ -2847,40 +2501,31 @@
               "cols": 1,
               "cells": [
                 {
-                  "fill": false,
-                  "widget": "pypilot_mode"
+                  "widget": "w2"
                 },
                 {
-                  "fill": false,
-                  "widget": "pypilot_profile"
+                  "widget": "w3"
                 },
                 {
-                  "fill": false,
-                  "widget": "pypilot_runtime"
+                  "widget": "w4"
                 },
                 {
-                  "fill": false,
-                  "widget": "pypilot_watts"
+                  "widget": "w5"
                 },
                 {
-                  "fill": false,
-                  "widget": "pypilot_amp_hours"
+                  "widget": "w6"
                 },
                 {
-                  "fill": false,
-                  "widget": "pypilot_rudder"
+                  "widget": "w7"
                 },
                 {
-                  "fill": false,
-                  "widget": "pypilot_voltage"
+                  "widget": "w8"
                 },
                 {
-                  "fill": false,
-                  "widget": "pypilot_motor_temp"
+                  "widget": "w9"
                 },
                 {
-                  "fill": false,
-                  "widget": "pypilot_controller_temp"
+                  "widget": "w10"
                 }
               ]
             }
@@ -2898,11 +2543,11 @@
               "cells": [
                 {
                   "fill": true,
-                  "widget": "pypilot_heading"
+                  "widget": "w0"
                 },
                 {
                   "fill": true,
-                  "widget": "pypilot_command"
+                  "widget": "w1"
                 }
               ]
             },
@@ -2912,40 +2557,31 @@
               "cols": 2,
               "cells": [
                 {
-                  "fill": false,
-                  "widget": "pypilot_mode"
+                  "widget": "w2"
                 },
                 {
-                  "fill": false,
-                  "widget": "pypilot_profile"
+                  "widget": "w3"
                 },
                 {
-                  "fill": false,
-                  "widget": "pypilot_runtime"
+                  "widget": "w4"
                 },
                 {
-                  "fill": false,
-                  "widget": "pypilot_watts"
+                  "widget": "w5"
                 },
                 {
-                  "fill": false,
-                  "widget": "pypilot_amp_hours"
+                  "widget": "w6"
                 },
                 {
-                  "fill": false,
-                  "widget": "pypilot_rudder"
+                  "widget": "w7"
                 },
                 {
-                  "fill": false,
-                  "widget": "pypilot_voltage"
+                  "widget": "w8"
                 },
                 {
-                  "fill": false,
-                  "widget": "pypilot_motor_temp"
+                  "widget": "w9"
                 },
                 {
-                  "fill": false,
-                  "widget": "pypilot_controller_temp"
+                  "widget": "w10"
                 },
                 null
               ]
@@ -2956,19 +2592,17 @@
     },
     {
       "id": "display_x",
-      "name": "Display X",
+      "name": "Barometric Pressure history",
       "widgets": {
-        "history_pressure": {
+        "w0": {
           "range": "5m",
           "orientation": "horizontal",
           "type": "history",
-          "item": "pressure",
-          "label": "Baro Pressure"
+          "item": "pressure"
         },
-        "numeric_air_temperature": {
+        "w1": {
           "type": "numeric",
-          "item": "air_temperature",
-          "label": "Air Temp"
+          "item": "air_temperature"
         }
       },
       "layouts": {
@@ -2979,11 +2613,10 @@
           "cells": [
             {
               "fill": true,
-              "widget": "history_pressure"
+              "widget": "w0"
             },
             {
-              "fill": false,
-              "widget": "numeric_air_temperature"
+              "widget": "w1"
             }
           ]
         },
@@ -2994,11 +2627,11 @@
           "cells": [
             {
               "fill": true,
-              "widget": "history_pressure"
+              "widget": "w0"
             },
             {
-              "fill": false,
-              "widget": "numeric_air_temperature"
+              "widget": "w1",
+              "height": 0.1
             }
           ]
         },
@@ -3009,11 +2642,10 @@
           "cells": [
             {
               "fill": true,
-              "widget": "history_pressure"
+              "widget": "w0"
             },
             {
-              "fill": false,
-              "widget": "numeric_air_temperature"
+              "widget": "w1"
             }
           ]
         }
@@ -3021,9 +2653,9 @@
     },
     {
       "id": "display_y",
-      "name": "Display Y",
+      "name": "GPS Wind Display",
       "widgets": {
-        "gps_wind": {
+        "w0": {
           "type": "gps_wind",
           "item": "gps_heading"
         }
@@ -3036,7 +2668,7 @@
           "cells": [
             {
               "fill": true,
-              "widget": "gps_wind"
+              "widget": "w0"
             }
           ]
         },
@@ -3047,7 +2679,7 @@
           "cells": [
             {
               "fill": true,
-              "widget": "gps_wind"
+              "widget": "w0"
             }
           ]
         },
@@ -3058,9 +2690,148 @@
           "cells": [
             {
               "fill": true,
-              "widget": "gps_wind"
+              "widget": "w0"
             }
           ]
+        }
+      }
+    },
+    {
+      "id": "display_z",
+      "name": "Sailing",
+      "widgets": {
+        "w0": {
+          "type": "wind",
+          "item": "wind_angle"
+        },
+        "w1": {
+          "type": "numeric",
+          "item": "gps_speed"
+        },
+        "w2": {
+          "type": "numeric",
+          "item": "depth"
+        },
+        "w3": {
+          "type": "heel",
+          "item": "heel"
+        },
+        "w4": {
+          "type": "history",
+          "item": "wind_speed",
+          "range": "5m",
+          "orientation": "horizontal"
+        }
+      },
+      "layouts": {
+        "portrait": {
+          "rows": 3,
+          "cols": 1,
+          "cells": [
+            {
+              "widget": "w0",
+              "fill": true
+            },
+            {
+              "rows": 1,
+              "cols": 3,
+              "cells": [
+                {
+                  "widget": "w1",
+                  "fill": true
+                },
+                {
+                  "widget": "w2",
+                  "fill": true
+                },
+                {
+                  "widget": "w3",
+                  "fill": true
+                }
+              ],
+              "fill": true
+            },
+            {
+              "widget": "w4",
+              "fill": true
+            }
+          ],
+          "fill": true
+        },
+        "square": {
+          "rows": 2,
+          "cols": 1,
+          "cells": [
+            {
+              "rows": 1,
+              "cols": 2,
+              "cells": [
+                {
+                  "widget": "w0",
+                  "fill": true
+                },
+                {
+                  "rows": 3,
+                  "cols": 1,
+                  "cells": [
+                    {
+                      "widget": "w1",
+                      "fill": true
+                    },
+                    {
+                      "widget": "w2",
+                      "fill": true
+                    },
+                    {
+                      "widget": "w3",
+                      "fill": true
+                    }
+                  ],
+                  "fill": true
+                }
+              ],
+              "fill": true
+            },
+            {
+              "widget": "w4",
+              "fill": true
+            }
+          ],
+          "fill": true
+        },
+        "landscape": {
+          "rows": 1,
+          "cols": 3,
+          "cells": [
+            {
+              "widget": "w0",
+              "fill": true
+            },
+            {
+              "rows": 3,
+              "cols": 1,
+              "cells": [
+                {
+                  "widget": "w1",
+                  "fill": true
+                },
+                {
+                  "widget": "w2",
+                  "fill": true
+                },
+                {
+                  "widget": "w3",
+                  "fill": true
+                }
+              ],
+              "fill": true
+            },
+            {
+              "widget": "w4",
+              "fill": true
+            }
+          ],
+          "fill": true
         }
       }
     }

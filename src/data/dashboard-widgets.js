@@ -7,6 +7,7 @@
  */
 export function palette() {
     const s = getComputedStyle(document.body), p = {};
+    p.theme = document.documentElement.dataset.theme || 'dark';
     for (const k of ['card', 'fg', 'muted', 'line', 'accent', 'aws', 'tws', 'port', 'starboard'])
         p[k] = s.getPropertyValue('--' + k).trim();
     return p;
@@ -60,6 +61,15 @@ function line(c, x, y, x2, y2, color, width = 1) {
 // Canvas counterparts of the native text_display/gauge/stat_display classes.
 // Layout is handled separately by the port of grid_display::fit.
 export const nativeLabel = (widget, meta) => widget.label || meta.native_label || meta.label;
+export function textColor(name, p) {
+    if (!name || name === 'white') return p.fg;
+    if (name === 'black') return p.card;
+    if (name === 'grey') return p.muted;
+    if (p.theme === 'night') return p.fg;
+    return ({red:p.port, green:p.starboard, blue:p.theme==='day'?'#2454ad':'#73a5ff',
+             cyan:p.tws, magenta:p.theme==='day'?'#963398':'#ef8ce8',
+             yellow:p.theme==='day'?'#786400':'#ffe05c', orange:p.aws})[name] || p.fg;
+}
 export const rangeLabel = range => ({'5m':'5m', '1h':'1h', '1d':'1d', '1m':'1m', '1y':'1y'})[range] || '5m';
 export function niceNumber(v, dir = 1) {
     let scale = 1;
@@ -143,19 +153,20 @@ export function drawNativeText(c, widget, meta, reading, p, box, options = {}, c
     const below = size + lh < h;
     const vx = centered ? x : below ? x + w/2 : x + w - tw/2 - 1 - arrow;
     const vy = centered ? y : below ? y + (lh + h)/2 : y + h/2;
-    text(c, value, vx, vy, size, p.fg, 'center', valueWidth);
+    const color = ['numeric','pypilot'].includes(widget.type) ? textColor(widget.text_color, p) : p.fg;
+    text(c, value, vx, vy, size, color, 'center', valueWidth);
     if (!centered && lh && (below ? lw < w : lw < w-tw) && lh < h)
         text(c, label, below ? x+w/2 : x+lw/2+1, below ? y+lh/2 : y+h/2,
-             labelFont, p.muted, 'center', w);
+             labelFont, color, 'center', w);
     if (directional) {
         const v = reading?.value;
         if (Number.isFinite(v) && v) {
             const offset = below ? 0 : lw, width = w-offset;
             const a = v > 0 ? .95 : .05, b = v > 0 ? .85 : .15;
             const x1 = x+offset+width*a, x2 = x+offset+width*b, x3 = x+offset+width*(a*2+b)/3;
-            line(c,x1,y+h/2,x2,y+h/2,p.fg,1+h/30);
-            line(c,x1,y+h/2,x3,y+h*.35,p.fg,1+h/30);
-            line(c,x1,y+h/2,x3,y+h*.65,p.fg,1+h/30);
+            line(c,x1,y+h/2,x2,y+h/2,color,1+h/30);
+            line(c,x1,y+h/2,x3,y+h*.35,color,1+h/30);
+            line(c,x1,y+h/2,x3,y+h*.65,color,1+h/30);
         }
     }
 }

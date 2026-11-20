@@ -62,12 +62,12 @@ const sized=layout.fitLayout(sizes,{a:{type:'numeric'},b:{type:'history'}},300,6
 assert.equal(sized.cells[0].h,200);
 assert.equal(sized.cells[1].h,400);
 const independent=layout.fitLayout({rows:1,cols:2,cells:['a',{rows:1,cols:1,fill:false,cells:['b']}]},
-                                  {a:{type:'gauge'},b:{type:'gauge'}},800,480);
+                                  {a:{type:'gauge',fill:true},b:{type:'gauge',fill:true}},800,480);
 assert.equal(independent.cells[0].w,480);
 assert.equal(independent.cells[1].w,320);
 console.log('PASS independent grid expansion, per-aspect sizes, and preserved placement properties');
 
-const gauges={a:{type:'gauge'},b:{type:'gauge'},text:{type:'numeric'}};
+const gauges={a:{type:'gauge',fill:true},b:{type:'gauge',fill:true},text:{type:'numeric'}};
 const spread=layout.fitLayout({rows:1,cols:2,cells:['a','b']},gauges,1001,300);
 assert.deepEqual(spread.cells.map(c=>[c.x,c.w,c.h]),[[0,501,300],[501,500,300]]);
 assert.deepEqual(spread.cells.map(c=>[c.content.x,c.content.y,c.content.w,c.content.h]),
@@ -135,6 +135,11 @@ assert.equal(widgets.nativeFixed(2.25,1),'2.2');
 assert.equal(widgets.nativeText({item:'pypilot_command'},{},{value:null,text:'standby'},100).value,'standby');
 assert.deepEqual(widgets.nativeText({item:'latitude'},{},{value:37.8,text:'37,47,59.95',units:'°N'},100),
                  {value:'37,47,59.95',units:'°N'});
-assert(layout.defaultExpanding({type:'pypilot',item:'pypilot_heading'}));
-assert(!layout.defaultExpanding({type:'pypilot',item:'pypilot_profile'}));
+for (const widget of [{type:'numeric'}, {type:'gauge'}, {type:'pypilot',item:'pypilot_heading'},
+                      {type:'pypilot',item:'pypilot_profile'}]) {
+    const tree=layout.fitLayout({rows:1,cols:1,cells:['a']},{a:widget},300,200);
+    assert.equal(tree.expanding,false);assert.equal(tree.cells[0].expanding,false);
+}
+assert(layout.fitLayout({rows:1,cols:1,fill:true,cells:[{widget:'a',fill:true}]},
+                       {a:{type:'numeric'}},300,200).cells[0].expanding);
 console.log('PASS native rounding, shared coordinate/pypilot text and pypilot expansion defaults');

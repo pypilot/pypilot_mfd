@@ -17,9 +17,12 @@ class dashboard_display {
     explicit dashboard_display(const rapidjson::Value &definition);
     ~dashboard_display();
     page &view() const;
+    // Reapply JSON sizing hints without replacing widgets or their ranges.
+    void refit(const rapidjson::Value &definition);
     // Logical pixel rectangles for comparing the native and browser layouts.
     std::string geometry() const;
     const std::string id;
+    const std::string builtin;
 
   private:
     struct implementation;

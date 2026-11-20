@@ -17,9 +17,11 @@ version 3 of the License, or (at your option) any later version.
 </head><body>
 <button id="reveal" aria-label="Show navigation and dashboard controls">⌄</button>
 <header id="chrome">
-<nav aria-label="Main navigation"><a href="/">Config</a><a href="/mfd.html">Display</a><a href="/alarms.html">Alarms</a><a href="/data.html">Live Data</a><a href="/dashboard.html" aria-current="page">Dashboard</a></nav>
+<nav aria-label="Main navigation"><a href="/">Config</a><a href="/display.html">Display</a><a href="/alarms.html">Alarms</a><a href="/data.html">Live Data</a><a href="/dashboard.html" aria-current="page">Dashboard</a></nav>
 <div class="toolbar"><label class="page-label">Page <select id="page-select" aria-label="Page"></select></label>
 <button id="previous" aria-label="Previous page">‹</button><button id="next" aria-label="Next page">›</button>
+<label class="page-enabled" title="Include this page when cycling in the browser and on the LCD"><input id="page-enabled" type="checkbox">Enabled</label>
+<button id="auto-enable" title="Enable pages whose measurements are available">Auto-enable pages</button>
 <span id="connection" role="status">Connecting…</span><span class="spacer"></span>
 <select id="theme" data-theme-control aria-label="Color theme"><option value="dark">Dark</option><option value="day">Day</option><option value="night">Night</option></select>
 <button id="fullscreen" hidden>Fullscreen</button><button id="edit">Edit</button></div>
@@ -27,13 +29,13 @@ version 3 of the License, or (at your option) any later version.
 </header>
 <div id="edit-tools" hidden>
 <div class="toolbar"><label>Aspect <select id="aspect"><option value="portrait">Portrait · 0.66</option><option value="square">Square · 1.1</option><option value="landscape">Landscape · 1.6</option></select></label>
-<button id="add-widget">+ Widget</button><button id="add-grid">+ Grid</button><select id="page-template" aria-label="New page template"><option value="">Blank page</option><option value="display_a">Display A</option><option value="display_b">Display B</option><option value="display_c">Display C</option><option value="display_d">Display D</option><option value="display_e">Display E</option><option value="display_f">Display F</option><option value="display_g">Display G</option><option value="display_h">Display H</option><option value="display_i">Display I</option><option value="display_j">Display J</option><option value="display_k">Display K</option><option value="display_l">Display L</option><option value="display_m">Display M</option><option value="display_n">Display N</option><option value="display_o">Display O</option><option value="display_p">Display P</option><option value="display_q">Display Q</option><option value="display_r">Display R</option><option value="display_s">Display S</option><option value="display_t">Display T</option><option value="display_u">Display U (route)</option><option value="display_v">Display V (AIS)</option><option value="display_w">Display W (pypilot)</option><option value="display_x">Display X</option><option value="display_y">Display Y (GPS/wind)</option></select><button id="apply-template" disabled>Apply template</button><button id="new-page">+ Page</button><button id="rename-page">Rename page</button><button id="rearrange">Rearrange</button><span class="spacer"></span><button id="cancel">Cancel</button><button id="save" class="primary">Save</button></div>
+<button id="add-widget">+ Widget</button><button id="add-grid">+ Grid</button><button id="remove" disabled title="Remove the selected widget or grid from this aspect">Remove</button><button id="new-page">+ Page</button><button id="rename-page">Rename page</button><button id="restore-page">Restore</button><button id="delete-page" hidden>−Page</button><button id="restore-all">Restore All</button><button id="rearrange">Rearrange</button><span class="spacer"></span><button id="cancel">Cancel</button><button id="save" class="primary">Save</button></div>
 <div class="toolbar" id="properties"><span id="selection-label">Select a widget or dotted grid border</span>
 <label class="grid-property" hidden>Rows <input id="rows" type="number" min="1" max="12"></label><label class="grid-property" hidden>Columns <input id="cols" type="number" min="1" max="12"></label>
 <label class="size-property" hidden><input id="node-fill" type="checkbox"> Expanding</label>
 <label class="size-property" hidden>Width (% page) <input id="node-width" type="number" min="0" max="100" step="any" placeholder="Auto"></label>
 <label class="size-property" hidden>Height (% page) <input id="node-height" type="number" min="0" max="100" step="any" placeholder="Auto"></label>
-<button id="widget-options" hidden>Widget settings</button><button id="remove" hidden>Remove</button>
+<button id="widget-options" hidden>Widget settings</button>
 <label class="available-label">Available <select id="available"><option value="">Place existing widget…</option></select></label></div>
 </div>
 <main id="workspace"><div id="stage" aria-label="Instrument dashboard"></div></main>
@@ -41,15 +43,17 @@ version 3 of the License, or (at your option) any later version.
 <dialog id="range-dialog"><form method="dialog" id="range-form"><h2>History range</h2>
 <div class="range-choices"><button value="5m">5 minutes</button><button value="1h">1 hour</button><button value="1d">1 day</button><button value="1m">1 month</button><button value="1y">1 year</button></div>
 <div class="toolbar"><button value="cancel">Cancel</button></div></form></dialog>
-<dialog id="page-dialog"><form method="dialog" id="page-form"><h2>Page name</h2>
+<dialog id="page-dialog"><form method="dialog" id="page-form"><h2 id="page-dialog-title">Page name</h2>
 <label>Name <input id="page-title" maxlength="80" required></label>
+<label id="page-template-label" hidden>Start from <select id="page-template" aria-label="New page template"><option value="">Blank page</option><option value="display_a">Display A</option><option value="display_b">Display B</option><option value="display_c">Display C</option><option value="display_d">Display D</option><option value="display_e">Display E</option><option value="display_f">Display F</option><option value="display_g">Display G</option><option value="display_h">Display H</option><option value="display_i">Display I</option><option value="display_j">Display J</option><option value="display_k">Display K</option><option value="display_l">Display L</option><option value="display_m">Display M</option><option value="display_n">Display N</option><option value="display_o">Display O</option><option value="display_p">Display P</option><option value="display_q">Display Q</option><option value="display_r">Display R</option><option value="display_s">Display S</option><option value="display_t">Display T</option><option value="display_u">Display U (route)</option><option value="display_v">Display V (AIS)</option><option value="display_w">Display W (pypilot)</option><option value="display_x">Display X</option><option value="display_y">Display Y (GPS/wind)</option></select></label>
 <div class="toolbar"><button value="cancel" formnovalidate>Cancel</button><button value="apply" class="primary">Apply</button></div></form></dialog>
 <dialog id="widget-dialog"><form method="dialog" id="widget-form"><h2 id="dialog-title">Add widget</h2>
 <label>Display <select id="widget-type"><option value="numeric">Numeric</option><option value="stats">Minimum / maximum</option><option value="history">History plot</option><option value="wind">Wind direction gauge</option><option value="heel">Heel gauge</option><option value="gauge">Radial gauge</option><option value="ais">AIS targets</option><option value="route">Route guidance</option><option value="pypilot">pypilot status</option><option value="gps_wind">GPS / wind display</option></select></label>
 <label>Measurement <select id="widget-item"></select></label><label>Label <input id="widget-label" maxlength="80" placeholder="Automatic"></label>
+<label id="text-color-options">Text color <select id="widget-text-color"><option value="white">White (default)</option><option value="red">Red</option><option value="green">Green</option><option value="blue">Blue</option><option value="cyan">Cyan</option><option value="magenta">Magenta</option><option value="yellow">Yellow</option><option value="grey">Grey</option><option value="orange">Orange</option><option value="black">Black</option></select></label>
 <div id="history-options"><label>History <select id="widget-range"><option value="5m">5 minutes</option><option value="1h">1 hour</option><option value="1d">1 day</option><option value="1m">1 month</option><option value="1y">1 year</option></select></label>
 <label id="orientation-label">Orientation <select id="widget-orientation"><option value="horizontal">Horizontal</option><option value="vertical">Vertical</option></select></label></div>
 <div id="ais-options" hidden><label>Range <select id="widget-ais-range"><option value="0.5">0.5 nmi</option><option value="1">1 nmi</option><option value="2">2 nmi</option><option value="5">5 nmi</option><option value="10">10 nmi</option></select></label></div>
 <p class="hint">Widget settings are shared across aspects. Placement, expansion and size overrides are separate for each aspect.</p>
-<div class="toolbar"><button value="cancel">Cancel</button><button id="apply-widget" value="apply" class="primary">Apply</button></div></form></dialog>
+<div class="toolbar"><button value="cancel">Cancel</button><button id="remove-widget" type="button" hidden title="Remove this widget from the current aspect">Remove</button><button id="apply-widget" value="apply" class="primary">Apply</button></div></form></dialog>
 </body></html>

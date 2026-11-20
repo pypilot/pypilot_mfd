@@ -13,6 +13,7 @@
 #include "history.h"
 #include "ais.h"
 #include "utils.h"
+#include "web_dashboard.h"
 #include <cassert>
 #include <cmath>
 #include <filesystem>
@@ -114,6 +115,41 @@ static bool command_font_check()
     std::cout<<"PASS "<<(hardware_is_rgb()?"rgb":"mono")<<": standby/angle transitions resize both ways and unchanged text stays stable\n";
     return true;
 }
+static void text_color_check()
+{
+    auto render=[](display &widget, color_e previous) {
+        draw_clear(true); draw_color(previous); widget.render();
+        return std::vector<uint8_t>(framebuffer,framebuffer+hardware.width*hardware.height/(hardware_is_rgb()?1:4));
+    };
+    for (bool pilot : {false,true}) {
+        auto make=[&](color_e color) {
+            auto view=display_make_widget(pilot?"pypilot":"numeric",pilot?PYPILOT:GPS_SPEED,"",-1,false,
+                                          pilot?"pypilot_mode":"gps_speed",color);
+            view->w=page_width; view->h=page_height;view->fit();return view;
+        };
+        auto white=make(WHITE), red=make(RED), green=make(GREEN);
+        auto expected=render(*white,WHITE);
+        assert(render(*white,RED)==expected && render(*white,BLUE)==expected);
+        auto red_frame=render(*red,GREEN),green_frame=render(*green,RED);
+        if (hardware_is_rgb()) assert(red_frame!=green_frame && red_frame!=expected);
+        else assert(red_frame==green_frame && red_frame==expected);
+        assert(render(*white,GREEN)==expected);
+    }
+    web_dashboard_setup();web_dashboard_open(999);
+    auto response=web_dashboard_receive(999,R"({"op":"subscribe","values":["pypilot_mode","gps_speed"],"histories":[]})");
+    assert(response.find("subscribed")!=std::string::npos);
+    bool received=false;
+    for (const auto &message : web_dashboard_poll()) if(message.client==999) {
+        rapidjson::Document data;data.Parse(message.body.c_str());
+        assert(data["values"]["pypilot_mode"]["text"]=="compass");
+        assert(!data["values"]["pypilot_mode"].HasMember("value"));
+        assert(data["values"]["gps_speed"]["value"].IsNumber());
+        received=true;
+    }
+    assert(received);web_dashboard_close(999);
+    std::cout<<"PASS text widgets: explicit/default colors independent of previous widget; mono preserved; textual pypilot omits null value\n";
+}
+
 static bool geometry_equal(const rapidjson::Value &a,const rapidjson::Value &b) {
     if (a.IsNull() || b.IsNull()) return a.IsNull() && b.IsNull();
     for (const char *key:{"rect","expanding","rows","cols"}) {
@@ -128,6 +164,7 @@ static bool geometry_equal(const rapidjson::Value &a,const rapidjson::Value &b) 
     }
     return true;
 }
+
 static void widget_images(size_t page_index, const rapidjson::Value &node,
                           std::vector<size_t> path = {})
 {
@@ -195,13 +232,46 @@ int main(int argc,char **argv) {
         std::cout<<"PASS no LCD: no framebuffer, page catalog and data expiry still work\n";
         linux_shutdown();return 0;
     }
+    if (std::getenv("MFD_CHECK_PAGE_NAVIGATION")) {
+        settings_select_pages("A,C");display_poll();
+        settings.cur_page=0;display_change_page(1);assert(settings.cur_page==2);
+        display_change_page(-1);assert(settings.cur_page==0);
+        display_change_page(-1);assert(settings.cur_page==2);
+        settings_select_pages("");display_poll();assert(settings.cur_page==-1);
+        display_change_page(1);assert(settings.cur_page==-1);
+        display_auto();assert(settings.enabled_dashboard_pages.empty());
+        display_data_update(WIND_SPEED,12,USB_NMEA_DATA);
+        display_data_update(WIND_ANGLE,40,USB_NMEA_DATA);
+        display_auto();display_poll();
+        assert(settings.enabled_dashboard_pages=="A,B,C" && settings.cur_page==0);
+        for (const auto &info:display_get_pages()) if(info.dashboard_id.empty()) assert(!info.enabled);
+        std::cout<<"PASS "<<argv[1]<<": dashboard-only next/previous, all-disabled state and data-based auto-enable\n";
+        linux_shutdown();return 0;
+    }
     fixture();
+    if (std::getenv("MFD_CHECK_TEXT_COLORS")) {
+        text_color_check();linux_shutdown();return 0;
+    }
     if (std::getenv("MFD_CHECK_COMMAND_FONT")) {
         bool ok=command_font_check();linux_shutdown();return ok?0:1;
     }
     rapidjson::Document geometry;auto json=display_dashboard_geometry();geometry.Parse(json.c_str());
-    assert(!geometry.HasParseError() && geometry["builtins"].Size()==25 && geometry["pages"].Size()==25);
+    assert(!geometry.HasParseError() && geometry["builtins"].Size()==25 && geometry["pages"].Size()==26);
     std::ofstream("geometry.json")<<json;
+    if (std::getenv("MFD_JSON_FRAMES")) {
+        // Compare a saved JSON layout across format migrations, independently
+        // of intentional edits that no longer match the old C++ references.
+        std::ofstream hashes("frames.json");hashes<<"{";
+        for (unsigned i=0;i<geometry["pages"].Size();++i) {
+            auto pixels=frame(25+i);
+            uint64_t hash=14695981039346656037ULL;
+            for (uint8_t pixel:pixels) { hash^=pixel;hash*=1099511628211ULL; }
+            if(i)hashes<<",";
+            hashes<<"\""<<geometry["pages"][i]["id"].GetString()<<"\":\""<<hash<<"\"";
+        }
+        hashes<<"}\n";
+        linux_shutdown();return 0;
+    }
     const bool save_images=std::getenv("MFD_KEEP_IMAGES");
     std::set<std::vector<uint8_t>> distinct;
     for (int i=0;i<25;++i) {
@@ -219,5 +289,9 @@ int main(int argc,char **argv) {
         std::cout<<"PASS "<<argv[1]<<" rotation "<<argv[3]<<" status "<<argv[4]<<" page "<<letter<<" geometry and pixels\n";
     }
     assert(distinct.size()>=24); // J and R can coincide for some input/scale choices.
+    assert(geometry["pages"][25]["id"]=="display_z");
+    assert(geometry["pages"][25]["name"]=="Sailing");
+    frame(50); // Z has no C++ reference page, but must render in every orientation.
+    if (save_images) linux_write_screenshot("dashboard-Z.ppm");
     linux_shutdown();
 }

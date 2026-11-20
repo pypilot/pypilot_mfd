@@ -6,10 +6,11 @@
  * version 3 of the License, or (at your option) any later version.
  */
 export class DashboardStream {
-    constructor(changed, status, configChanged) {
+    constructor(changed, status, configChanged, selectionChanged = () => {}) {
         this.changed = changed;
         this.status = status;
         this.configChanged = configChanged;
+        this.selectionChanged = selectionChanged;
         this.values = new Map();
         this.histories = new Map();
         this.ais = null;
@@ -41,6 +42,10 @@ export class DashboardStream {
             if (this.pendingSave) {
                 this.pendingSave.reject(new Error('Connection lost before save confirmation'));
                 this.pendingSave = null;
+            }
+            if (this.pendingSelection) {
+                this.pendingSelection.reject(new Error('Connection lost before page selection was confirmed'));
+                this.pendingSelection = null;
             }
             this.values.clear();
             this.ais = null;
@@ -74,6 +79,7 @@ export class DashboardStream {
             this.attempt = 0;
             this.status('Connected');
             this.subscribe(this.valueIds, this.historyIds, true);
+            this.selectionChanged(null);
             if (restarted)
                 this.configChanged();
             return;
@@ -83,6 +89,19 @@ export class DashboardStream {
             if (this.pendingSave) {
                 this.pendingSave.reject(new Error(m.error));
                 this.pendingSave = null;
+            }
+            if (this.pendingSelection) {
+                this.pendingSelection.reject(new Error(m.error));
+                this.pendingSelection = null;
+            }
+            return;
+        }
+        if (m.page_selection) this.selectionChanged(m.page_selection);
+        if (m.selection_saved) {
+            this.status('Connected');
+            if (this.pendingSelection) {
+                this.pendingSelection.resolve(m.page_selection);
+                this.pendingSelection = null;
             }
             return;
         }
@@ -189,9 +208,15 @@ export class DashboardStream {
     save(config, revision, epoch) {
         if (!this.ready)
             return Promise.reject(new Error('Connect to the MFD before saving'));
-        if (this.pendingSave)
+        if (this.pendingSave || this.pendingSelection)
             return Promise.reject(new Error('Save already in progress'));
-        const message = JSON.stringify({op : 'save', revision, epoch, config});
+        const message = JSON.stringify({op : 'save', revision, epoch, config}, function(key, value) {
+            // Null cells are positional. Empty labels and null object fields
+            // instead use their defaults and need no storage or bandwidth.
+            if ((value === null && !Array.isArray(this)) || (key === 'label' && value === '') ||
+                (key === 'fill' && value === false)) return undefined;
+            return value;
+        });
         if (new TextEncoder().encode(message).length > this.maxConfigBytes)
             return Promise.reject(new Error('Dashboard exceeds the '+Math.floor(this.maxConfigBytes/1024)+' KB configuration limit'));
         return new Promise((resolve, reject) => {
@@ -201,6 +226,20 @@ export class DashboardStream {
                 if (this.pendingSave?.resolve === resolve) {
                     this.pendingSave = null;
                     reject(new Error('Save confirmation timed out'));
+                }
+            }, 10000);
+        });
+    }
+    pageSelection(op, fields = {}) {
+        if (!this.ready) return Promise.reject(new Error('Connect to the MFD before changing pages'));
+        if (this.pendingSave || this.pendingSelection) return Promise.reject(new Error('A change is already in progress'));
+        return new Promise((resolve, reject) => {
+            this.pendingSelection = {resolve, reject};
+            this.ws.send(JSON.stringify({op, epoch:this.epoch, ...fields}));
+            setTimeout(() => {
+                if (this.pendingSelection?.resolve === resolve) {
+                    this.pendingSelection = null;
+                    reject(new Error('Page selection confirmation timed out'));
                 }
             }, 10000);
         });

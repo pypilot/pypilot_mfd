@@ -63,6 +63,7 @@ with tempfile.TemporaryDirectory(prefix='mfd-web-check.') as directory, contextl
             assert gzip.decompress(body) == asset.read_bytes(), asset
             assert len(body) == int(headers['Content-Length'])
         assert request('/')[2] == request('/index.html')[2]
+        assert request('/mfd.html')[2] == request('/display.html')[2]
         status,headers,body = request('/index.html','HEAD')
         assert status == 200 and not body and int(headers['Content-Length']) > 0
         assert request('/missing')[0] == 404
@@ -73,7 +74,7 @@ with tempfile.TemporaryDirectory(prefix='mfd-web-check.') as directory, contextl
         assert request('/index.html','POST',b'ignored')[0] == 405
         assert request('/ws')[0] == 400
         pages = request('/display_pages')[2].decode()
-        assert "id='pageA'" in pages and "id='pageY'" in pages
+        assert "id='page1'" in pages and "id='page25'" in pages
         print('PASS embedded gzip assets, MIME/lengths, HEAD, redirects and unsupported routes',flush=True)
 
         def connect(path='/ws'):
@@ -97,14 +98,14 @@ with tempfile.TemporaryDirectory(prefix='mfd-web-check.') as directory, contextl
         # not the ESP-NOW wind globals used by the existing wind webpage.
         wind = receive(control,lambda msg:'wind' in msg)['wind']
         assert wind['direction'] is None and wind['knots'] == 0
-        control.send(json.dumps({'backlight':11,'enabled_pages':'AG','output_signalk_sources':['wireless', 'usb_host']}))
+        control.send(json.dumps({'backlight':11,'enabled_dashboard_pages':'A,G','output_signalk_sources':['wireless', 'usb_host']}))
         receive(control,lambda msg:msg.get('backlight')==11)
         receive(second,lambda msg:msg.get('backlight')==11)
         saved = json.loads((state/'settings.json').read_text())
-        assert saved['backlight'] == 11 and saved['enabled_pages'] == 'AG'
+        assert saved['backlight'] == 11 and saved['enabled_dashboard_pages'] == 'A,G'
         assert saved['output_signalk_sources'] == ['wireless', 'usb_host']
         pages = request('/display_pages')[2].decode()
-        assert "id='pageA' checked" in pages and "id='pageG' checked" in pages and "id='pageB' checked" not in pages
+        assert "id='page1' checked" in pages and "id='page7' checked" in pages and "id='pageB' checked" not in pages
         for invalid in ('{broken','[]','null','{"command":7}','{"transmitters":false}',
                         '{"transmitters":{"wind":[]}}','{"transmitters":{"wind":{"00:11:22:33:44:55":null}}}'):
             control.send(invalid)

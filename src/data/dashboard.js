@@ -30,6 +30,11 @@ const app = {
     pageId : prefs.get('page', 'sailing'),
     editing : false,
     saving : false,
+    selectionBusy : false,
+    pendingEnabled : null,
+    selectionRevision : 0,
+    disabledPages : new Set(),
+    builtinPages : new Map(),
     selected : null,
     aspect : 'landscape',
     metas : new Map(),
@@ -44,6 +49,41 @@ function toast(message) {
     toastTimer = setTimeout(() => $('message').hidden = true, 6000);
 }
 function page() { return app.config.pages.find(p => p.id === app.pageId) || app.config.pages[0]; }
+function builtin(p) { return Object.hasOwn(p, 'builtin') ? p.builtin : app.builtinPages.get(p.id) || ''; }
+function pageLetters() {
+    const used = new Set(); let custom = 26;
+    return app.config.pages.map(p => {
+        const id = builtin(p), letter = id ? id.slice(-1).toUpperCase() : '';
+        if (letter && !used.has(letter)) { used.add(letter); return letter; }
+        let n = ++custom, result = '';
+        while (n) { --n; result = String.fromCharCode(65+n%26)+result; n = Math.floor(n/26); }
+        return result;
+    });
+}
+function enabled(p) { return !app.disabledPages.has(p.id); }
+function updatePageControls() {
+    if (!app.config) return;
+    $('page-enabled').checked = app.pendingEnabled?.id === page().id ? app.pendingEnabled.enabled : enabled(page());
+    const disabled = app.editing || app.saving || app.selectionBusy || !stream.ready;
+    $('page-enabled').disabled = disabled;
+    $('auto-enable').disabled = disabled;
+    const count = app.config.pages.filter(enabled).length;
+    const available = count > 1 || count === 1 && !enabled(page());
+    $('previous').disabled = $('next').disabled = !available || app.saving || app.selectionBusy;
+    $('page-select').disabled = app.saving || app.selectionBusy;
+    $('edit').disabled = app.saving || app.selectionBusy;
+    const letters = pageLetters();
+    $('page-select').replaceChildren(...app.config.pages.map((p, i) =>
+        new Option(letters[i] + ' ' + p.name + (enabled(p) ? '' : ' (disabled)'), p.id)));
+    $('page-select').value = page().id;
+}
+function selectionChanged(selection) {
+    if (!selection) { app.selectionRevision = 0; updatePageControls(); return; }
+    if (selection.revision < app.selectionRevision) return;
+    app.selectionRevision = selection.revision;
+    app.disabledPages = new Set(selection.disabled);
+    updatePageControls();
+}
 function root() { return rootFor(page(), app.aspect); }
 function requestDraw() {
     if (!frame)
@@ -104,8 +144,7 @@ function render() {
         return;
     app.pageId = page().id;
     prefs.set('page', app.pageId);
-    $('page-select').replaceChildren(...app.config.pages.map(p => new Option(p.name, p.id)));
-    $('page-select').value = app.pageId;
+    updatePageControls();
     $('stage').replaceChildren();
     app.records = [];
     const values = [], histories = [];
@@ -176,6 +215,10 @@ async function load() {
         throw new Error('Dashboard unavailable (' + response.status + ')');
     const data = await response.json();
     app.config = data.config;
+    app.builtinPages = new Map(Object.entries(data.builtin_pages || {}));
+    for (const p of app.config.pages) if (!Object.hasOwn(p, 'builtin')) p.builtin = builtin(p);
+    if (app.epoch !== data.epoch) app.selectionRevision = 0;
+    if (data.page_selection) selectionChanged(data.page_selection);
     app.limits = data.limits;
     stream.maxConfigBytes = data.limits?.bytes || 32768;
     app.display = data.display;
@@ -184,15 +227,19 @@ async function load() {
     app.metas = new Map(data.measurements.map(m => [m.id, m]));
     render();
 }
-const stream = new DashboardStream(requestDraw, status => $('connection').textContent = status, () => {
+const stream = new DashboardStream(requestDraw, status => {
+    $('connection').textContent = status;
+    updatePageControls();
+}, () => {
     if (app.editing)
         toast('Dashboard changed in another browser. Your edits are kept; reload before saving.');
     else
         load().catch(e => toast(e.message));
-});
-Object.assign(app, {$, page, root, render, size, toast, stream, clone, usedWidgets, requestDraw});
+}, selectionChanged);
+Object.assign(app, {$, page, root, render, size, toast, stream, clone, usedWidgets, requestDraw, builtin, updatePageControls});
 window.addEventListener('mfd-theme-change', requestDraw);
 function changePage(id) {
+    if (app.saving || app.selectionBusy) { updatePageControls(); return; }
     app.pageId = id;
     app.selected = null;
     if (app.editing)
@@ -203,11 +250,27 @@ function stepPage(delta) {
     if (!app.config)
         return;
     const pages = app.config.pages, index = pages.indexOf(page());
-    changePage(pages[(index + delta + pages.length) % pages.length].id);
+    for (let offset=1; offset<=pages.length; offset++) {
+        const next = pages[(index + delta*offset + pages.length) % pages.length];
+        if (enabled(next)) { if (next.id !== page().id) changePage(next.id); return; }
+    }
 }
 for (const [id, delta] of [[ 'previous', -1 ], [ 'next', 1 ]])
     $(id).onclick = () => stepPage(delta);
 $('page-select').onchange = () => changePage($('page-select').value);
+async function changeSelection(op, fields) {
+    if (app.editing || app.saving || app.selectionBusy) return;
+    app.selectionBusy = true;
+    app.pendingEnabled = op === 'set_enabled' ? fields : null;
+    updatePageControls();
+    try {
+        await stream.pageSelection(op, fields);
+        if (op === 'auto_enable') toast('Enabled '+app.config.pages.filter(enabled).length+' pages with available data');
+    } catch (error) { toast(error.message); }
+    finally { app.selectionBusy = false; app.pendingEnabled = null; updatePageControls(); }
+}
+$('page-enabled').onchange = () => changeSelection('set_enabled', {id:page().id, enabled:$('page-enabled').checked});
+$('auto-enable').onclick = () => changeSelection('auto_enable');
 let rangeTarget;
 function openRange(pageId, widgetId) {
     if (app.saving)

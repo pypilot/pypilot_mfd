@@ -20,7 +20,7 @@ parser.add_argument('--quick',action='store_true',help='Check landscape/portrait
 parser.add_argument('--baseline',type=Path,help='Compare drawing sizes and unchanged-size widget pixels with an earlier --keep run')
 args=parser.parse_args()
 config=json.loads((here/'../data/dashboard-presets.json').read_text())
-assert len(config['pages'])==25
+assert len(config['pages'])==26
 workspace=tempfile.TemporaryDirectory(prefix='mfd-all-pages-') if not args.keep else None
 root=args.keep or Path(workspace.name)
 root.mkdir(exist_ok=True,parents=True)

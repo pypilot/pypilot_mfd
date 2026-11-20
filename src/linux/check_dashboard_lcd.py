@@ -35,9 +35,10 @@ portrait = dict(rows=3, cols=2, cells=[
 square = dict(rows=2, cols=3, cells=['speed','heel','gauge','wind','horizontal','vertical'])
 probe = dict(id='probe', name='Probe <one>', widgets=widgets,
              layouts=dict(portrait=portrait, square=square, landscape=landscape))
-second = dict(id='second', name='Second', widgets={'number':dict(type='numeric',item='depth',fill=True)},
-              layouts=dict(future=None, square=dict(rows=2,cols=1,cells=[dict(widget='number',height=1/3),None])))
-config = dict(version=1, pages=[probe, second])
+second = dict(id='second', name='Second', widgets={'w0':dict(type='numeric',item='depth')},
+              layouts=dict(future=dict(note='reserved'), square=dict(rows=2,cols=1,
+                  cells=[dict(widget='w0',height=1/3,fill=True),None])))
+config = dict(version=2, pages=[probe, second])
 
 def check_grid(grid, bounds):
     x,y,w,h = bounds
@@ -82,7 +83,7 @@ with tempfile.TemporaryDirectory(prefix='mfd-dashboard-lcd.') as directory:
             assert 'off screen' not in result.stdout+result.stderr, (display,rotation,result.stdout)
             assert 'gradient out of range' not in result.stdout+result.stderr, (display,rotation,result.stdout)
             geometry=json.loads(dump.read_text())
-            assert geometry['selected']==25
+            assert geometry['selected']==0
             assert geometry['pages'][0]['aspect']==('portrait' if rotation%2 else 'landscape')
             assert geometry['pages'][1]['aspect']=='square'  # missing-aspect fallback
             bounds=[0,0,geometry['width'],geometry['height']]
@@ -132,13 +133,13 @@ with tempfile.TemporaryDirectory(prefix='mfd-dashboard-lcd.') as directory:
                 time.sleep(.05)
             raise AssertionError('LCD selection did not update')
         html=get('/display_pages')
-        assert settings()['enabled_pages']=='ABCD12'
-        proc.stdin.write('get enabled_pages\n');proc.stdin.flush()
+        assert settings()['enabled_dashboard_pages']=='AA,AB'
+        proc.stdin.write('get enabled_dashboard_pages\n');proc.stdin.flush()
         for _ in range(100):
-            if 'ABCD12' in (root/'run.log').read_text().splitlines(): break
+            if 'AA,AB' in (root/'run.log').read_text().splitlines(): break
             time.sleep(.02)
-        else: raise AssertionError('Console omitted dashboard page numbers')
-        assert "id='pageA'" in html and "id='pageY'" in html
+        else: raise AssertionError('Console omitted dashboard page letters')
+        assert "id='page1'" in html and "id='page2'" in html
         assert 'Probe &lt;one&gt;' in html and "data-dashboard='probe'" in html
         def save(updated):
             state=json.loads(get('/api/dashboard'))
@@ -146,28 +147,28 @@ with tempfile.TemporaryDirectory(prefix='mfd-dashboard-lcd.') as directory:
             receive(dashboard,lambda m:m.get('saved'))
         reordered=copy.deepcopy(config);reordered['pages'].reverse()
         reordered['pages'][1]['name']='Renamed live'
-        save(reordered);wait_page(26)
+        save(reordered);wait_page(1)
         assert 'Renamed live' in get('/display_pages')
         # Page 2 is now probe: console and web both edit the public selection.
-        proc.stdin.write('set enabled_pages ABCD1\n');proc.stdin.flush()
+        proc.stdin.write('set enabled_dashboard_pages AA\n');proc.stdin.flush()
         wait_page(0)
-        assert settings()['enabled_pages']=='ABCD1'
-        assert settings()['disabled_dashboard_pages']=='probe'
+        assert settings()['enabled_dashboard_pages']=='AA'
+        assert set(json.loads(get('/api/dashboard'))['page_selection']['disabled'])=={'probe'}
         assert "name='2' id='page2' checked" not in get('/display_pages')
         save(config)
         for _ in range(100):
-            if settings()['enabled_pages']=='ABCD2': break
+            if settings()['enabled_dashboard_pages']=='AB': break
             time.sleep(.02)
         else: raise AssertionError('Disabled dashboard choice changed after reordering')
         save(reordered)
-        controls.send(json.dumps(dict(enabled_pages='ABCD12')))
-        receive(controls,lambda m:m.get('enabled_pages')=='ABCD12')
+        controls.send(json.dumps(dict(enabled_dashboard_pages='AA,AB')))
+        receive(controls,lambda m:m.get('enabled_dashboard_pages')=='AA,AB')
         time.sleep(.1)
-        proc.stdin.write('dashboard probe\n');proc.stdin.flush();wait_page(26)
-        save(dict(version=1,pages=[second]));wait_page(0)
+        proc.stdin.write('dashboard probe\n');proc.stdin.flush();wait_page(1)
+        save(dict(version=2,pages=[second]));wait_page(0)
         assert 'Renamed live' not in get('/display_pages')
         assert json.loads((root/'dashboard.json').read_text())['pages']==[second]
-        assert settings()['enabled_pages']=='ABCD1'
+        assert settings()['enabled_dashboard_pages']=='AA'
         print('PASS A-Y preserved, escaped labels, live rename/reorder, stable selection, disable/delete and console selection',flush=True)
     finally:
         for w in sockets: w.close()
