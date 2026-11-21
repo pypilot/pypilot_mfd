@@ -21,7 +21,7 @@ HTML := $(wildcard *.html)
 JSON := $(wildcard *.json)
 
 CSS_MIN := $(patsubst %.css,min/%.css,$(CSS))
-JS_MIN  := $(patsubst %.js,min/%.js,$(JS)) min/chart.js
+JS_MIN  := $(patsubst %.js,min/%.js,$(JS))
 HTML_MIN := $(patsubst %.html,min/%.html,$(HTML))
 
 define mkcompress
@@ -41,9 +41,9 @@ js:  $(JS_GZ) $(JS_MIN_GZ)
 html: $(HTML_GZ) $(HTML_MIN_GZ)
 json: $(JSON:%=%.gz)
 
-../main/data.h: $(CSS) $(JS) $(HTML) $(JSON) ../filetoarray.py
-	#python ../filetoarray.py min/*.gz > ../main/data.h
-	python ../filetoarray.py *.gz > ../main/data.h
+WEB_GZ := $(CSS_GZ) $(JS_GZ) $(HTML_GZ) $(JSON:%=%.gz) favicon.ico.gz
+../main/data.h: Makefile . $(WEB_GZ) ../filetoarray.py
+	python3 ../filetoarray.py $(WEB_GZ) > ../main/data.h
 
 min/%.css: %.css
 	cleancss $< -o $@
@@ -66,9 +66,6 @@ min/%.html: %.html
 
 %.br: %
 	brotli -k -f -q 11 $<
-
-chart.js:
-	wget -O chart.js -c https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.min.js
 
 old_spifs:
 	./mkspiffs/mkspiffs-0.2.3-7-gf248296-arduino-esp32-linux64/mkspiffs -b 4096 -p 256 -s 0x100000 -c data spiffs.bin

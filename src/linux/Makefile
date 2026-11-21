@@ -78,7 +78,8 @@ build/linenoise.o: ../../linenoise/linenoise.c
 build/shared/draw.o: ../main/fonts.h
 
 WEB_ASSETS := $(sort $(wildcard ../data/*.html ../data/*.js ../data/*.css ../data/*.json) ../data/favicon.ico)
-build/web_data.h: ../filetoarray.py $(WEB_ASSETS)
+# Directory changes also invalidate the bundle when an asset is removed.
+build/web_data.h: Makefile ../data ../filetoarray.py $(WEB_ASSETS)
 	@mkdir -p $(@D)
 	$(PYTHON) ../filetoarray.py --gzip --output $@ $(WEB_ASSETS)
 
