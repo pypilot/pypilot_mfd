@@ -61,20 +61,21 @@ def create_character(sz, c):
         if count > max_count:
             max_count = count
         color = last
-        if count <= 16:
-            sys.stdout.write(('0x%x'% (color | ((count-1)<<3)) + ', '))
-            total_bytes+=1
-            cnt+=1
-            byte+=1
-        else:
-            while count:
-                ourcnt = min(count, 4096)
+        while count:
+            ourcnt = min(count, 4096)
+            # The final chunk of a long run may need short encoding.
+            if ourcnt <= 16:
+                sys.stdout.write(('0x%x'% (color | ((ourcnt-1)<<3)) + ', '))
+                total_bytes+=1
+                cnt+=1
+                byte+=1
+            else:
                 sys.stdout.write(('0x%x'% (color | ((ourcnt%16)<<3) | 0x80)) + ', ')
-                sys.stdout.write(('0x%x'% int(ourcnt/16-1) + ', '))                
-                count -= ourcnt
+                sys.stdout.write(('0x%x'% (ourcnt//16-1) + ', '))
                 cnt+=2
                 total_bytes+=2
                 byte+=2
+            count -= ourcnt
         if cnt >= 10:
             sys.stdout.write('\n    ')
             cnt = 0
