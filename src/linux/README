@@ -136,7 +136,7 @@ The GLUT window disables the OpenGL vertical-sync wait where supported; the
 application sets its own frame rate. This keeps desktop refresh throttling
 from holding up the console and networking when the window is in the background.
 LCD rendering follows the firmware cadence: about 20 frames/s for RGB and
-5 frames/s for mono. Identical frames do not trigger uploads or swaps; resizing/exposing a
+up to 10 frames/s for mono. Identical frames do not trigger uploads or swaps; resizing/exposing a
 window reuses its texture. RGB332 pixels go directly to OpenGL without an
 intermediate RGB24 conversion. PPM screenshots still use RGB24.
 Complete lines share the same dispatcher regardless of their source.

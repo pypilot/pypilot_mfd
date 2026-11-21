@@ -278,6 +278,23 @@ struct text_display : public display_item {
             }
         }
     }
+
+    void render_fp(float x, float y) {
+        // determine font size to use from text needed
+        if (w <= 0 || h <= 0) return;
+        draw_color(text_color);
+        std::string str = getText();
+
+        wt = w;
+        if(!selectFont(str))
+            return;
+
+        float yp = y - ht / 2;
+        float xp = x - wt / 2;  // center text over x position
+
+        draw_text_fp(xp, yp, str);
+    }
+
     std::string getText() {
         float v = display_data[item].value;
         if (isnan(v))
@@ -641,6 +658,7 @@ struct gauge : public square_display {
           min_ang(_min_ang), max_ang(_max_ang), ang_step(_ang_step) {
 
         nxp = 0, nyp = 0;
+        nval = NAN;
         text.centered = true;
         text.text_color = YELLOW;
     }
@@ -730,32 +748,41 @@ struct gauge : public square_display {
     virtual void render_dial() {
         // draw actual arrow toward wind direction
         float val = display_data[item].value;
+        nval = (val + 3 * nval) / 4;
         if (isnan(val))
             return;
 
+        if (isnan(nval))
+            nval = val;
+
         // map over range from 0 - 1
-        float v = (val - min_v) / (max_v - min_v);
+        float v = (nval - min_v) / (max_v - min_v);
 
         // now convert to gauge angle
         v = min_ang + v * (max_ang - min_ang);
 
         float rad = deg2rad(v);
         float s = sinf(rad), c = cosf(rad);
-        int x0 = r * s;
-        int y0 = -r * c;
-        int u = 1 + side / 30;
-        int xp = u * c;
-        int yp = u * s;
-        int txp = -r / 2 * s, typ = r / 3 * c;
+        float x0 = r * s;
+        float y0 = -r * c;
+        float u = 1 + side / 30;
+        float xp = u * c;
+        float yp = u * s;
+        float txp = -r / 2 * s, typ = r / 3 * c;
 
         nxp = (txp + 15 * nxp) / 16;
         nyp = (typ + 15 * nyp) / 16;
+#if 0
         text.x = xc + nxp;
         text.y = yc + nyp;
         text.render();
+#else
+        text.render_fp(xc + nxp, yc + nyp);
+#endif
 
         draw_color(RED);
-        draw_triangle(xc - xp, yc - yp, xc + x0, yc + y0, xc + xp, yc + yp);
+
+        draw_triangle_fp(xc - xp, yc - yp, xc + x0, yc + y0, xc + xp, yc + yp);
     }
 
     void render_label() {
@@ -809,32 +836,41 @@ struct gauge : public square_display {
     int min_ang, max_ang;
     float ang_step;
 
-    float nxp, nyp;
+    float nxp, nyp, nval;
 };
 
 struct wind_direction_gauge : public gauge {
     wind_direction_gauge(text_display *_text)
-        : gauge(_text, -180, 180, -180, 180, 45) {}
+        : gauge(_text, -180, 180, -180, 180, 45) { ntwd = NAN; }
 
     void render() {
         gauge::render();
         // now compute true wind from apparent
         // render true wind indicator near ring
         float twd = display_data[TRUE_WIND_ANGLE].value;
-        if (!isnan(twd)) {
-            float rad = deg2rad(twd);
-            float s = sinf(rad), c = cosf(rad);
+        if(isnan(ntwd))
+            ntwd = twd;
+        else
+            ntwd = (twd + 3 * ntwd) / 4;
 
-            int x0 = s * r * 1.01, y0 = -c * r * 1.005;
-            int x1 = x0 * 6 / 10, y1 = y0 * 6 / 10;
-            int pr = r/20;
-            int xp = c * pr, yp = s * pr;
-            draw_color(CYAN);
-            draw_triangle(xc + x0 + xp, yc + y0 + yp,
-                          xc + x1, yc + y1,
-                          xc + x0 - xp, yc + y0 - yp);
-        }
+        if (isnan(ntwd))
+            return;
+
+        float rad = deg2rad(ntwd);
+        float s = sinf(rad), c = cosf(rad);
+
+        float x0 = s * r, y0 = -c * r;
+        float x1 = x0 * 6 / 10, y1 = y0 * 6 / 10;
+        float pr = r/20;
+        float xp = c * pr, yp = s * pr;
+        draw_color(CYAN);
+
+        draw_triangle_fp(xc + x0 + xp, yc + y0 + yp,
+                         xc + x1, yc + y1,
+                         xc + x0 - xp, yc + y0 - yp);
     }
+
+    float ntwd;
 };
 
 float boat_coords[] = { 0, -.5, .15, -.35, .2, -.25, .15, .45, -.15, .45, -.2, -.25, -.15, -.35, 0, -.5 };
@@ -1394,12 +1430,12 @@ struct ais_ships_display : public display_item {
 
         float rad = deg2rad(scog);
         float s = sinf(rad), c = cosf(rad);
-        int d = r/10;
-        int x1 = xc + s*d, y1 = yc - c*d;
-        int x2 = xc - s*d - c*d/3, y2 = yc + c*d - s*d/3;
-        int x3 = xc - s*d + c*d/3, y3 = yc + c*d + s*d/3;
+        float d = r/10;
+        float x1 = xc + s*d, y1 = yc - c*d;
+        float x2 = xc - s*d - c*d/3, y2 = yc + c*d - s*d/3;
+        float x3 = xc - s*d + c*d/3, y3 = yc + c*d + s*d/3;
 
-        draw_triangle(x1, y1, x2, y2, x3, y3);
+        draw_triangle_fp(x1, y1, x2, y2, x3, y3);
     }
 
     void render() {
@@ -2731,7 +2767,7 @@ void display_poll() {
     uint64_t t0 = esp_timer_get_time();
     if (!hardware_is_rgb()) {
         static uint64_t last_render;
-        if (t0 - last_render < 200000ULL)
+        if (t0 - last_render < 100000ULL)
             return;
         last_render = t0;
     }
@@ -2766,10 +2802,8 @@ void display_poll() {
     int tw = DRAW_LCD_H_RES/80;
     draw_triangle(x0+c*tw, x0+s*tw-c*tw, x0-c*tw, x0-s*tw-c*tw, x0-s*x0/2, x0+c*x0/2);
 
-        draw_send_buffer();
-
-	//      printf("draw\n");
-        return;
+    draw_send_buffer();
+    return;
 #endif
     
     static uint64_t safetemp_time;
