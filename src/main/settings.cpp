@@ -12,7 +12,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <sstream>
+#include "whitespace_tokenizer.h"
 
 #include <esp_log.h>
 #ifndef __linux__
@@ -89,8 +89,8 @@ bool parse_page_letters(const std::string &selection, std::set<std::string> &let
     }
     if (input=="*" || input=="ALL") { letters.insert("*"); return true; }
     if (input=="NONE") return true;
-    std::istringstream stream(input);
-    for (std::string token;stream>>token;) {
+    whitespace_tokenizer words(input);
+    for (std::string token;words.next(token);) {
         if (token.size()>2 || !std::all_of(token.begin(),token.end(),[](char c){return c>='A' && c<='Z';})) return false;
         letters.insert(token);
     }
@@ -102,8 +102,8 @@ std::set<unsigned> legacy_page_numbers(const std::string &selection)
     std::set<unsigned> result;
     const bool separated=selection.find_first_of(", \t\r\n")!=std::string::npos;
     std::string input=selection; std::replace(input.begin(),input.end(),',',' ');
-    std::istringstream stream(input);
-    for (std::string token;stream>>token;) {
+    whitespace_tokenizer words(input);
+    for (std::string token;words.next(token);) {
         const bool numeric=std::all_of(token.begin(),token.end(),[](char c){return c>='0' && c<='9';});
         if (numeric && (separated || dashboard_page_ids.size()>9)) {
             unsigned number=0;
@@ -121,8 +121,8 @@ void sync_page_selection()
         std::set<std::string> selected;
         if (pending_selection==page_selection_kind::letters) parse_page_letters(pending_page_selection,selected);
         else if (pending_selection==page_selection_kind::legacy_disabled) {
-            std::istringstream stream(pending_page_selection);
-            for(std::string id;stream>>id;) selected.insert(id);
+            whitespace_tokenizer words(pending_page_selection);
+            for(std::string id;words.next(id);) selected.insert(id);
         } else if (pending_selection==page_selection_kind::legacy_letters)
             for(char c:pending_page_selection) if(c>='A' && c<='Z') selected.insert(std::string(1,c));
         const auto numbers=pending_selection==page_selection_kind::legacy_numbers ?
@@ -796,11 +796,11 @@ bool settings_set_value(const std::string &key, const std::string &value) {
             list.SetArray();
             std::string names = value;
             std::replace(names.begin(), names.end(), ',', ' ');
-            std::istringstream in(names);
+            whitespace_tokenizer words(names);
             std::string name;
-            while(in >> name) {
+            while(words.next(name)) {
                 if(name == "none" && list.Empty()) {
-                    if(in >> name) return false;
+                    if(words.next(name)) return false;
                     break;
                 }
                 rapidjson::Value item;

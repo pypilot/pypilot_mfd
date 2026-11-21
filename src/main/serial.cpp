@@ -10,7 +10,7 @@
 #include <string.h>
 
 #include <string>
-#include <sstream>
+#include "whitespace_tokenizer.h"
 #include <unordered_set>
 
 #include <esp_timer.h>
@@ -256,9 +256,9 @@ static bool is_valid_mac(const std::string& mac)
 static std::vector<std::string> split_ws(const std::string& s)
 {
     std::vector<std::string> out;
-    std::istringstream iss(s);
+    whitespace_tokenizer words(s);
     std::string tok;
-    while (iss >> tok)
+    while (words.next(tok))
         out.push_back(tok);
     return out;
 }

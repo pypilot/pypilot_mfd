@@ -22,7 +22,7 @@
 #include <map>
 #include <mutex>
 #include <set>
-#include <sstream>
+#include "whitespace_tokenizer.h"
 #include <atomic>
 
 namespace
@@ -65,8 +65,8 @@ void refresh_selection()
     selection_source=disabled; ++selection_revision;
     rapidjson::StringBuffer b; Writer w(b);
     w.StartArray();
-    std::istringstream input(disabled);
-    for (std::string id; input >> id;) w.String(id.c_str());
+    whitespace_tokenizer words(disabled);
+    for (std::string id; words.next(id);) w.String(id.c_str());
     w.EndArray(); selection_json=b.GetString();
 }
 

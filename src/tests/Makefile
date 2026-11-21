@@ -11,7 +11,7 @@ CPPFLAGS += -I../main -DCONFIG_IDF_TARGET_ESP32S3
 CXXFLAGS ?= -O2 -g
 CXXFLAGS += -std=c++17 -Wall -Wextra -Wno-unused-parameter -Wno-sign-compare -MMD -MP
 
-PROGRAMS := testjson testdraw testhistory testsettings testhardware testextio testjlx testusbserial testusbhost testpypilot testsignalk testoutputrouting testrs422 testais testroute testdisplaypages testmenu
+PROGRAMS := testjson testdraw testhistory testsettings testtokenizer testhardware testextio testjlx testusbserial testusbhost testpypilot testsignalk testoutputrouting testrs422 testais testroute testdisplaypages testmenu
 COMMON := ../main
 
 .PHONY: all check check-hardware check-full clean testdisplaypages testmenu linux-tests
@@ -32,6 +32,9 @@ testhistory: testhistory.o history.o
 	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -pthread -o $@
 
 testsettings: testsettings.o settings.o usb_serial_protocol.o
+	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -o $@
+
+testtokenizer: testtokenizer.o
 	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -o $@
 
 testhardware: testhardware.o draw.o hardware.o
@@ -129,6 +132,7 @@ check-hardware: testhardware testextio testjlx
 check: all check-hardware
 	./testjson
 	./testsettings
+	./testtokenizer
 	./testusbserial
 	./testusbhost
 	./testpypilot

@@ -59,6 +59,14 @@ int main()
     assert(list.IsArray() && list.Size() == 3 && list[1] == "rs422_1");
     assert(settings_set_value("output_usb_sources", "none"));
     assert(settings.output_usb_sources == 0);
+    assert(settings_set_value("output_usb_sources", "\vwireless,\fusb_host\r\nrs422_2\t"));
+    assert(settings_get_string("output_usb_sources",value));
+    list.Parse(value.c_str());
+    assert(list.IsArray() && list.Size()==3);
+    assert(!settings_set_value("output_usb_sources", "none\tusb_host"));
+    assert(!settings_set_value("output_usb_sources", "wireless\vnone"));
+    assert(settings_set_value("output_usb_sources", " \tnone\r\n"));
+    assert(settings.output_usb_sources==0);
     // Old numeric masks and the previous USB bridge load, then save as arrays.
     extern void settings_read(rapidjson::Document &);
     rapidjson::Document legacy;
@@ -122,6 +130,8 @@ int main()
     assert(settings.enabled_dashboard_pages=="A,AB");
     assert(settings_dashboard_disabled()=="two");
     assert(settings_set_value("enabled_dashboard_pages","aa, a"));
+    assert(settings.enabled_dashboard_pages=="A,AA");
+    assert(settings_set_value("enabled_dashboard_pages","\ta\vaa\f\r\n"));
     assert(settings.enabled_dashboard_pages=="A,AA");
     assert(settings_page_enabled("A") && settings_page_enabled("AA") && !settings_page_enabled("AB"));
     assert(!settings_set_value("enabled_dashboard_pages","ABC"));
