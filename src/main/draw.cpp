@@ -61,12 +61,23 @@ void draw_setup(int r)
 
 // Select a renderer once per public drawing operation. The template removes
 // display tests from pixel/scanline loops and preserves constant strides.
+#ifndef MFD_THICK_LINE_METHOD
+#define MFD_THICK_LINE_METHOD 0 // 0: pixels, 1: original triangles, 2: scanlines
+#endif
+#ifdef MFD_TRIANGLE_AUDIT
+static draw_write_observer write_observer;
+void draw_observe_writes(draw_write_observer observer) { write_observer=observer; }
+#endif
 template<bool RGB>
 struct renderer {
     static constexpr int width = RGB ? RGB_LCD_WIDTH : JLX_LCD_WIDTH;
     static constexpr int height = RGB ? RGB_LCD_HEIGHT : JLX_LCD_HEIGHT;
 
     static inline void putpixel(int x, int y, uint8_t c) {
+#ifdef MFD_TRIANGLE_AUDIT
+        if(write_observer && c && x>=0 && x<width && y>=0 && y<height)
+            write_observer(false,x,y,1);
+#endif
         if constexpr (RGB) rgb_putpixel(x, y, c);
         else jlx_putpixel(x, y, c);
     }
@@ -75,6 +86,9 @@ struct renderer {
         if (x < 0) { count += x; x = 0; }
         count = std::min(count, width - x);
         if (count <= 0) return;
+#ifdef MFD_TRIANGLE_AUDIT
+        if(write_observer)write_observer(true,x,y,count);
+#endif
         if constexpr (RGB) rgb_draw_scanline(x, y, value, count);
         else jlx_draw_scanline(x, y, value, count);
     }
@@ -83,8 +97,15 @@ struct renderer {
         else jlx_invert_scanline(x, y, count);
     }
     static void convert_coords(int &x, int &y);
+    static void draw_line_fixed16(int16_t x0,int16_t y0,int16_t x1,int16_t y1);
+    template<unsigned Passes=3>
+    static void draw_triangle_fixed16(int16_t x0,int16_t y0,int16_t x1,int16_t y1,int16_t x2,int16_t y2);
+    static void draw_triangle_split_fixed16(int16_t x0,int16_t y0,int16_t x1,int16_t y1,int16_t x2,int16_t y2);
     static void draw_line(int x0, int y0, int x1, int y1, bool convert = true);
+    template<int Method = MFD_THICK_LINE_METHOD>
     static void draw_thick_line(int x0, int y0, int x1, int y1, int wd);
+    static void draw_thick_line_pixels(int x0, int y0, int x1, int y1, int wd);
+    static void draw_thick_line_scanlines(int x0, int y0, int x1, int y1, int wd);
     static void draw_circle_thin(int xm, int ym, int r);
     static void draw_circle_orig(int xm, int ym, int r, int th);
     static void draw_circle(int xm, int ym, int r, int th);
@@ -95,7 +116,16 @@ struct renderer {
     static void draw_box(int x0, int y0, int w, int h, bool invert);
     static int render_glyph(char c, int x, int y);
     static void draw_text(int x, int y, const std::string &str);
+    static void draw_text_fixed16(int16_t x,int16_t y,const std::string &str);
+#ifdef MFD_THICK_LINE_BENCHMARK
+    static void draw_text_previous_fixed16(int16_t x,int16_t y,const std::string &str);
+    template<int Rotation> static void draw_text_fractional_previous(int x,int y,int fx,int fy,const std::string &str);
+#endif
 };
+
+#include "draw_fp.h"
+#include "draw_fixed.h"
+#include "draw_triangle_split.h"
 
 void draw_clear(bool on)
 {
@@ -167,34 +197,141 @@ void renderer<RGB>::draw_line(int x0, int y0, int x1, int y1, bool convert)
 
 #define MAX(a, b) ((a>b) ? (a) : (b))
 #define MIN(a, b) ((a<b) ? (a) : (b))
-template<bool RGB>
-void renderer<RGB>::draw_thick_line(int x0, int y0, int x1, int y1, int wd)
-{
-#if 0 // render using putpixel
-    convert_coords(x0, y0);
-    convert_coords(x1, y1);
-    int dx = abs(x1-x0), sx = x0 < x1 ? 1 : -1;
-    int dy = abs(y1-y0), sy = y0 < y1 ? 1 : -1;
-    int err = dx-dy, e2, x2, y2;                           /* error value e_xy */
-    int ed = dx+dy == 0 ? 1 : sqrtf((float)dx*dx+(float)dy*dy);
+namespace {
+// Centered strokes, with endpoint pixels included and flat caps. Coverage
+// falls from 1 to 0 across a one-pixel fringe on the outer edges. Both new
+// implementations use this geometry; no internal diagonal is antialiased.
+struct thick_stroke {
+    float x, y, ux, uy, nx, ny, length, radius;
+    int left, right, top, bottom;
+    bool init(int x0, int y0, int x1, int y1, int thickness, int width, int height) {
+        if (thickness <= 0 || (x0 == x1 && y0 == y1)) return false;
+        // Reversed calls must traverse the identical pixel/rounding sequence.
+        if (x1 < x0 || (x1 == x0 && y1 < y0)) { std::swap(x0,x1); std::swap(y0,y1); }
+        x=x0; y=y0;
+        const float dx=float(x1)-x, dy=float(y1)-y;
+        length=sqrtf(dx*dx+dy*dy);
+        const float inverse=1.0f/length;
+        ux=dx*inverse; uy=dy*inverse; nx=-uy; ny=ux;
+        radius=(float(thickness)+1)*.5f;
+        const float ex=fabsf(nx)*radius+fabsf(ux), ey=fabsf(ny)*radius+fabsf(uy);
+        const float low_x=std::max(0.0f,std::min(x,float(x1))-ex);
+        const float high_x=std::min(float(width-1),std::max(x,float(x1))+ex);
+        const float low_y=std::max(0.0f,std::min(y,float(y1))-ey);
+        const float high_y=std::min(float(height-1),std::max(y,float(y1))+ey);
+        if (low_x > high_x || low_y > high_y) return false;
+        left=int(ceilf(low_x)); right=int(floorf(high_x));
+        top=int(ceilf(low_y)); bottom=int(floorf(high_y));
+        return left<=right && top<=bottom;
+    }
+    uint8_t coverage(float across, float along) const {
+        const float c=std::min(radius-fabsf(across),std::min(along+1,length+1-along));
+        if (c<=0) return 0;
+        if (c>=1) return GRAYS-1;
+        return uint8_t(c*(GRAYS-1)+.5f);
+    }
+};
 
-    for (wd = (wd+1)/2; ; ) {                                    /* pixel loop */
-        putpixel(x0, y0, MAX(0,MIN(GRAYS-1, (GRAYS-1)*(wd*ed-abs(err-dx+dy))/ed)));
-        e2 = err; x2 = x0;
-        if (2*e2 >= -dx) {                                            /* x step */
-            for (e2 += dy, y2 = y0; e2 < ed*wd && (y1 != y2 || dx > dy); e2 += dx)
-                putpixel(x0, y2 += sy, MAX(0,MIN(GRAYS-1, (GRAYS-1)*(wd*ed-abs(e2))/ed)));
-            if (x0 == x1) break;
-            e2 = err; err -= dy; x0 += sx;
+// Intersect a horizontal row with lower <= a*x+b <= upper. The reciprocal is
+// prepared once per stroke, so no division is needed in the scanline loop.
+inline bool stroke_interval(float a, float inverse, float b, float lower, float upper,
+                     float &left, float &right)
+{
+    if (a==0) return b>=lower && b<=upper;
+    float first=(lower-b)*inverse, last=(upper-b)*inverse;
+    if (a<0) std::swap(first,last);
+    left=std::max(left,first); right=std::min(right,last);
+    return left<=right;
+}
+}
+
+template<bool RGB>
+void renderer<RGB>::draw_thick_line_pixels(int x0, int y0, int x1, int y1, int wd)
+{
+    convert_coords(x0,y0); convert_coords(x1,y1);
+    thick_stroke s;
+    if (!s.init(x0,y0,x1,y1,wd,width,height)) return;
+    // Walk the major axis, visiting only the stroke's narrow band, rather
+    // than testing every pixel in a diagonal line's large bounding box.
+    if (fabsf(s.ux)>=fabsf(s.uy)) {
+        const float slope=s.uy/s.ux, half_span=s.radius/fabsf(s.ux);
+        for (int x=s.left;x<=s.right;++x) {
+            const float center=s.y+(x-s.x)*slope;
+            const float first=std::max(0.0f,center-half_span), last=std::min(float(height-1),center+half_span);
+            if (first>last) continue;
+            const int start=int(ceilf(first)), end=int(floorf(last));
+            float across=s.nx*(x-s.x)+s.ny*(start-s.y);
+            float along=s.ux*(x-s.x)+s.uy*(start-s.y);
+            for (int y=start;y<=end;++y) {
+                const uint8_t c=s.coverage(across,along);
+                if (c) putpixel(x,y,c);
+                across+=s.ny; along+=s.uy;
+            }
         }
-        if (2*e2 <= dy) {                                             /* y step */
-            for (e2 = dx-e2; e2 < ed*wd && (x1 != x2 || dx < dy); e2 += dy)
-                putpixel(x2 += sx, y0, MAX(0,MIN(GRAYS-1, (GRAYS-1)*(wd*ed-abs(e2))/ed)));
-            if (y0 == y1) break;
-            err += dx; y0 += sy;
+    } else {
+        const float slope=s.ux/s.uy, half_span=s.radius/fabsf(s.uy);
+        for (int y=s.top;y<=s.bottom;++y) {
+            const float center=s.x+(y-s.y)*slope;
+            const float first=std::max(0.0f,center-half_span), last=std::min(float(width-1),center+half_span);
+            if (first>last) continue;
+            const int start=int(ceilf(first)), end=int(floorf(last));
+            float across=s.nx*(start-s.x)+s.ny*(y-s.y);
+            float along=s.ux*(start-s.x)+s.uy*(y-s.y);
+            for (int x=start;x<=end;++x) {
+                const uint8_t c=s.coverage(across,along);
+                if (c) putpixel(x,y,c);
+                across+=s.nx; along+=s.ux;
+            }
         }
     }
-#elif 1 // this is twice faster than above using triangles..
+}
+
+template<bool RGB>
+void renderer<RGB>::draw_thick_line_scanlines(int x0, int y0, int x1, int y1, int wd)
+{
+    convert_coords(x0,y0); convert_coords(x1,y1);
+    thick_stroke s;
+    if (!s.init(x0,y0,x1,y1,wd,width,height)) return;
+    const float inverse_n=s.nx ? 1/s.nx : 0, inverse_u=s.ux ? 1/s.ux : 0;
+    const uint8_t solid=palette[color][GRAYS-1];
+    for (int y=s.top;y<=s.bottom;++y) {
+        const float n=s.ny*(y-s.y)-s.nx*s.x, u=s.uy*(y-s.y)-s.ux*s.x;
+        float left=0, right=width-1;
+        if (!stroke_interval(s.nx,inverse_n,n,-s.radius,s.radius,left,right) ||
+            !stroke_interval(s.ux,inverse_u,u,-1,s.length+1,left,right)) continue;
+        const int first=int(ceilf(left)), last=int(floorf(right));
+        if (first>last) continue;
+        // The fully covered interior uses the existing packed framebuffer
+        // scanline writer. Only the antialiased fringe needs individual pixels.
+        float inner_left=left, inner_right=right;
+        const bool full=stroke_interval(s.nx,inverse_n,n,1-s.radius,s.radius-1,inner_left,inner_right) &&
+            stroke_interval(s.ux,inverse_u,u,0,s.length,inner_left,inner_right);
+        const int full_first=full ? int(ceilf(inner_left)) : last+1;
+        const int full_last=full ? int(floorf(inner_right)) : first-1;
+        auto fringe=[&](int from,int to) {
+            float across=s.nx*(from-s.x)+s.ny*(y-s.y);
+            float along=s.ux*(from-s.x)+s.uy*(y-s.y);
+            for (int x=from;x<=to;++x) {
+                const uint8_t c=s.coverage(across,along);
+                if (c) putpixel(x,y,c);
+                across+=s.nx; along+=s.ux;
+            }
+        };
+        if (full_first<=full_last) {
+            fringe(first,full_first-1);
+            draw_scanline(full_first,y,solid,full_last-full_first+1);
+            fringe(full_last+1,last);
+        } else fringe(first,last);
+    }
+}
+
+template<bool RGB>
+template<int Method>
+void renderer<RGB>::draw_thick_line(int x0, int y0, int x1, int y1, int wd)
+{
+    static_assert(Method>=0 && Method<=2,"MFD_THICK_LINE_METHOD must be 0, 1 or 2");
+    if constexpr (Method==0) draw_thick_line_pixels(x0,y0,x1,y1,wd);
+    else if constexpr (Method==1) {
     int ex = x1-x0, ey = y1-y0;
     int d = sqrtf((float)(ex*ex + ey*ey));
     if(d == 0)
@@ -209,35 +346,7 @@ void renderer<RGB>::draw_thick_line(int x0, int y0, int x1, int y1, int wd)
     int dx = x1-ey, dy = y1+ex;
     draw_triangle(ax, ay, bx, by, cx, cy);
     draw_triangle(bx, by, dx, dy, cx, cy);
-#else // about 8 times faster but has no antialiasing (yet)
-    convert_coords(x0, y0);
-    convert_coords(x1, y1);
-    if(y0>y1) {
-        int t = y0;
-        y0 = y1;
-        y1 = t;
-        t = x0;
-        x0 = x1;
-        x1 = t;
-    }
-
-    int ax = abs(x1-x0), sw;
-    float dx = float(x1-x0) / (y1-y0);
-    if(ax == 0)
-        sw = ax;
-    else {
-        sw = wd * hypotf(x1-x0, y1-y0) / ax;
-        if(sw > ax)
-            sw = ax;
-    }
-
-    float x = x0-sw/2;
-    uint8_t value = palette[color][GRAYS-1];
-    for(int y=y0; y<= y1; y++) {
-        draw_scanline(x, y, value, sw);
-        x += dx;
-    }
-#endif
+    } else draw_thick_line_scanlines(x0,y0,x1,y1,wd);
 }
 
 template<bool RGB>
@@ -810,6 +919,66 @@ struct rglyph_t {
 
 static std::map<std::pair<int, char>, rglyph_t> r_glyphs;
 static void clear_glyph_cache() { r_glyphs.clear(); }
+// Shared cold-path preparation. The integer renderer's scanline loop and
+// warm-cache lookup sequence are unchanged; fractional drawing reuses this
+// same rotated RLE data instead of maintaining another glyph cache.
+static void prepare_glyph(const std::pair<int,char> &pair,const character &ch,int w,int h)
+{
+    // data is in original rotation, re-encode with correct rotation
+    uint8_t *buf = sp_malloc(w*h+1);
+
+    int i=0;
+    int bx = 0, by = 0;
+    while(i<ch.size) {
+        int v = ch.data[i++];
+        int g = v&(GRAYS-1), cnt;
+	    if(ch.h < 11) // flatten to monochrome for small font
+	      g = g>2 ? GRAYS-1 : 0;
+        if(v & 0x80) // extended
+            cnt = (ch.data[i++]+1)*16 + ((v&0x78)>>3);
+        else
+            cnt = (v>>3)+1;
+        int cx, cy;
+        for(int j=0; j<cnt; j++) {
+            switch(rotation) {
+            case 3: cx = by, cy = h-1-bx;     break;
+            case 2: cx = w-1-bx, cy = h-1-by; break;
+            case 1: cx = w-1-by, cy = bx;      break;
+            default: cx = bx, cy = by;         break;
+            }
+
+            buf[w*cy+cx] = g;
+            if(++bx >= ch.w) {
+                bx = 0;
+                by++;
+            }
+        }
+    }
+
+    // now the character is in a buffer, we need to re-compress it again
+    uint8_t *rbuf = sp_malloc(w*h);
+    int cnt = 1, last = buf[0];
+    int sz = 0;
+    buf[w*h] = 0xff; // force write on last byte
+    for(int i=1; i<=w*h; i++) {
+        if(buf[i] != last || cnt == 4096) {
+            if(cnt <= 16)
+                rbuf[sz++] = last | ((cnt-1)<<3);
+            else {
+                rbuf[sz++] = last | ((cnt&0xf)<<3) | 0x80;
+                rbuf[sz++] = (cnt >> 4) - 1;
+            }
+            last = buf[i];
+            cnt = 1;
+        } else
+            cnt++;
+    }
+
+    free(buf);
+    r_glyphs.emplace(pair, rglyph_t(sz, rbuf));
+    free(rbuf);
+}
+
 // Choose clipping once per glyph. Normal text keeps the original scanline loop.
 template<bool RGB> template<bool Clip>
 void renderer<RGB>::render_glyph_runs(const uint8_t *data, int sz, int x, int y, int w)
@@ -901,59 +1070,7 @@ int renderer<RGB>::render_glyph(char c, int x, int y)
 
     std::pair pair = std::make_pair(cur_font, c);
     if(r_glyphs.find(pair) == r_glyphs.end()) {
-        // data is in original rotation, re-encode with correct rotation
-        uint8_t *buf = sp_malloc(w*h+1);
-	
-        int i=0;
-        int bx = 0, by = 0;
-        while(i<ch.size) {
-            int v = ch.data[i++];
-            int g = v&(GRAYS-1), cnt;
-	    if(ch.h < 11) // flatten to monochrome for small font
-	      g = g>2 ? GRAYS-1 : 0;
-            if(v & 0x80) // extended
-                cnt = (ch.data[i++]+1)*16 + ((v&0x78)>>3);
-            else
-                cnt = (v>>3)+1;
-            int cx, cy;
-            for(int j=0; j<cnt; j++) {
-                switch(rotation) {
-                case 3: cx = by, cy = h-1-bx;     break;
-                case 2: cx = w-1-bx, cy = h-1-by; break;
-                case 1: cx = w-1-by, cy = bx;      break;
-                default: cx = bx, cy = by;         break;
-                }
-                    
-                buf[w*cy+cx] = g;
-                if(++bx >= ch.w) {
-                    bx = 0;
-                    by++;
-                }
-            }
-        }
-
-        // now the character is in a buffer, we need to re-compress it again
-        uint8_t *rbuf = sp_malloc(w*h);
-        int cnt = 1, last = buf[0];
-        int sz = 0;
-        buf[w*h] = 0xff; // force write on last byte
-        for(int i=1; i<=w*h; i++) {
-            if(buf[i] != last || cnt == 4096) {
-                if(cnt <= 16)
-                    rbuf[sz++] = last | ((cnt-1)<<3);
-                else {
-                    rbuf[sz++] = last | ((cnt&0xf)<<3) | 0x80;
-                    rbuf[sz++] = (cnt >> 4) - 1;
-                }
-                last = buf[i];
-                cnt = 1;
-            } else
-                cnt++;
-        }
-
-        free(buf);
-        r_glyphs.emplace(pair, rglyph_t(sz, rbuf));
-        free(rbuf);
+        prepare_glyph(pair,ch,w,h);
     }
 
     rglyph_t &rg = r_glyphs.at(pair);
@@ -1006,6 +1123,8 @@ void renderer<RGB>::draw_text(int x, int y, const std::string &str)
     }
 }
 
+#include "draw_text_fixed.h"
+
 void draw_color(color_e c)
 {
     color = c;
@@ -1022,6 +1141,23 @@ void draw_thick_line(int x0, int y0, int x1, int y1, int wd)
     if (hardware_is_rgb()) renderer<true>::draw_thick_line(x0, y0, x1, y1, wd);
     else renderer<false>::draw_thick_line(x0, y0, x1, y1, wd);
 }
+
+#ifdef MFD_THICK_LINE_BENCHMARK
+template<bool RGB>
+static thick_line_function thick_line_implementation(thick_line_method method)
+{
+    switch (method) {
+    case thick_line_method::pixels: return renderer<RGB>::template draw_thick_line<0>;
+    case thick_line_method::triangles: return renderer<RGB>::template draw_thick_line<1>;
+    case thick_line_method::scanlines: return renderer<RGB>::template draw_thick_line<2>;
+    }
+    return nullptr;
+}
+thick_line_function draw_thick_line_implementation(thick_line_method method)
+{
+    return hardware_is_rgb() ? thick_line_implementation<true>(method) : thick_line_implementation<false>(method);
+}
+#endif
 
 void draw_circle(int xm, int ym, int r, int th)
 {

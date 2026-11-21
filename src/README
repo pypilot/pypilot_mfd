@@ -92,6 +92,223 @@ header is also used by the firmware; clean keeps it.
 The settings test uses a temporary directory and does not access device settings.
 The old tests/run-hardware.sh entry point forwards to make check-hardware.
 
+Thick-line comparison (no application settings or devices required):
+
+    make -C tests testthicklines
+    tests/testthicklines --rgb --csv /tmp/thicklines-rgb.csv
+    tests/testthicklines --mono --csv /tmp/thicklines-mono.csv
+    tests/testthicklines --rgb --view --check-only
+    tests/testthicklines --mono --images /tmp/thicklines --check-only
+
+The three columns in the preview are per-pixel, original two-triangle, and
+scanline rendering. Arrow keys select widths 1-10, Space changes the direction,
+and Esc quits. --case horizontal (or diagonal, opposite, vertical, shallow,
+steep) selects the initial preview/image. --images writes a full-resolution PPM
+sheet with widths 1-10 from top to bottom. Timing always covers all six cases.
+
+The corrected pixel and scanline paths use centered, nominal-width strokes
+with flat caps and antialiased outer edges. Scanlines fill the solid interior
+with the existing packed framebuffer writer. The original triangle path is
+unchanged as a benchmark baseline; its integer-rounded corner
+offsets can give a different apparent width. CSV columns include both nonzero
+pixel counts (ink) and summed opacity (area) to help compare the actual work.
+
+The benchmark uses separate -Os objects, matching the current firmware's
+optimization setting, without changing the Linux application's -O0 build.
+THICKLINE_OPT=-O2 can override it. It reports median CPU microseconds per stroke
+over five batches in a hot framebuffer; clearing and OpenGL are excluded.
+Thread CPU time excludes time spent descheduled by Linux.
+--ms sets the batch calibration duration (default 5), or --iterations fixes
+the number of strokes per batch. These are Linux CPU timings, not ESP32 or
+PSRAM-bandwidth measurements. Correctness checks cover both corrected paths,
+clipping, endpoint reversal, framebuffer guards and all four rotations.
+
+For later firmware comparisons, compiling draw.cpp with MFD_THICK_LINE_METHOD
+set to 0 selects pixels (the current default), 1 selects triangles, and 2 selects scanlines.
+Selection is at compile time, with no extra algorithm test in pixel loops.
+
+Subpixel triangle/line comparison:
+
+    make -C tests testsubpixel
+    tests/testsubpixel --rgb
+    tests/testsubpixel --mono
+    tests/testsubpixel --rgb --benchmark --csv /tmp/subpixel-rgb.csv
+    tests/testsubpixel --mono --benchmark --csv /tmp/subpixel-mono.csv
+
+Triangles are above thin lines. Columns are integer, fixed16 and float.
+Use --pair fixed16, --pair float or --pair split for a two-column comparison against
+integer drawing. All use the same rotation. The preview runs at about 30
+frames/sec, rotating 5 degrees/sec. Space pauses, Left/Right step 0.1 degree,
+and Up/Down change the speed. --speed, --angle and --scale set the initial view.
+Esc exits. --check-only runs geometry checks without a window; --image FILE.ppm
+saves the selected angle. --benchmark runs without a window unless --view is added.
+
+There are three line entry points:
+
+    draw_line(int x0, int y0, int x1, int y1)              // original, unchanged
+    draw_line_fixed16(int16_t x0, int16_t y0, int16_t x1, int16_t y1)
+    draw_line_fp(float x0, float y0, float x1, float y1)   // wrapper for fixed16
+
+The fixed16 coordinates are signed 12.4: pass pixels multiplied by 16, so
+10.25 pixels is passed as 164. The range is -2048 to 2047.9375 pixels. The
+float wrapper takes ordinary pixel coordinates, rounds to the nearest 1/16
+pixel (halfway cases away from zero), and calls draw_line_fixed16. Nonfinite
+values or coordinates that round outside the signed-16 range draw nothing;
+they are never wrapped or clamped. Rotation is applied by the fixed renderer
+once. There is no separate floating-point line rasterizer or 32-bit variant.
+
+The optimized line adapts the original Bresenham error walker. Fractional input
+positions seed a signed perpendicular error in Q17 shade units (one pixel of
+distance is 7<<17). It steps a whole pixel along the major axis, updates that
+error with 32-bit additions, and shades at most three neighboring pixels.
+Like the original integer routine, normalization uses sqrtf during setup.
+The body has no floating-point work, 64-bit arithmetic, endpoint tests or
+second position accumulator. Endpoint fringes use small squared-distance
+thresholds instead of per-pixel roots. Horizontal/vertical lines between pixel
+centers split coverage across adjacent rows/columns; a quarter-pixel shift
+gives 75%/25% coverage before palette quantization. Tests sweep all 16 phases
+in all four rotations and verify exact wrapper/direct-Q4 pixel agreement,
+positive/negative rounding ties, range boundaries and nonfinite inputs.
+
+The triangle entry points follow the same pattern:
+
+    draw_triangle(...)          # original integer baseline, unchanged
+    draw_triangle_fixed16(...)  # signed 12.4 vertices
+    draw_triangle_fp(...)       # round floats and call fixed16
+
+The fixed triangle uses oriented signed edge errors, stepped by additions
+as in the line walker. Coverage is for the FILLED half-plane, not an outline
+stroke. A boundary through a pixel center gives half coverage. Exact rational
+row intersections partition the pixels: scanlines own only fully covered
+pixels; the boundary pass owns the remaining partial pixels. No pixel is
+written twice, and the two passes can run in either order with identical
+results, including on a nonblack background and with packed 2bpp pixels.
+
+Common single-edge coverage uses a 1105-byte constexpr area lookup (16 slope
+intervals and 1/64-pixel error steps). When two or three edges cut one pixel,
+local Q8 polygon clipping combines their coverage before its one write. This
+handles corners and thin triangles without overlapping edge strokes. Exact
+ownership uses the original Q4 half-planes; lookup quantization affects only
+boundary shades. Large-coordinate products/divisions are setup work; edge
+walking is 32-bit, and the corner-only intersections use bounded 32-bit integer
+divisions. No heap or temporary framebuffer is needed. Zero-area triangles
+write nothing. Mono's four levels still limit visible subpixel brightness steps.
+
+The separate experimental draw_triangle_split_fixed16 / draw_triangle_split_fp
+uses the original upper/lower approach: two Q16 scanline-crossing accumulators
+per half, followed by the existing fractional line routine on all three outside
+edges. The middle row is filled only once, the long edge is drawn once, and no
+line is drawn along the internal split. Division is confined to setup. This
+trial intentionally allows repeated edge/interior writes and an outline-style
+appearance; it does not have the area renderer's disjoint-pixel or pass-order
+guarantees. Neither the original nor the area-rendering APIs select this trial
+automatically. Use --pair split to view it against the original; the lower
+panels still compare the original and fixed16 line functions.
+
+    make -C tests testtriangle
+    tests/testtriangle --mono
+    tests/testtriangle --rgb
+
+This separate correctness build observes framebuffer writes, verifies every
+scanline pixel is fully inside, rejects repeated pixel writes, and compares
+combined, edges-first and fill-first rendering. Its instrumentation is absent
+from normal builds and timing binaries. testsubpixel also checks area coverage
+against an independent sampling oracle and tests wrapper/direct-Q4 agreement,
+vertex order, clipping, rotations and coordinate limits.
+The split trial is tested separately for fill-before-edge ordering, one fill
+per row, clipped crossings, no interior holes at the split, vertex permutations,
+and exact equivalence to the captured fill followed by three fractional lines.
+
+The benchmark uses the same separate -Os objects as testthicklines. It compares
+64 precomputed angles for three sizes. Geometry generation and direct fixed16
+input preparation are outside timing; BOTH float wrappers' conversions are
+included. Clearing, texture upload and display submission are excluded.
+--iterations rounds up to complete 64-angle cycles; --ms controls calibration.
+CSV columns are integer_us, fixed16_us, float_us and split_us. float_us measures
+the area renderer plus conversion for triangles (or the fixed16 line plus
+conversion for lines). split_us measures the experimental Q4 triangle and is
+empty for lines, since there is no additional line implementation. The split
+trial is also included in the shared ESP32 benchmark workload.
+
+Subpixel text is available separately from the unchanged draw_text renderer:
+
+    draw_text_fixed16(x_q4, y_q4, text)
+    draw_text_fp(x_pixels, y_pixels, text)
+
+The fixed origin is signed 12.4; the float wrapper uses the same nearest-1/16
+rounding and range checks as the line wrappers. Whole-pixel origins dispatch
+to the original renderer, preserving its exact glyphs, metrics, cache and
+framebuffer behavior. Fractional positions bilinearly interpolate the existing
+3-bit glyph coverage before palette quantization; they do not rerasterize font
+outlines. Motion is smoother but can look softer between pixels, especially
+with the mono display's four grey levels. This is unrelated to RGB-stripe
+subpixel font rendering.
+
+The fractional path reads the same rotated, cached RLE glyphs as integer text.
+It streams two physical rows, retaining the previous row and replacing the
+other with the next source row. These rows stay run-length encoded: a constant
+span needs interpolation at its boundary, not arithmetic at every pixel.
+Horizontal and vertical contributions combine before rounding, including at
+glyph joins. All rotations now output horizontal scanlines. Allow up to one
+additional pixel of interpolation fringe at the logical right/bottom of the
+text bounds. Palette mapping and the existing scanline writer are retained.
+
+There is no full-word bitmap or cache of fractional glyph variants. Reusable
+storage holds glyph cursors and two run buffers, each sized to the visible
+text width in physical pixels (four bytes per possible run). They grow as
+needed, with no allocation for warmed draws of the same or smaller size.
+The integer scanline loop is unchanged; its existing cold-cache preparation
+is factored out so either renderer can prepare missing glyphs. The previous
+fractional implementation remains in draw_text_previous.h, compiled only into
+graphics benchmarks, not the normal application.
+
+    make -C tests testtext
+    tests/testtext --rgb
+    tests/testtext --mono --font 24 --text 'Wind 12.3'
+    tests/testtext --rgb --benchmark --csv /tmp/text-rgb.csv
+    tests/testtext --mono --benchmark --csv /tmp/text-mono.csv
+    tests/testtext --rgb --benchmark --font 42 --rotation 0 --ms 30
+    tests/testtext --rgb --benchmark --font 42 --rotation 1 --ms 30
+
+The demo puts the original integer text and fractional text in separate native
+framebuffer panels, moving slowly in a circle. Space pauses, Left/Right step
+the orbit, Up/Down change speed, and +/- change the requested font size. Use
+--font, --text, --speed, --angle, --scale, --rotation and --image to select a
+view. --check-only verifies all 256 phases, rotations, clipping, mixed glyph
+heights and joins against an independent whole-string bitmap interpolation
+reference, cold-cache rendering, agreement with the previous fractional
+renderer on black, and exact whole-pixel compatibility on nonblack backgrounds.
+
+The text benchmark defaults to "12.3" at nominal font heights 8, 14, 24, 42,
+82, 134, 200 and 340, skipping sizes that would clip on the selected display.
+--text can override the sample and --font selects a single size. The generated
+fonts include 42, not 40; "12.3" at size 42 has an 81x40-pixel bounding box.
+The columns compare integer text, the previous fractional implementation,
+cached fractional fixed16, and its float wrapper. Calls cover 64 precomputed
+circle positions with warm glyph caches/workspace.
+Clearing, position generation and display transfer are excluded; the float
+wrapper's conversion is included. Builds use -Os like the other graphics
+benchmarks without changing the Linux application's -O0 development build.
+
+The shape workloads and timing loop are in tests/graphics_benchmark.* and the
+text workload is in tests/text_benchmark.*,
+shared with an optional ESP32 benchmark entry point. To build it later, from
+src/ with the normal ESP-IDF environment and the correct PSRAM sdkconfig:
+
+    idf.py -B build-graphics-bench -DMFD_GRAPHICS_BENCHMARK=ON build
+    idf.py -B build-graphics-bench -DMFD_GRAPHICS_BENCHMARK=ON flash monitor
+
+This is a separate build directory. The option is OFF by default; normal
+idf.py build continues to build the MFD application. Benchmark firmware runs
+the shape suite and text at rotations 0 and 1, prints CSV to the console, then
+alternates the shape and moving-text previews on the LCD every 30 seconds. It starts after Arduino/hardware
+initialization and does not load/store settings or start network services.
+It uses the actual framebuffer allocation and display driver: RGB PSRAM and
+continuous LCD scanout remain active during timing, while mono uses internal
+RAM. Clear/display submission and watchdog yields are outside timing. The
+ESP timer measures elapsed time, including interrupts/preemption; Linux uses
+thread CPU time. Keep these differences in mind when comparing machines.
+
 Graphics select the display implementation once per drawing operation. The
 pixel/scanline loops use compile-time framebuffer dimensions for each driver.
 JLX inversion selects a normal or inverted packing loop once per frame; drawing

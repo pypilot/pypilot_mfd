@@ -9,6 +9,18 @@ idf_component_register(SRCS "accel.cpp" "ais.cpp" "alarm.cpp" "buzzer.cpp" "disp
 	INCLUDE_DIRS "." "../../linenoise"  REQUIRES arduino nvs_flash esp_http_server esp_lcd esp_psram app_update usb
 )
 
+# Opt-in test firmware; leave the normal build and its renderer defaults alone.
+# The timing/workload sources are also linked by the Linux graphics tests.
+option(MFD_GRAPHICS_BENCHMARK "Run graphics benchmarks instead of the MFD application" OFF)
+if(MFD_GRAPHICS_BENCHMARK)
+    target_sources(${COMPONENT_LIB} PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/../tests/graphics_benchmark.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../tests/text_benchmark.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../tests/graphics_benchmark_esp.cpp")
+    target_include_directories(${COMPONENT_LIB} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../tests")
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE MFD_GRAPHICS_BENCHMARK MFD_THICK_LINE_BENCHMARK)
+endif()
+
 # Rebuild embedded pages when their sources change, including for plain idf.py.
 file(GLOB WEB_ASSETS CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/../data/*.html"

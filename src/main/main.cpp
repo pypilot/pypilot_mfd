@@ -55,6 +55,10 @@ static uint32_t time_ms() {
     return esp_timer_get_time() / 1000;
 }
 
+#ifdef MFD_GRAPHICS_BENCHMARK
+void graphics_benchmark_firmware();
+#endif
+
 extern "C" void app_main(void)
 {    
     ESP_ERROR_CHECK(nvs_flash_init());
@@ -63,6 +67,11 @@ extern "C" void app_main(void)
     // Arduino-like setup()
     extio_setup();
     extio_set(EXTIO_LED, true);
+
+#ifdef MFD_GRAPHICS_BENCHMARK
+    graphics_benchmark_firmware();
+    return;
+#endif
 
     printf("pypilot_mfd, %" PRIu32 "\n", time_ms());
 

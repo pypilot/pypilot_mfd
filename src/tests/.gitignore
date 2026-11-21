@@ -3,6 +3,10 @@
 /test
 /testjson
 /testdraw
+/testthicklines
+/testsubpixel
+/testtriangle
+/testtext
 /testhistory
 /testsettings
 /testtokenizer
