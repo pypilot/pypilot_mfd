@@ -652,7 +652,7 @@ struct square_display : public display_item {
 };
 
 struct gauge : public square_display {
-    gauge(text_display *_text, int _min_v, int _max_v, int _min_ang, int _max_ang, float _ang_step)
+    gauge(text_display *_text, int _min_v, int _max_v, int _min_ang, int _max_ang, float _ang_step=0)
         : square_display(_text->item), text(*_text),
           min_v(_min_v), max_v(_max_v),
           min_ang(_min_ang), max_ang(_max_ang), ang_step(_ang_step) {
@@ -705,7 +705,11 @@ struct gauge : public square_display {
         if(!draw_set_font(th))
             text = false;
 
-        float step = (int)(((float)max_v - min_v) / 8 + .5);
+        float step;
+        if(ang_step)
+            step = ang_step;
+        else
+            step = (int)(((float)max_v - min_v) / 8 + .5);
         for (float val = min_v; val <= max_v; val += step) {
             if (max_ang >= 160 && val > 160)
                 break;  // avoid rendering overlapping 180
@@ -885,30 +889,29 @@ struct heading_gauge : public gauge {
             return;
 
         draw_color(WHITE);
-        int lx, ly;
+        float lx, ly;
         float rad = deg2rad(v);
         float s = sinf(rad), c = cosf(rad);
-        int lw = r / 25;
-        for (int i = 0; i < (sizeof boat_coords) / (sizeof *boat_coords); i += 2) {
+        for (int i = 0; i < (sizeof boat_coords) / (sizeof *boat_coords)-1; i += 2) {
             float x = boat_coords[i], y = boat_coords[i + 1];
-            int x1 = (c * x - s * y) * r + xc;
-            int y1 = (c * y + s * x) * r + yc;
+            float x1 = (c * x - s * y) * r + xc;
+            float y1 = (c * y + s * x) * r + yc;
             if (i > 0)
-                draw_thick_line(x1, y1, lx, ly, lw);
+                draw_line_fp(x1, y1, lx, ly);
 
             lx = x1;
             ly = y1;
         }
 
         text.x = xc;
-        text.y = yc + side * .16;
+        text.y = yc;
         text.render();
     }
 };
 
 struct speed_gauge : public gauge {
     speed_gauge(text_display *_text)
-        : gauge(_text, 0, 5, -135, 135, 22.5), niceminmax(0), minmaxt(0) {}
+        : gauge(_text, 0, 5, -135, 135), niceminmax(0), minmaxt(0) {}
 
     void render() {
         float v = display_data[item].value;
@@ -943,12 +946,12 @@ struct speed_gauge : public gauge {
 
 struct rudder_angle_gauge : public gauge {
     rudder_angle_gauge(text_display *_text)
-        : gauge(_text, -60, 60, -60, 60, 10) {}
+        : gauge(_text, -60, 60, -60, 60, 20) {}
 };
 
 struct rate_of_turn_gauge : public gauge {
     rate_of_turn_gauge(text_display *_text)
-        : gauge(_text, -8, 8, -90, 90, 30) {}
+        : gauge(_text, -8, 8, -90, 90) {}
 };
 
 struct gps_wind_display : public square_display {
