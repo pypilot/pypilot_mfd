@@ -96,20 +96,27 @@ assert.equal(oddHeight.cells[1].cells[0].h,41,'Nested rounding must not shrink t
 const minimum=widget=>widget.type==='stats' ? {w:180,h:80} : widget.type==='numeric' ? {w:110,h:40} : {w:0,h:0};
 for (const [width,height] of [[1280,620],[1920,980],[1100,900],[390,840],[840,390],[1920,400]]) {
     for (const page of presets.pages) {
-        const tree=layout.fitLayout(layout.rootFor(page,layout.aspectFor(width,height)),page.widgets,width,height,minimum);
-        function check(d,bounds) {
+        const source=layout.rootFor(page,layout.aspectFor(width,height));
+        const tree=layout.fitLayout(source,page.widgets,width,height,minimum);
+        function check(d,bounds,node) {
             assert(d.w>=0 && d.h>=0 && d.x>=bounds.x && d.y>=bounds.y &&
                    d.x+d.w<=bounds.x+bounds.w && d.y+d.h<=bounds.y+bounds.h,
                    `${page.id} ${width}x${height}: out of bounds ${JSON.stringify(d)}`);
-            if (d.cells) d.cells.forEach(c=>check(c,d));
+            if (d.cells) d.cells.forEach((c,i)=>check(c,d,node.cells[i]));
             else if (d.widget) {
                 const min=minimum(page.widgets[d.widget]);
-                assert(d.w>=min.w && d.h>=min.h,`${page.id} ${d.widget}: compact text lost its minimum`);
+                const overrides={...page.widgets[d.widget],...(typeof node==='object'?node:{})};
+                assert((overrides.width || d.w>=min.w) && (overrides.height || d.h>=min.h),
+                       `${page.id} ${d.widget}: compact text lost its automatic minimum`);
             }
         }
-        check(tree,{x:0,y:0,w:width,h:height});
+        check(tree,{x:0,y:0,w:width,h:height},source);
     }
 }
+const explicitHeight=layout.fitLayout({rows:2,cols:1,fill:true,
+    cells:[{widget:'plot',fill:true},{widget:'value',height:.1}]},
+    {plot:{type:'history'},value:{type:'numeric'}},840,390,minimum);
+assert.equal(explicitHeight.cells[1].h,39,'Explicit text height takes precedence over automatic minimum');
 const compact=layout.fitLayout({rows:2,cols:1,cells:['value','stats']},
     {value:{type:'numeric'},stats:{type:'stats'}},200,120,minimum);
 assert.equal(compact.cells[0].h,40);
