@@ -197,80 +197,104 @@ const instruments = new WeakMap();
 export function instrument(canvas, widget, meta, values, p, options = {}) {
     const g = setup(canvas,p);
     if (!g) return;
-    const {c,w,h} = g, r = Math.min(w,h)/2, cx = w/2, cy = h/2;
+    // One logical square makes every dimension proportional, including font
+    // fitting steps, stroke widths and small offsets inside shared helpers.
+    // setup() has already applied device pixel ratio; this is the CSS scale.
+    const {c} = g, side=480, scale=Math.min(g.w,g.h)/side;
+    c.save();
+    c.translate((g.w-side*scale)/2,(g.h-side*scale)/2);
+    c.scale(scale,scale);
+    const w=side, h=side, r=side/2, cx=w/2, cy=h/2;
     const v = values.get(widget.item)?.value, wind = widget.type === 'wind' || windItems.includes(widget.item);
+    const now=performance.now(), frameTime=options.rgb===false?100:50;
     let state = instruments.get(canvas);
-    if (!state) { state = {max:5, lower:0, time:0, nx:0, ny:0, drawn:performance.now()}; instruments.set(canvas,state); }
-    let min = 0, max = 100, minAngle = -135, maxAngle = 135;
-    if (wind || meta.circular) { min=-180; max=180; minAngle=-180; maxAngle=180; }
+    if (!state) {
+        state = {max:5, lower:0, time:0, nx:0, ny:0, value:NaN, trueAngle:NaN, drawn:now-frameTime};
+        instruments.set(canvas,state);
+    }
+    // Match the native 3/4 needle and 15/16 text-position filters while
+    // accounting for the browser's variable redraw interval.
+    const frames=Math.max(0,(now-state.drawn)/frameTime), needleDecay=Math.pow(3/4,frames);
+    let min = 0, max = 100, minAngle = -135, maxAngle = 135, tickStep=0;
+    if (wind || meta.circular) { min=-180; max=180; minAngle=-180; maxAngle=180; tickStep=45; }
     else if (speedItems.includes(widget.item)) {
         const next = niceNumber(Number.isFinite(v) ? v : NaN);
         if (next > state.max) { state.max = next; state.lower = niceNumber(next,-1); }
-        if (v > state.lower) state.time = performance.now();
-        if (performance.now()-state.time > 60000) { state.max=state.lower; state.lower=niceNumber(state.max,-1); }
+        if (v > state.lower) state.time = now;
+        if (now-state.time > 60000) { state.max=state.lower; state.lower=niceNumber(state.max,-1); }
         state.max = Math.max(5,state.max); max = state.max;
     } else if (widget.item === 'heel' || widget.item === 'pitch') { min=-40; max=40; }
-    else if (widget.item === 'rudder') { min=-60; max=60; minAngle=-60; maxAngle=60; }
-    else if (widget.item === 'rate_of_turn') { min=-10; max=10; minAngle=-90; maxAngle=90; }
+    else if (widget.item === 'rudder') { min=-60; max=60; minAngle=-60; maxAngle=60; tickStep=20; }
+    else if (widget.item === 'rate_of_turn') { min=-8; max=8; minAngle=-90; maxAngle=90; }
     const triangle = (points,color) => {
         c.beginPath(); c.moveTo(...points[0]); points.slice(1).forEach(p => c.lineTo(...p));
         c.closePath(); c.fillStyle=color; c.fill();
     };
     const point = (angle,radius) => [cx + Math.sin(angle*Math.PI/180)*radius, cy - Math.cos(angle*Math.PI/180)*radius];
     // Match gauge::render: ticks, labels, dial, then the ring.
-    const step=Math.max(1,Math.trunc((max-min)/8+.5));
+    const step=tickStep || Math.max(1,Math.trunc((max-min)/8+.5));
+    // gauge::render_ticks requests side/10 on the LCD. Canvas fonts can scale
+    // continuously, using CSS pixels independently of device pixel ratio.
+    const tickSize=Math.max(8,side/10);
     for (let val=min;val<=max;val+=step) {
         if (maxAngle>=160 && val>160) break;
         const angle=minAngle+(val-min)/(max-min)*(maxAngle-minAngle), rad=angle*Math.PI/180;
-        const tip=point(angle,r-w/12), edge=point(angle,r-1), dx=3*Math.cos(rad),dy=3*Math.sin(rad);
+        const tip=point(angle,r-side/12), edge=point(angle,r-1), dx=3*Math.cos(rad),dy=3*Math.sin(rad);
         triangle([[edge[0]-dx,edge[1]-dy],tip,[edge[0]+dx,edge[1]+dy]],p.muted);
-        if (w>60) {
-            const [tx,ty]=point(angle,r-w/10), size=options.rgb?21:(w>90?8:7), s=String(Math.abs(val));
-            text(c,s,tx,ty+(ty>cy+h/4?-size/2:ty<cy-h/4?size/2:0),size,p.muted,
-                 tx>cx+w/4?'right':tx<cx-w/4?'left':'center',w/3);
+        if (side>60) {
+            const [tx,ty]=point(angle,r-side/10), s=String(Math.abs(val));
+            text(c,s,tx,ty+(ty>cy+side/4?-tickSize/2:ty<cy-side/4?tickSize/2:0),tickSize,p.muted,
+                 tx>cx+side/4?'right':tx<cx-side/4?'left':'center',side/3);
         }
     }
     // Labels occupy the outside corners of the square, not a separate header.
     const label = nativeLabel(widget,meta), words = label.split(' '), first=words[0], last=words.length>1?words.at(-1):'';
-    let fs = options.rgb ? 36 : 18;
+    let fs = Math.max(5,side/10);
     while (fs > 5) {
-        const x1=-w/2+measure(c,first,fs), x2=w/2-measure(c,last,fs), y=-h/2+fs*9/8;
+        const x1=-side/2+measure(c,first,fs), x2=side/2-measure(c,last,fs), y=-side/2+fs*9/8;
         if(x1<0 && x2>0 && x1*x1+y*y>r*r*.9 && x2*x2+y*y>r*r*.9) break;
         fs--;
     }
-    text(c,first,0,fs/2,fs,p.accent,'left',w/2);
-    text(c,last,w-1,fs/2,fs,p.accent,'right',w/2);
+    const left=cx-side/2, top=cy-side/2;
+    text(c,first,left,top+fs/2,fs,p.accent,'left',side/2);
+    text(c,last,left+side-1,top+fs/2,fs,p.accent,'right',side/2);
     const heading = ['heading','gps_heading'].includes(widget.item);
+    if (!Number.isFinite(v)) state.value=NaN;
     if (Number.isFinite(v) && heading) {
-        drawNativeText(c,widget,meta,values.get(widget.item),{...p,fg:p.aws},
-            {x:cx,y:cy+h*.16,w:w/1.8,h:h/3},options,true);
         const hull=[0,-.5,.15,-.35,.2,-.25,.15,.45,-.15,.45,-.2,-.25,-.15,-.35,0,-.5];
         const a=v*Math.PI/180,cos=Math.cos(a),sin=Math.sin(a);
         c.beginPath();
-        for (let i=0;i<hull.length;i+=2) {
+        // A closed path joins the bow edges instead of leaving two butt caps.
+        for (let i=0;i<hull.length-2;i+=2) {
             const x=(cos*hull[i]-sin*hull[i+1])*r+cx, y=(cos*hull[i+1]+sin*hull[i])*r+cy;
             if (i) c.lineTo(x,y); else c.moveTo(x,y);
         }
+        c.closePath();c.lineJoin='miter';c.miterLimit=10;
         c.strokeStyle=p.fg;c.lineWidth=Math.max(1,r/25);c.stroke();
+        drawNativeText(c,widget,meta,values.get(widget.item),{...p,fg:p.aws},
+            {x:cx,y:cy,w:side/1.8,h:side/3},options,true);
     } else if (Number.isFinite(v)) {
-        const angle = (minAngle+(v-min)/(max-min)*(maxAngle-minAngle))*Math.PI/180;
-        const sin=Math.sin(angle), cos=Math.cos(angle), u=1+Math.trunc(w/30);
-        const decay=Math.pow(15/16,Math.max(1,(performance.now()-state.drawn)/50));
+        state.value=Number.isFinite(state.value)?state.value*needleDecay+v*(1-needleDecay):v;
+        const angle = (minAngle+(state.value-min)/(max-min)*(maxAngle-minAngle))*Math.PI/180;
+        const sin=Math.sin(angle), cos=Math.cos(angle), u=1+Math.trunc(side/30);
+        const decay=Math.pow(15/16,frames);
         state.nx=(-r/2*sin)*(1-decay)+state.nx*decay;
         state.ny=(r/3*cos)*(1-decay)+state.ny*decay;
         drawNativeText(c,widget,meta,values.get(widget.item),{...p,fg:p.aws},
-            {x:cx+state.nx,y:cy+state.ny,w:w/1.8,h:h/3},options,true);
+            {x:cx+state.nx,y:cy+state.ny,w:side/1.8,h:side/3},options,true);
         triangle([[cx-u*cos,cy-u*sin],[cx+r*sin,cy-r*cos],[cx+u*cos,cy+u*sin]],p.port);
     }
-    state.drawn=performance.now();
     c.lineWidth = Math.max(1,Math.trunc(r/30)+1); c.strokeStyle=p.starboard;
     c.beginPath(); c.arc(cx,cy,Math.max(0,r-c.lineWidth/2),0,Math.PI*2); c.stroke();
     if (wind) {
         const trueAngle=values.get('true_wind_angle')?.value;
         if (Number.isFinite(trueAngle)) {
-            const angle=trueAngle*Math.PI/180, x=r*Math.sin(angle)*1.01, y=-r*Math.cos(angle)*1.005;
+            state.trueAngle=Number.isFinite(state.trueAngle)?state.trueAngle*needleDecay+trueAngle*(1-needleDecay):trueAngle;
+            const angle=state.trueAngle*Math.PI/180, x=r*Math.sin(angle), y=-r*Math.cos(angle);
             const dx=r/20*Math.cos(angle), dy=r/20*Math.sin(angle);
             triangle([[cx+x+dx,cy+y+dy],[cx+x*.6,cy+y*.6],[cx+x-dx,cy+y-dy]],p.tws);
-        }
+        } else state.trueAngle=NaN;
     }
+    state.drawn=now;
+    c.restore();
 }
