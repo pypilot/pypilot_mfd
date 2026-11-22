@@ -19,6 +19,9 @@ LDLIBS += -lz
 .PHONY: all check check-hardware check-full clean testdisplaypages testmenu linux-tests testthicklines testsubpixel testtriangle testtext testfonts
 all: $(PROGRAMS)
 
+testdraw testhardware testthicklines testsubpixel testtriangle testtext: draw_settings.o
+testdraw testhardware testthicklines testsubpixel testtriangle testtext testsettings: color_scheme.o
+
 testdisplaypages testmenu: linux-tests
 
 linux-tests:
@@ -74,7 +77,7 @@ testtriangle: testtriangle$(THICKLINE_OPT).o triangle_audit_draw$(THICKLINE_OPT)
 testhistory: testhistory.o history.o
 	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -pthread -o $@
 
-testsettings: testsettings.o settings.o usb_serial_protocol.o
+testsettings: testsettings.o settings.o usb_serial_protocol.o hardware.o
 	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -o $@
 
 testtokenizer: testtokenizer.o
@@ -173,6 +176,9 @@ hardware.o: $(COMMON)/hardware.cpp
 history.o: $(COMMON)/history.cpp
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -pthread -c $< -o $@
 
+color_scheme.o: $(COMMON)/color_scheme.cpp
+	$(CCACHE) $(CXX) $(CPPFLAGS) $(CXXFLAGS) -c $< -o $@
+
 settings.o: $(COMMON)/settings.cpp
 	$(CXX) $(CPPFLAGS) -Istubs $(CXXFLAGS) -c $< -o $@
 
@@ -222,3 +228,11 @@ clean:
 	$(RM) $(PROGRAMS) test *.o *.d
 
 -include $(wildcard *.d)
+
+../main/color_scheme_data.h ../data/color-schemes.css &: ../generate_color_schemes.py ../data/color-schemes.json
+	$(PYTHON) ../generate_color_schemes.py
+$(PROGRAMS:%=%.o) draw.o hardware.o settings.o history.o extio.o signalk_protocol.o serial_nmea.o \
+    font_storage.o draw_settings.o color_scheme.o usb_serial_protocol.o \
+    testthicklines$(THICKLINE_OPT).o testsubpixel$(THICKLINE_OPT).o testtriangle$(THICKLINE_OPT).o \
+    testtext$(THICKLINE_OPT).o graphics_benchmark$(THICKLINE_OPT).o text_benchmark$(THICKLINE_OPT).o \
+    thicklines_draw$(THICKLINE_OPT).o triangle_audit_draw$(THICKLINE_OPT).o font_storage$(THICKLINE_OPT).o: | ../main/color_scheme_data.h

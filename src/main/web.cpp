@@ -33,6 +33,7 @@
 #include "wireless.h"
 #include "web_app.h"
 #include "web_dashboard.h"
+#include "web_color_schemes.h"
 #include <unistd.h>
 #include <mutex>
 #include "utils.h"
@@ -371,6 +372,7 @@ void web_setup() {
     httpd_register_uri_handler(server, &canonical);
     
     web_dashboard_register(server);
+    web_color_schemes_register(server);
     static const httpd_uri_t root = {
         .uri       = "/*",
         .method    = (httpd_method_t)HTTP_GET,

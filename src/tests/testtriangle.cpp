@@ -91,7 +91,7 @@ static void observe_split(bool scanline,int x,int y,int count) {
     }
 }
 static void check_split(const Triangle &t,int rot) {
-    draw_setup(rot);set_geometry(t,rot);draw_clear(true);draw_color(WHITE);
+    draw_setup(rot);set_geometry(t,rot);draw_clear(true);draw_color(TEXT_COLOR);
     const size_t bytes=storage.size()-32;
     std::fill(marks.begin(),marks.end(),0);split_rows.assign(hardware.height,0);
     split_edges_started=false;split_fill.clear();
@@ -121,16 +121,16 @@ static void check_split(const Triangle &t,int rot) {
     auto edge=[&](int a,int b){a=order[a];b=order[b];draw_line_fixed16(t[2*a],t[2*a+1],t[2*b],t[2*b+1]);};
     edge(0,1);edge(1,2);edge(0,2);
     require(result==std::vector<uint8_t>(framebuffer,framebuffer+bytes),"Split trial does not match fill then three fractional edges");
-    draw_clear(true);draw_color(WHITE);
+    draw_clear(true);draw_color(TEXT_COLOR);
     draw_triangle_split_fp(t[0]/16.f,t[1]/16.f,t[2]/16.f,t[3]/16.f,t[4]/16.f,t[5]/16.f);
     require(result==std::vector<uint8_t>(framebuffer,framebuffer+bytes),"Split float wrapper differs");
-    draw_clear(true);draw_color(WHITE);
+    draw_clear(true);draw_color(TEXT_COLOR);
     draw_triangle_split_fixed16(t[4],t[5],t[2],t[3],t[0],t[1]);
     require(result==std::vector<uint8_t>(framebuffer,framebuffer+bytes),"Split vertex ordering changed the result");guard_check();
 }
 
 static void check(const Triangle &t,int rot) {
-    draw_setup(rot);draw_clear(true);draw_color(cases%3==0?WHITE:cases%3==1?RED:GREEN);
+    draw_setup(rot);draw_clear(true);draw_color(cases%3==0?TEXT_COLOR:cases%3==1?GAUGE_DIAL_COLOR:GAUGE_RING_COLOR);
     set_geometry(t,rot);
     const size_t bytes=hardware.width*hardware.height/(hardware_is_rgb()?1:4);
     // Nonblack background also checks packed mono masks and existing blending.
@@ -190,7 +190,7 @@ int main(int argc,char **argv) {
                 check(t,rot);
             }
         }
-        draw_setup(0);draw_clear(true);draw_color(WHITE);
+        draw_setup(0);draw_clear(true);draw_color(TEXT_COLOR);
         draw_triangle_fixed16(160,160,1600,160,160,1600);
         require(level(30,10)==quantize(.5f)&&level(10,30)==quantize(.5f),"Edge is an outline rather than half coverage");
         require(level(10,10)==quantize(.25f),"Two edges did not combine into quarter coverage at vertex");

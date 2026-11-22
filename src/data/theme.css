@@ -5,9 +5,8 @@
  * License as published by the Free Software Foundation; either
  * version 3 of the License, or (at your option) any later version.
  */
-:root{font-family:system-ui,sans-serif;color-scheme:dark;--bg:#101719;--card:#050a0c;--fg:#eef4f2;--muted:#94a7ac;--line:#2d3c40;--accent:#58d7b4;--aws:#ffbd55;--tws:#66d5e7;--port:#ec696d;--starboard:#7bd38e}
-:root[data-theme=day]{color-scheme:light;--bg:#dce5e6;--card:#fff;--fg:#10262d;--muted:#53686f;--line:#d4dfe1;--accent:#086e60;--aws:#a34f00;--tws:#006d96;--port:#b72233;--starboard:#167240}
-:root[data-theme=night]{--bg:#080000;--card:#030000;--fg:#a42e28;--muted:#69221c;--line:#2c100d;--accent:#b43329;--aws:#b33327;--tws:#7c2721;--port:#9d2720;--starboard:#6e2921}
+@import url("color-schemes.css");
+:root{font-family:system-ui,sans-serif}
 :root{background:var(--bg);color:var(--fg);accent-color:var(--accent)}
 .theme-toolbar{display:flex;justify-content:flex-end;align-items:center;gap:6px;padding:0 8px 12px;font:13px system-ui,sans-serif}
 .theme-toolbar label{display:flex;align-items:center;gap:7px;margin:0}

@@ -16,6 +16,7 @@
 #include <rapidjson/prettywriter.h>
 #include <rapidjson/stringbuffer.h>
 #include "settings.h"
+#include "hardware.h"
 
 unsigned error_count;
 void sensors_write_transmitters(rapidjson::PrettyWriter<rapidjson::StringBuffer> &writer, bool)
@@ -187,6 +188,25 @@ int main()
     settings_load();assert(settings.wifi_channel==11);
     assert(contents("settings.json.bak")==backup);
     assert(rmdir(backup_temp.c_str())==0);
+
+    legacy.Parse(R"({"color_scheme":"none"})");settings_read(legacy);
+    assert(settings.color_scheme=="dark");
+    legacy.Parse(R"({"color_scheme":"light"})");settings_read(legacy);
+    assert(settings.color_scheme=="day");
+    for(const char *scheme:{"dark","day","night","sky","mars"}) {
+        assert(settings_set_value("color_scheme",scheme));
+        settings_load();assert(settings.color_scheme==scheme);
+    }
+    hardware=hardware_defaults(8*1024*1024);
+    settings.contrast=31;settings_store();
+    assert(!settings_keys().count("contrast"));
+    std::string contrast;
+    assert(!settings_get_string("contrast",contrast) && !settings_set_value("contrast","40"));
+    assert(settings.contrast==31);
+    settings_load();assert(settings.contrast==31);
+    hardware=hardware_defaults(2*1024*1024);
+    assert(settings_get_string("contrast",contrast) && contrast=="31");
+    puts("PASS scheme migration and five presets; RGB hides contrast while mono calibration survives");
 
     remove("settings.json");
     remove("settings.json.bak");

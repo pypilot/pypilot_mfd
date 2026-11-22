@@ -68,8 +68,11 @@ NativeValue native_widget(display *d, NativeAllocator &a, std::string &base) {
     return result;
 }
 double native_fraction(int value,int total) {
+    // Recover simple fractions after integer sizing (e.g. 2/5 is 102 pixels
+    // on mono and 320 on RGB), so both exports keep the same 0.4 override.
     for (int divisor=2;divisor<=16;++divisor)
-        if (value==total/divisor) return 1.0/divisor;
+        for(int numerator=1;numerator<divisor;++numerator)
+            if(value==total*numerator/divisor)return double(numerator)/divisor;
     return double(value)/total;
 }
 NativeValue native_node(display *d, NativeValue &widgets, NativeAllocator &a,
@@ -107,7 +110,7 @@ void capture_native_page(page *p,char letter) {
     NativeValue widgets(rapidjson::kObjectType),definition(rapidjson::kObjectType),layouts(rapidjson::kObjectType);
     std::map<std::string,int> counts;
     auto grid=native_node(p,widgets,a,counts,true);
-    layouts.AddMember(NativeValue(landscape?"landscape":"portrait",a),grid,a);
+    layouts.AddMember(NativeValue(native_square_layout()?"square":landscape?"landscape":"portrait",a),grid,a);
     definition.AddMember("id",native_string("display_"+std::string(1,char(letter-'A'+'a')),a),a);
     definition.AddMember("name",native_string(p->description.substr(0,p->description.find_last_not_of(" \t\r\n")+1),a),a);
     definition.AddMember("widgets",widgets,a);definition.AddMember("layouts",layouts,a);

@@ -6,6 +6,7 @@
 # version 3 of the License, or (at your option) any later version.
 
 CXX ?= c++
+.DEFAULT_GOAL := all
 CC ?= cc
 # Use ccache when installed; make CCACHE= disables it.
 CCACHE ?= $(shell command -v ccache 2>/dev/null)
@@ -33,10 +34,16 @@ CPPFLAGS += -DLINUX_MDNS_AVAHI $(shell $(PKG_CONFIG) --cflags avahi-client)
 LDLIBS += $(shell $(PKG_CONFIG) --libs avahi-client)
 endif
 
-SHARED := main draw font_storage hardware display display_fields menu keys settings history alarm ais ais_track utils sensors nmea route_nmea serial serial_nmea rs422_serial usb_serial_protocol usb_host_serial pypilot_client signalk_protocol zeroconf web_app web_dashboard web_dashboard_ais dashboard_layout dashboard_display
+SHARED := main draw font_storage hardware color_scheme display display_fields menu keys settings history alarm ais ais_track utils sensors nmea route_nmea serial serial_nmea rs422_serial usb_serial_protocol usb_host_serial pypilot_client signalk_protocol zeroconf web_app web_dashboard web_dashboard_ais web_color_schemes dashboard_layout dashboard_display
 HOST := main platform storage console audio extio services zeroconf signalk web
 OBJECTS := $(addprefix build/shared/,$(addsuffix .o,$(SHARED))) \
            $(addprefix build/linux/,$(addsuffix .o,$(HOST))) build/linenoise.o
+
+COLOR_HEADER := ../main/color_scheme_data.h
+COLOR_CSS := ../data/color-schemes.css
+$(COLOR_HEADER) $(COLOR_CSS) &: ../generate_color_schemes.py ../data/color-schemes.json
+	$(PYTHON) ../generate_color_schemes.py
+$(OBJECTS): | $(COLOR_HEADER)
 
 .PHONY: all clean check check-dashboard install-deps
 all: pypilot_mfd
@@ -75,7 +82,7 @@ build/linenoise.o: ../../linenoise/linenoise.c
 
 build/shared/font_storage.o: ../main/fonts.h
 
-WEB_ASSETS := $(sort $(wildcard ../data/*.html ../data/*.js ../data/*.css ../data/*.json) ../data/favicon.ico)
+WEB_ASSETS := $(sort $(wildcard ../data/*.html ../data/*.js ../data/*.css ../data/*.json) $(COLOR_CSS) ../data/favicon.ico)
 # Directory changes also invalidate the bundle when an asset is removed.
 build/web_data.h: Makefile ../data ../filetoarray.py $(WEB_ASSETS)
 	@mkdir -p $(@D)
@@ -95,6 +102,10 @@ install-deps:
 	apt-get install -y build-essential pkg-config ccache freeglut3-dev libgl1-mesa-dev libglu1-mesa-dev libboost-dev libcurl4-openssl-dev libsdl2-dev libavahi-client-dev avahi-daemon zlib1g-dev python3 python3-pil python3-fonttools python3-numpy python3-shapely python3-websocket nodejs
 
 check: pypilot_mfd ../tests/testdisplaypages ../tests/testmenu build/check_storage build/check_atomic_file
+	$(PYTHON) ../generate_color_schemes.py --check
+	node check_colors.mjs
+	node check_ais_tracks.mjs
+	node check_gps_wind.mjs
 	./build/check_storage
 	./build/check_atomic_file
 	../tests/testmenu
@@ -105,6 +116,7 @@ check: pypilot_mfd ../tests/testdisplaypages ../tests/testmenu build/check_stora
 	$(PYTHON) check_signalk.py
 	$(PYTHON) check_signalk_output.py
 	$(PYTHON) check_web.py
+	$(PYTHON) check_color_schemes.py
 	$(PYTHON) check_service.py
 	$(PYTHON) check_dashboard.py
 	$(PYTHON) check_dashboard_ais.py
@@ -125,6 +137,7 @@ clean:
 -include $(OBJECTS:.o=.d)
 
 check-dashboard: pypilot_mfd ../tests/testdisplaypages
+	node check_gps_wind.mjs
 	$(PYTHON) check_dashboard.py
 	$(PYTHON) check_dashboard_ais.py
 	$(PYTHON) check_dashboard_catalog.py

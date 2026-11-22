@@ -90,7 +90,7 @@ struct dashboard_node {
                     v.HasMember("label") ? v["label"].GetString() :
                         meta->item == ROUTE_INFO ? meta->label : "", range,
                     v.HasMember("orientation") && std::string(v["orientation"].GetString()) == "vertical", meta->id,
-                    v.HasMember("text_color") ? dashboard_text_color(v["text_color"].GetString()) : WHITE);
+                    v.HasMember("text_color") ? dashboard_text_color(v["text_color"].GetString()) : TEXT_COLOR);
                 dimensions(*c.view, v);
                 dimensions(*c.view, cell);
             }

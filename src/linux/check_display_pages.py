@@ -17,6 +17,7 @@ here=Path(__file__).resolve().parent
 parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--keep',type=Path,help='Keep geometry and landscape screenshots here')
 parser.add_argument('--quick',action='store_true',help='Check landscape/portrait without the status strip')
+parser.add_argument('--square',action='store_true',help='Also compare the representative square aspect')
 parser.add_argument('--baseline',type=Path,help='Compare drawing sizes and unchanged-size widget pixels with an earlier --keep run')
 args=parser.parse_args()
 config=json.loads((here/'../data/dashboard-presets.json').read_text())
@@ -29,7 +30,7 @@ square_types={'wind','gauge','heel','route','gps_wind'}
 def compare_baseline(folder, mode, rotation, status):
     global size_checks,pixel_checks
     from PIL import Image
-    previous=args.baseline/f'{mode}-{rotation}-{int(status)}'
+    previous=args.baseline/folder.name
     old=json.loads((previous/'geometry.json').read_text())
     new=json.loads((folder/'geometry.json').read_text())
     assert (old['width'],old['height'])==(new['width'],new['height'])
@@ -69,14 +70,19 @@ def compare_baseline(folder, mode, rotation, status):
 
 try:
     for mode in ['rgb','mono']:
-        for rotation in ([0,1] if args.quick else range(4)):
+        cases=[(rotation,False) for rotation in ([0,1] if args.quick else range(4))]
+        if args.square:cases.append((0,True))
+        for rotation,square in cases:
             for status in ([False] if args.quick else [False,True]):
-                folder=root/f'{mode}-{rotation}-{int(status)}';folder.mkdir(exist_ok=True)
+                label='square' if square else str(rotation)
+                folder=root/f'{mode}-{label}-{int(status)}';folder.mkdir(exist_ok=True)
                 (folder/'dashboard.json').write_text(json.dumps(config))
                 (folder/'settings.json').write_text(json.dumps(dict(magic='3A61CF00',input_usb=True,
                     show_status=status,cur_page=0,mirror=0,enabled_pages='ABCDEFGHIJKLMNOPQRSTUVWXY',
                     disabled_dashboard_pages='')))
                 env=dict(os.environ)
+                if square:env['MFD_CHECK_SQUARE_LAYOUT']='1'
+                else:env.pop('MFD_CHECK_SQUARE_LAYOUT',None)
                 if args.keep or args.baseline:env['MFD_KEEP_WIDGET_IMAGES']='1'
                 if args.keep and rotation==0 and not status:env['MFD_KEEP_IMAGES']='1'
                 result=subprocess.run([str(here/'../tests/testdisplaypages'),mode,str(folder),str(rotation),str(int(status))],
@@ -84,7 +90,7 @@ try:
                 (folder/'run.log').write_text(result.stdout+result.stderr)
                 if result.returncode:raise AssertionError(result.stdout+result.stderr)
                 if args.baseline:compare_baseline(folder,mode,rotation,status)
-                print(f'PASS {mode}, rotation {rotation}, status {status}: A-Y native geometry and rendered pixels',flush=True)
+                print(f'PASS {mode}, {"square" if square else "rotation "+str(rotation)}, status {status}: A-Y native geometry and rendered pixels',flush=True)
     # Use the same native measurements to verify the unmodified JavaScript grid
     # passes (browser text minimum reservations are exercised separately).
     cases=[json.loads(p.read_text()) for p in root.glob('*/geometry.json')]

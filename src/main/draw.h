@@ -14,7 +14,7 @@
 #define DRAW_LCD_V_RES (hardware.height)
 
 
-enum color_e {WHITE, RED, GREEN, BLUE, CYAN, MAGENTA, YELLOW, GREY, ORANGE, BLACK, COLOR_COUNT};
+#include "color_scheme.h"
 
 void draw_setup(int rotation);
 void draw_thick_line(int x1, int y1, int x2, int y2, int w);
@@ -27,6 +27,9 @@ thick_line_function draw_thick_line_implementation(thick_line_method method);
 #endif
 void draw_circle(int x, int y, int r, int thick=0);
 void draw_line(int x1, int y1, int x2, int y2, bool convert=true);
+// Thin solid line at a fixed palette shade (1..7). Used for subdued tracks;
+// keeps the existing antialiased pixel paths unchanged.
+void draw_line_shaded(int x0,int y0,int x1,int y1,uint8_t shade);
 // Convenience wrapper: round to signed 12.4 (nearest, ties away from zero),
 // then call draw_line_fixed16. Nonfinite or out-of-range rounded inputs draw
 // nothing. Integer coordinates still denote pixel centers.
@@ -54,6 +57,7 @@ void draw_observe_writes(draw_write_observer observer);
 // 1: boundary only, 2: solid interior only, 3: both in one traversal.
 void draw_triangle_fixed16_pass(int16_t x0,int16_t y0,int16_t x1,int16_t y1,int16_t x2,int16_t y2,unsigned passes);
 #endif
+int draw_min_font_height();
 bool draw_set_font(int &ht);
 // Select a listed size containing the requested glyphs. The hybrid font
 // currently provides the same supported characters at every listed size.

@@ -1,0 +1,234 @@
+{
+  "_copyright": "Copyright (C) 2026 Sean D'Epagnier <seandepagnier@gmail.com>. GPL version 3 or later.",
+  "version": 2,
+  "format": "rgb222",
+  "colors": {
+    "text": {
+      "label": "Text"
+    },
+    "display_background": {
+      "label": "Background"
+    },
+    "panel": {
+      "label": "Panels / compass band"
+    },
+    "accent": {
+      "label": "Labels / accents"
+    },
+    "gauge_text": {
+      "label": "Gauge values / history"
+    },
+    "gauge_dial": {
+      "label": "Needles / port marks"
+    },
+    "gauge_ring": {
+      "label": "Rings / starboard marks"
+    },
+    "true_wind_arrow": {
+      "label": "True wind / current"
+    },
+    "apparent_wind_arrow": {
+      "label": "Apparent wind / secondary marks"
+    },
+    "waypoint": {
+      "label": "Waypoint / course marks"
+    }
+  },
+  "derived": {
+    "muted_text": {
+      "op": "mix",
+      "a": "text",
+      "b": "display_background",
+      "shade": 4,
+      "text_option": true
+    },
+    "border": {
+      "op": "mix",
+      "a": "text",
+      "b": "display_background",
+      "shade": 2
+    },
+    "window_background": {
+      "op": "mix",
+      "a": "panel",
+      "b": "display_background",
+      "shade": 2
+    },
+    "ais_track": {
+      "op": "mix",
+      "a": "gauge_ring",
+      "b": "display_background",
+      "shade": 3
+    },
+    "compass_text": {
+      "op": "contrast",
+      "a": "panel",
+      "background": "panel"
+    },
+    "current_text": {
+      "op": "contrast",
+      "a": "true_wind_arrow",
+      "background": "true_wind_arrow"
+    },
+    "apparent_wind_letter": {
+      "op": "contrast",
+      "a": "apparent_wind_arrow",
+      "background": "apparent_wind_arrow"
+    },
+    "heading_box": {
+      "op": "lighter",
+      "a": "text",
+      "b": "display_background"
+    },
+    "heading_text": {
+      "op": "darker",
+      "a": "text",
+      "b": "display_background",
+      "background": "heading_box"
+    },
+    "menu_selection_text": {
+      "op": "copy",
+      "a": "display_background",
+      "background": "text"
+    }
+  },
+  "aliases": {
+    "boat_outline": "text",
+    "history_text": "text",
+    "history_axis": "text",
+    "nav_value": "text",
+    "current_zero_text": "text",
+    "leeway_text": "text",
+    "ais_value": "text",
+    "route_line": "text",
+    "menu_text": "text",
+    "menu_selection_background": "text",
+    "status_text": "text",
+    "alarm_plot": "text",
+    "white": "text",
+    "gauge_tick": "muted_text",
+    "gauge_scale_text": "muted_text",
+    "history_placeholder": "muted_text",
+    "stats_label": "muted_text",
+    "ais_unknown": "muted_text",
+    "ais_detail_label": "muted_text",
+    "nav_label": "muted_text",
+    "grey": "muted_text",
+    "ais_ring": "border",
+    "gauge_label": "accent",
+    "stats_value": "accent",
+    "stats_range": "accent",
+    "ais_label": "accent",
+    "ais_closest": "accent",
+    "ais_target_name": "accent",
+    "highlight": "accent",
+    "magenta": "accent",
+    "history_trace": "gauge_text",
+    "orange": "gauge_text",
+    "alert": "gauge_dial",
+    "ais_ownship": "gauge_dial",
+    "status_error": "gauge_dial",
+    "wind_scale_port": "gauge_dial",
+    "red": "gauge_dial",
+    "success": "gauge_ring",
+    "ais_moving": "gauge_ring",
+    "status_ok": "gauge_ring",
+    "wind_scale_starboard": "gauge_ring",
+    "green": "gauge_ring",
+    "info": "true_wind_arrow",
+    "current_arrow": "true_wind_arrow",
+    "ais_stationary": "true_wind_arrow",
+    "blue": "true_wind_arrow",
+    "secondary_accent": "apparent_wind_arrow",
+    "true_wind_marker": "apparent_wind_arrow",
+    "history_extrema": "apparent_wind_arrow",
+    "leeway_marker": "apparent_wind_arrow",
+    "cyan": "apparent_wind_arrow",
+    "caution": "waypoint",
+    "course_marker": "waypoint",
+    "yellow": "waypoint",
+    "black": "display_background",
+    "screen_off": "display_background",
+    "compass_band": "panel",
+    "compass_tick": "compass_text",
+    "wind_scale_tick": "compass_text",
+    "true_wind_letter": "current_text"
+  },
+  "schemes": {
+    "dark": {
+      "label": "Dark",
+      "colors": {
+        "text": 63,
+        "display_background": 0,
+        "panel": 21,
+        "accent": 30,
+        "gauge_text": 56,
+        "gauge_dial": 48,
+        "gauge_ring": 12,
+        "true_wind_arrow": 3,
+        "apparent_wind_arrow": 15,
+        "waypoint": 60
+      }
+    },
+    "day": {
+      "label": "Day",
+      "colors": {
+        "text": 0,
+        "display_background": 63,
+        "panel": 21,
+        "accent": 5,
+        "gauge_text": 36,
+        "gauge_dial": 32,
+        "gauge_ring": 8,
+        "true_wind_arrow": 3,
+        "apparent_wind_arrow": 15,
+        "waypoint": 40
+      }
+    },
+    "night": {
+      "label": "Night",
+      "colors": {
+        "text": 32,
+        "display_background": 0,
+        "panel": 16,
+        "accent": 32,
+        "gauge_text": 32,
+        "gauge_dial": 32,
+        "gauge_ring": 16,
+        "true_wind_arrow": 16,
+        "apparent_wind_arrow": 32,
+        "waypoint": 32
+      }
+    },
+    "sky": {
+      "label": "Sky",
+      "colors": {
+        "text": 62,
+        "display_background": 1,
+        "panel": 5,
+        "accent": 57,
+        "gauge_text": 56,
+        "gauge_dial": 53,
+        "gauge_ring": 30,
+        "true_wind_arrow": 60,
+        "apparent_wind_arrow": 52,
+        "waypoint": 61
+      }
+    },
+    "mars": {
+      "label": "Mars",
+      "colors": {
+        "text": 47,
+        "display_background": 16,
+        "panel": 37,
+        "accent": 31,
+        "gauge_text": 46,
+        "gauge_dial": 15,
+        "gauge_ring": 45,
+        "true_wind_arrow": 15,
+        "apparent_wind_arrow": 39,
+        "waypoint": 61
+      }
+    }
+  }
+}

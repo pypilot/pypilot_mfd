@@ -20,7 +20,7 @@ version 3 of the License, or (at your option) any later version.
   <a href="/data.html">Live Data</a>
   <a href="/dashboard.html">Dashboard</a>
 </nav>
-<div class="theme-toolbar"><label>Theme <select id="theme" data-theme-control aria-label="Color theme"><option value="dark">Dark</option><option value="day">Day</option><option value="night">Night</option></select></label></div>
+<div class="theme-toolbar"><label>Theme <select id="theme" data-theme-control aria-label="Color theme"><option value="dark">Dark</option><option value="day">Day</option><option value="night">Night</option></select></label><button type="button" data-theme-editor>Edit colors</button></div>
 
 <div class='container'>
 
@@ -43,9 +43,15 @@ version 3 of the License, or (at your option) any later version.
               <option value='seconds'>Decimal Seconds</option>
             </select>
           </span>
-          <span><input type='checkbox' id='invert'>
+          <span id='invert_row'><input type='checkbox' id='invert'>
             <label for='invert'>Invert Display</label></span>
-          <span>LCD contrast <input type='number' id='contrast' style='width: 4em'></span>
+          <span id='contrast_row'>LCD contrast <input type='number' id='contrast' style='width: 4em'></span>
+          <span id='color_scheme_row' hidden>LCD color scheme
+            <select id='color_scheme'>
+              <option value='dark'>Dark</option><option value='day'>Day</option><option value='night'>Night</option>
+              <option value='sky'>Sky</option><option value='mars'>Mars</option>
+            </select>
+          </span>
           <span>LCD backlight <input type='number' id='backlight' style='width: 4em'></span>
           <span><input type='checkbox' id='mirror'>
             <label for='mirror'>Mirror display</label>

@@ -10,6 +10,7 @@
 #include "web.h"
 #include "web_app.h"
 #include "web_dashboard.h"
+#include "color_scheme.h"
 #include "dashboard_layout.h"
 #include <boost/asio.hpp>
 #include <boost/beast.hpp>
@@ -177,6 +178,8 @@ public:
                 }
                 self->read_ws();
             });
+        } else if(path == "/api/color_schemes") {
+            respond(http::status::ok,color_schemes_json(),"application/json",false);
         } else if(path == "/api/dashboard" || path == "/api/history") {
             auto result=web_dashboard_get(std::string(request.target()));
             respond(static_cast<http::status>(result.status),result.body,"application/json",false);

@@ -8,6 +8,7 @@
 
 #pragma once
 #include "output_source.h"
+#include "color_scheme.h"
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -53,7 +54,7 @@ struct ChoiceWifiMode : SettingsChoice {
 struct ChoiceLatLonFormat : SettingsChoice {
     ChoiceLatLonFormat(const char *s) : SettingsChoice({"degrees", "minutes", "seconds"}, s) {} };
 struct ChoiceColorScheme : SettingsChoice { ChoiceColorScheme(const char *s) :
-    SettingsChoice({"none", "light", "sky", "mars"}, s) {} };
+    SettingsChoice({"dark", "day", "night", "sky", "mars"}, canonical_color_scheme(s)) {} };
 struct ChoicePowerButton : SettingsChoice { ChoicePowerButton(const char *s) :
     SettingsChoice({"screenoff", "powersave", "powerdown"}, s) {} };
 struct ChoiceLogLevel : SettingsChoice { ChoiceLogLevel(const char *s) :
@@ -136,7 +137,7 @@ struct ChoiceLogLevel : SettingsChoice { ChoiceLogLevel(const char *s) :
     X(ChoiceLatLonFormat, lat_lon_format, "minutes")      \
     \
     X(bool, invert, false)                      \
-    X(ChoiceColorScheme, color_scheme, "none")  \
+    X(ChoiceColorScheme, color_scheme, "dark")  \
     X(int, contrast, 20, 0, 50)                 \
     X(int, backlight, 10, 0, 20)                \
     X(int, buzzer_volume, 5, 0, 10)             \
@@ -208,6 +209,7 @@ struct settings_t {
 void settings_reset();
 void settings_store();
 void settings_load();
+void settings_color_schemes_refresh(bool persist=true);
 // Runtime-only Linux service profile; not a persistent setting.
 extern bool pypilot_service_mode;
 void settings_apply_service_mode();

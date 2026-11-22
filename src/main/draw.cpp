@@ -102,6 +102,7 @@ struct renderer {
     static void draw_triangle_fixed16(int16_t x0,int16_t y0,int16_t x1,int16_t y1,int16_t x2,int16_t y2);
     static void draw_triangle_split_fixed16(int16_t x0,int16_t y0,int16_t x1,int16_t y1,int16_t x2,int16_t y2);
     static void draw_line(int x0, int y0, int x1, int y1, bool convert = true);
+    static void draw_line_shaded(int x0,int y0,int x1,int y1,uint8_t shade);
     template<int Method = MFD_THICK_LINE_METHOD>
     static void draw_thick_line(int x0, int y0, int x1, int y1, int wd);
     static void draw_thick_line_pixels(int x0, int y0, int x1, int y1, int wd);
@@ -565,11 +566,9 @@ void renderer<RGB>::draw_circle(int xm, int ym, int r, int th)
                             memset(framebuffer + idx2, value, lenr);
                     } else {
                         if(idx1 > 0 && idx1 + lenr < width*height)
-                            for(int i=0; i<lenr; i++)
-                                framebuffer[idx1++] |= value;
+                            rgb_blend_span(framebuffer+idx1,lenr,palette[color][GRAYS-1],c);
                         if(idx2 > 0 && idx2 + lenr < width*height)
-                            for(int i=0; i<lenr; i++)
-                                framebuffer[idx2++] |= value;
+                            rgb_blend_span(framebuffer+idx2,lenr,palette[color][GRAYS-1],c);
                     }
                 }
                 x+=len1;
@@ -604,11 +603,9 @@ void renderer<RGB>::draw_circle(int xm, int ym, int r, int th)
                                 memset(framebuffer + idx2, value, lenr);
                         } else {
                             if(idx1 > 0 && idx1 + lenr < width*height)
-                                for(int i=0; i<lenr; i++)
-                                    framebuffer[idx1++] |= value;
+                                rgb_blend_span(framebuffer+idx1,lenr,palette[color][GRAYS-1],c);
                             if(idx2 > 0 && idx2 + lenr < width*height)
-                                for(int i=0; i<lenr; i++)
-                                    framebuffer[idx2++] |= value;
+                                rgb_blend_span(framebuffer+idx2,lenr,palette[color][GRAYS-1],c);
                         }
                     }
                     x+=len2;
@@ -830,6 +827,7 @@ void renderer<RGB>::draw_triangle(int x1, int y1, int x2, int y2, int x3, int y3
 template<bool RGB>
 void renderer<RGB>::draw_box(int x0, int y0, int w, int h, bool invert)
 {
+    if(w<=0 || h<=0)return;
     switch(rotation) {
     case 3: {
         int t = x0;
@@ -860,6 +858,12 @@ void renderer<RGB>::draw_box(int x0, int y0, int w, int h, bool invert)
         for(int y = y0; y<y0+h; y++)
             invert_scanline(x0, y, w);
     } else {
+        if constexpr (!RGB) {
+            if(color==DISPLAY_BACKGROUND_COLOR) {
+                for(int y=y0;y<y0+h;++y)jlx_clear_scanline(x0,y,w);
+                return;
+            }
+        }
         uint8_t value = palette[color][GRAYS-1];
         for(int y = y0; y<y0+h; y++)
             draw_scanline(x0, y, value, w);
@@ -867,6 +871,7 @@ void renderer<RGB>::draw_box(int x0, int y0, int w, int h, bool invert)
 }
 
 static int cur_font = 0;
+int draw_min_font_height() { return fonts[0].h; }
 bool draw_set_font(int &ht)
 {
     for(int i=FONT_COUNT-1; i >= 0; i--) {
@@ -1128,6 +1133,32 @@ void draw_line(int x0, int y0, int x1, int y1, bool convert)
 {
     if (hardware_is_rgb()) renderer<true>::draw_line(x0, y0, x1, y1, convert);
     else renderer<false>::draw_line(x0, y0, x1, y1, convert);
+}
+
+template<bool RGB>
+void renderer<RGB>::draw_line_shaded(int x0,int y0,int x1,int y1,uint8_t shade)
+{
+    if(!shade)return;
+    convert_coords(x0,y0);convert_coords(x1,y1);
+    if(x1<x0 || (x1==x0 && y1<y0)){std::swap(x0,x1);std::swap(y0,y1);}
+    const int value=palette[color][std::min(unsigned(shade),unsigned(GRAYS-1))];
+    const int dx=abs(x1-x0),dy=abs(y1-y0),sx=x0<x1?1:-1,sy=y0<y1?1:-1;
+    int error=dx-dy,row=y0,first=x0,previous=x0;
+    auto flush=[&](){draw_scanline(std::min(first,previous),row,value,abs(previous-first)+1);};
+    for(;;) {
+        if(y0!=row){flush();row=y0;first=x0;}
+        previous=x0;
+        if(x0==x1 && y0==y1)break;
+        const int twice=2*error;
+        if(twice>-dy){error-=dy;x0+=sx;}
+        if(twice<dx){error+=dx;y0+=sy;}
+    }
+    flush();
+}
+void draw_line_shaded(int x0,int y0,int x1,int y1,uint8_t shade)
+{
+    if(hardware_is_rgb())renderer<true>::draw_line_shaded(x0,y0,x1,y1,shade);
+    else renderer<false>::draw_line_shaded(x0,y0,x1,y1,shade);
 }
 
 void draw_thick_line(int x0, int y0, int x1, int y1, int wd)

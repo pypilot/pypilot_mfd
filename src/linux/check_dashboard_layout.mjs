@@ -127,6 +127,42 @@ const widgetsSource=fs.readFileSync(new URL('../data/dashboard-widgets.js',impor
 const widgets=await import('data:text/javascript;base64,'+Buffer.from(widgetsSource).toString('base64'));
 assert.equal(widgets.nativeText({item:'wind_speed'},{},{value:null},100).value,'---');
 assert.equal(widgets.nativeText({item:'wind_speed'},{},{value:0},100).value,'0.0');
+{
+    const labels=[];
+    const c={font:'',measureText(s){return {width:String(s).length*Number(this.font.match(/([\d.]+)px/)[1])*.5};},
+        fillText(value){labels.push({value,size:Number(this.font.match(/([\d.]+)px/)[1])});}};
+    for(const height of [8,10,16,24]) {
+        labels.length=0;
+        widgets.drawNativeText(c,{type:'numeric',item:'air_temperature'},
+            {label:'Air Temp',native_label:'Air Temp',units:'°C',decimals:1},
+            {value:22},{text:'white'},{w:256,h:height},{fontSize:18});
+        const label=labels.find(p=>p.value==='Air Temp');
+        assert(label && label.size>height/2,'Compact web rows must allow a readable side-by-side label');
+    }
+    console.log('PASS compact web labels: use available row height beside the value');
+}
+{
+    const drawn=[];
+    const c={font:'',measureText(s){
+            const size=Number(this.font.match(/([\d.]+)px/)[1]);
+            const height=size*(s==='Battery Voltage'?1.125:1),ascent=size*.67;
+            return {width:String(s).length*size*.5,actualBoundingBoxAscent:ascent,actualBoundingBoxDescent:height-ascent};},
+        fillText(value,x,y){const m=this.measureText(value);
+            drawn.push({value,x:x-m.width/2,y:y-m.actualBoundingBoxAscent,w:m.width,h:m.actualBoundingBoxAscent+m.actualBoundingBoxDescent});}};
+    for(const w of [30,50,86,120,267])for(const h of [8,10,16,20,24,40,80]) {
+        drawn.length=0;
+        widgets.drawNativeText(c,{type:'numeric',item:'battery_voltage'},
+            {label:'Battery Voltage',native_label:'Battery Voltage',units:'V',decimals:2},
+            {value:12.7},{text:'white'},{w,h},{fontSize:8});
+        for(const t of drawn)assert(t.x>=-.0001 && t.y>=-.0001 && t.x+t.w<=w+.0001 && t.y+t.h<=h+.0001);
+        if(drawn.length===2) {
+            const [value,label]=drawn;
+            assert(label.y+label.h<=value.y+.0001 || label.x+label.w<=value.x+.0001,
+                   `Label must be above or beside, never overlap: ${w}x${h}`);
+        }
+    }
+    console.log('PASS web label placement: above, beside or omitted; value stays within its cell');
+}
 assert.equal(widgets.niceNumber(12.3),20);
 assert.equal(widgets.niceNumber(20,-1),10);
 assert(widgets.dashboardFontSize(390,844)>=12);

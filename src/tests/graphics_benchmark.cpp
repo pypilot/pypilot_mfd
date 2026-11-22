@@ -53,7 +53,7 @@ void graphics_benchmark_measure(const graphics_benchmark_job *jobs,unsigned meth
     for (unsigned m=0; m<methods; ++m) {
         const unsigned period=jobs[m].period;
         unsigned n=options.iterations ? ((options.iterations-1)/period+1)*period : period;
-        draw_clear(true); draw_color(WHITE); jobs[m].draw(jobs[m].context,0);
+        draw_clear(true); draw_color(TEXT_COLOR); jobs[m].draw(jobs[m].context,0);
         if (!options.iterations) {
             for (;;) {
                 graphics_benchmark_pause();
@@ -65,7 +65,7 @@ void graphics_benchmark_measure(const graphics_benchmark_job *jobs,unsigned meth
     }
     for (unsigned trial=0; trial<5; ++trial) for (unsigned order=0; order<methods; ++order) {
         const unsigned m=(trial+order)%methods;
-        draw_clear(true); draw_color(WHITE); jobs[m].draw(jobs[m].context,0);
+        draw_clear(true); draw_color(TEXT_COLOR); jobs[m].draw(jobs[m].context,0);
         graphics_benchmark_pause();
         samples[m][trial]=timed(jobs[m],repetitions[m])/repetitions[m];
     }
@@ -159,7 +159,7 @@ const decltype(graphics_benchmark_job::draw) graphics_subpixel_draw[2*subpixel_m
 void graphics_subpixel_preview(float angle,int compare)
 {
     const int w=hardware.width,h=hardware.height;
-    draw_clear(true); draw_color(WHITE);
+    draw_clear(true); draw_color(TEXT_COLOR);
     int font=hardware_is_rgb() ? 16 : 8; draw_set_font(font);
     const int methods[]={subpixel_integer,subpixel_fixed16,subpixel_float};
     const int columns=compare<0?3:2,cell=w/columns;

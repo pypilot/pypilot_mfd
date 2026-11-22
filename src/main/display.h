@@ -128,7 +128,7 @@ struct page : public grid_display {
 std::unique_ptr<display> display_make_widget(const std::string &type, display_item_e item,
                                            const std::string &label = "", int range = -1,
                                            bool vertical = false, const std::string &field = "",
-                                           color_e text_color = WHITE);
+                                           color_e text_color = TEXT_COLOR);
 
 extern route_info_t route_info;
 

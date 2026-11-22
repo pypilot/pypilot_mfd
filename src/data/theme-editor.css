@@ -1,0 +1,44 @@
+/* Copyright (C) 2026 Sean D'Epagnier <seandepagnier@gmail.com>
+ *
+ * This Program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public
+ * License as published by the Free Software Foundation; either
+ * version 3 of the License, or (at your option) any later version.
+ */
+#theme-editor,#theme-color-picker{box-sizing:border-box;width:620px;max-width:95vw;max-height:94dvh;overflow:auto;padding:14px;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:10px;font:14px system-ui,sans-serif}
+#theme-editor::backdrop,#theme-color-picker::backdrop{background:#0008}
+#theme-editor h2,#theme-color-picker h2{font-size:20px;margin:0 0 12px}
+#theme-editor button,#theme-editor select,#theme-color-picker button{font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:7px 10px;min-height:38px;cursor:pointer}
+#theme-editor button:disabled{opacity:.5;cursor:default}
+#theme-editor button:focus-visible,#theme-editor select:focus-visible,#theme-color-picker button:focus-visible,#theme-color-picker input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#theme-editor .scheme-select{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+#theme-editor .scheme-select select{flex:1;min-width:0}
+#theme-editor .scheme-note{font-size:13px;margin:8px 0 12px;color:var(--muted)}
+#theme-editor .scheme-colors{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#theme-editor .scheme-color{display:flex;align-items:center;gap:10px;text-align:left;min-height:58px}
+#theme-editor .color-chip{width:36px;height:36px;flex:none;border:1px solid var(--line);border-radius:5px;background:var(--swatch)}
+#theme-editor .scheme-status{min-height:1.5em;margin:10px 0;color:var(--port)}
+#theme-editor .scheme-actions,#theme-color-picker .scheme-actions{display:flex;align-items:center;justify-content:flex-end;gap:7px;flex-wrap:wrap;margin-top:12px}
+#theme-editor .scheme-actions [data-action=cancel]{margin-left:auto}
+#theme-color-picker .picker-readout{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+#theme-color-picker .picker-sample{width:44px;height:30px;border:1px solid var(--line);border-radius:4px}
+#theme-color-picker output{font-variant-numeric:tabular-nums}
+#theme-color-picker .brightness-label{display:flex;flex-direction:row;justify-content:space-between;margin:8px 0 0}
+#theme-color-picker input{width:100%;margin:0;min-height:36px;accent-color:var(--accent)}
+#theme-color-picker .brightness-stops{display:flex;justify-content:space-between;font-size:12px}
+#theme-color-picker .picker-grays{display:flex;align-items:center;gap:8px;margin-top:12px}
+#theme-color-picker .gray-swatch{width:44px;height:44px;min-height:0;padding:0;background:var(--swatch);color:var(--mark)}
+#theme-color-picker .picker-map-area{position:relative;padding-top:8px}
+#theme-color-picker .picker-map{position:relative;width:100%;margin:auto}
+#theme-color-picker .picker-black{position:absolute;left:0;top:12px;z-index:1;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:12px}
+#theme-color-picker .color-tile{position:absolute;transform:translate(-50%,-50%);padding:0;min-height:0;border:0;border-radius:0;background:var(--swatch);color:var(--mark);clip-path:polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%)}
+#theme-color-picker .color-tile:focus-visible{box-shadow:inset 0 0 0 3px var(--fg)}
+#theme-color-picker button[aria-pressed=true]::after{content:'✓';font-size:20px}
+#theme-color-picker .picker-count{margin-right:auto;font-size:12px}
+@media(max-width:500px){#theme-editor .scheme-colors{grid-template-columns:1fr}#theme-editor,#theme-color-picker{padding:10px}}
+@media(max-width:380px){#theme-color-picker .picker-black{left:auto;right:0;top:-44px}}
+/* Keep the editor usable even while previewing identical text/background colors. */
+#theme-editor,#theme-color-picker{background:Canvas;color:CanvasText;border-color:GrayText}
+#theme-editor button,#theme-editor select,#theme-color-picker .scheme-actions button{background:Field;color:FieldText;border-color:GrayText}
+#theme-editor .scheme-note{color:GrayText}#theme-editor .scheme-status{color:CanvasText}
+#theme-editor button:focus-visible,#theme-editor select:focus-visible,#theme-color-picker button:focus-visible,#theme-color-picker input:focus-visible{outline-color:Highlight}

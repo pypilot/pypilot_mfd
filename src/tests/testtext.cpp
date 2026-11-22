@@ -72,7 +72,7 @@ static void oracle(const mask &m,int qx,int qy,int rot) {
     }
 }
 static void compare(const mask &m,int qx,int qy,int rot,const std::string &text) {
-    draw_setup(rot);draw_clear(true);draw_color(WHITE);
+    draw_setup(rot);draw_clear(true);draw_color(TEXT_COLOR);
     draw_text_fixed16(int16_t(qx),int16_t(qy),text);guards();oracle(m,qx,qy,rot);
     if(std::memcmp(framebuffer,expected.data(),bytes())) {
         std::cerr<<"Text mismatch rotation="<<rot<<" origin="<<qx<<','<<qy<<" text="<<text<<'\n';
@@ -107,7 +107,7 @@ static void checks() {
             std::vector<uint8_t> background(bytes()),reference(bytes());
             for(size_t i=0;i<bytes();++i)background[i]=uint8_t(i*37+(i>>6));
             for(const auto &origin:std::array<std::array<int,2>,3>{{{3,7},{-3,-5},{w-10,h-10}}}) {
-                draw_setup(rot);draw_clear(true);draw_color(RED);
+                draw_setup(rot);draw_clear(true);draw_color(GAUGE_DIAL_COLOR);
                 std::memcpy(framebuffer,background.data(),bytes());draw_text(origin[0],origin[1],text);
                 std::memcpy(reference.data(),framebuffer,bytes());
                 std::memcpy(framebuffer,background.data(),bytes());draw_text_fixed16(origin[0]*16,origin[1]*16,text);
@@ -120,7 +120,7 @@ static void checks() {
     for(int rot=0;rot<4;++rot) {
         draw_setup(rot);
         for(const auto &p:std::array<std::array<float,2>,4>{{{-.03125f,10.03125f},{10.03125f,-.03125f},{-.1f,-.4f},{20.4f,30.7f}}}) {
-            draw_clear(true);draw_color(WHITE);draw_text_fixed16(int16_t(lroundf(p[0]*16)),int16_t(lroundf(p[1]*16)),small);
+            draw_clear(true);draw_color(TEXT_COLOR);draw_text_fixed16(int16_t(lroundf(p[0]*16)),int16_t(lroundf(p[1]*16)),small);
             std::memcpy(expected.data(),framebuffer,bytes());draw_clear(true);draw_text_fp(p[0],p[1],small);
             require(!std::memcmp(framebuffer,expected.data(),bytes()),"Text wrapper rounding is wrong");
         }

@@ -447,7 +447,7 @@ void linux_ui_ready()
         throw std::runtime_error("Unknown or disabled dashboard page: " + host_options.dashboard_page);
     // Initialize the menu's lazy selection before keyboard events can arrive.
     draw_clear(true);
-    draw_color(WHITE);
+    draw_color(TEXT_COLOR);
     menu_render();
     frame_pending = true;
 }

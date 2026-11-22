@@ -139,9 +139,10 @@ std::vector<std::string> dashboard_page_letters(const rapidjson::Value &pages)
 
 color_e dashboard_text_color(const std::string &name)
 {
-    static const char *names[] = {"white", "red", "green", "blue", "cyan", "magenta", "yellow", "grey", "orange", "black"};
-    static_assert(sizeof(names)/sizeof(*names) == COLOR_COUNT);
-    for (int i=0; i<COLOR_COUNT; ++i) if (name==names[i]) return color_e(i);
+    for(int i=0;i<COLOR_COUNT;++i)
+        if(color_roles[i].text_option && name==color_roles[i].name)return color_e(i);
+    for(const auto &alias:color_aliases)
+        if(color_roles[alias.color].text_option && name==alias.name)return alias.color;
     return COLOR_COUNT;
 }
 
@@ -217,7 +218,7 @@ bool dashboard_normalize_layout(rapidjson::Value &config, rapidjson::Document::A
             if (v->HasMember("type") && v->HasMember("item")) {
                 if (v->HasMember("label") && (*v)["label"].IsString() &&
                     (*v)["label"] == dashboard_default_label(*v).c_str()) v->RemoveMember("label");
-                if (v->HasMember("text_color") && (*v)["text_color"]=="white") v->RemoveMember("text_color");
+                if (v->HasMember("text_color") && ((*v)["text_color"]=="white" || (*v)["text_color"]=="text")) v->RemoveMember("text_color");
             }
             // Add pointers only after erasing members; removal can move them.
             for (auto &member : v->GetObject()) pending.push_back({&member.value, depth+1});

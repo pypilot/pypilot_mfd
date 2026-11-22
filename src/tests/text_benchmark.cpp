@@ -31,7 +31,7 @@ void float_draw(const void *context,unsigned i) {
 }
 void graphics_text_preview(float angle,bool fractional,int font_height,const std::string &text,int rotation)
 {
-    draw_setup(rotation);draw_clear(true);draw_color(WHITE);
+    draw_setup(rotation);draw_clear(true);draw_color(TEXT_COLOR);
     const int w=rotation%2?hardware.height:hardware.width,h=rotation%2?hardware.width:hardware.height;
     int label=hardware_is_rgb()?14:8;draw_set_font(label);
     draw_text(3,2,fractional?"fractional":"integer");
@@ -84,7 +84,7 @@ void graphics_text_cache_benchmark(FILE *out,graphics_benchmark_options options,
         for(int p=0;p<64;++p)scene.positions[p]={4.3125f,4.4375f,4,4,69,71};
         double cold[5];const unsigned count=options.iterations?options.iterations:64;
         for(int trial=0;trial<5;++trial) {
-            double elapsed=0;draw_clear(true);draw_color(WHITE);
+            double elapsed=0;draw_clear(true);draw_color(TEXT_COLOR);
             for(unsigned n=0;n<count;++n) {
                 draw_reset_glyph_cache();
                 if(!(n%16))graphics_benchmark_pause();

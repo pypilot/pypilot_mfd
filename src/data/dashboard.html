@@ -19,11 +19,12 @@ version 3 of the License, or (at your option) any later version.
 <header id="chrome">
 <nav aria-label="Main navigation" data-service-hidden hidden><a href="/index.html">Config</a><a href="/display.html">Display</a><a href="/alarms.html">Alarms</a><a href="/data.html">Live Data</a><a href="/dashboard.html" aria-current="page">Dashboard</a></nav>
 <div class="toolbar"><label class="page-label">Page <select id="page-select" aria-label="Page"></select></label>
-<button id="previous" aria-label="Previous page">‹</button><button id="next" aria-label="Next page">›</button>
+<button id="previous" aria-label="Previous page" aria-keyshortcuts="ArrowLeft" title="Previous page (Left arrow)">‹</button><button id="next" aria-label="Next page" aria-keyshortcuts="ArrowRight" title="Next page (Right arrow)">›</button>
 <label class="page-enabled" title="Include this page when cycling in the browser and on the LCD"><input id="page-enabled" type="checkbox">Enabled</label>
 <button id="auto-enable" title="Enable pages whose measurements are available">Auto-enable pages</button>
 <span id="connection" role="status">Connecting…</span><span class="spacer"></span>
 <select id="theme" data-theme-control aria-label="Color theme"><option value="dark">Dark</option><option value="day">Day</option><option value="night">Night</option></select>
+<button type="button" data-theme-editor>Edit colors</button>
 <button id="fullscreen" hidden>Fullscreen</button><button id="edit">Edit</button></div>
 <button id="hide-chrome" aria-label="Hide navigation">⌃</button>
 </header>
@@ -50,7 +51,7 @@ version 3 of the License, or (at your option) any later version.
 <dialog id="widget-dialog"><form method="dialog" id="widget-form"><h2 id="dialog-title">Add widget</h2>
 <label>Display <select id="widget-type"><option value="numeric">Numeric</option><option value="stats">Minimum / maximum</option><option value="history">History plot</option><option value="wind">Wind direction gauge</option><option value="heel">Heel gauge</option><option value="gauge">Radial gauge</option><option value="ais">AIS targets</option><option value="route">Route guidance</option><option value="pypilot">pypilot status</option><option value="gps_wind">GPS / wind display</option></select></label>
 <label>Measurement <select id="widget-item"></select></label><label>Label <input id="widget-label" maxlength="80" placeholder="Automatic"></label>
-<label id="text-color-options">Text color <select id="widget-text-color"><option value="white">White (default)</option><option value="red">Red</option><option value="green">Green</option><option value="blue">Blue</option><option value="cyan">Cyan</option><option value="magenta">Magenta</option><option value="yellow">Yellow</option><option value="grey">Grey</option><option value="orange">Orange</option><option value="black">Black</option></select></label>
+<label id="text-color-options">Text color role <select id="widget-text-color"><option value="text">Default text</option></select></label>
 <div id="history-options"><label>History <select id="widget-range"><option value="5m">5 minutes</option><option value="1h">1 hour</option><option value="1d">1 day</option><option value="1m">1 month</option><option value="1y">1 year</option></select></label>
 <label id="orientation-label">Orientation <select id="widget-orientation"><option value="horizontal">Horizontal</option><option value="vertical">Vertical</option></select></label></div>
 <div id="ais-options" hidden><label>Range <select id="widget-ais-range"><option value="0.5">0.5 nmi</option><option value="1">1 nmi</option><option value="2">2 nmi</option><option value="5">5 nmi</option><option value="10">10 nmi</option></select></label></div>

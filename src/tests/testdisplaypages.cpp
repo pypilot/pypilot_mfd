@@ -64,7 +64,8 @@ static void fixture() {
             history_put(item,base+amplitude*std::sin(second/17.0));
     }
     const float values[]={12.3f,40,8.1f,65,5.5f,123.4f,37.8f,-122.4f,
-        1.0132f,22,65,1,12.7f,5.2f,18,12,121.3f,4.5f,-7.2f,2.5f,-8.5f,45296,0,0,0};
+        1.0132f,22,65,1,12.7f,5.2f,18,12,121.3f,4.5f,-7.2f,2.5f,-8.5f,45296,0,0,0,-3.2f,113.4f};
+    static_assert(sizeof(values)/sizeof(*values)==DISPLAY_COUNT);
     for (int i=0;i<DISPLAY_COUNT;++i) display_data_update(display_item_e(i),values[i],USB_NMEA_DATA);
     route_info.xte=.2f; route_info.brg=160;route_info.target_bearing=158;
     route_info.wpt_lat=37.82f;route_info.wpt_lon=-122.36f;
@@ -87,7 +88,7 @@ static bool command_font_check()
         return command;
     };
     auto render=[](display &command) {
-        draw_clear(true);draw_color(WHITE);command.render();
+        draw_clear(true);draw_color(TEXT_COLOR);command.render();
         return std::vector<uint8_t>(framebuffer,framebuffer+hardware.width*hardware.height/(hardware_is_rgb()?1:4));
     };
     auto fresh=make_command(), switched=make_command();
@@ -127,13 +128,13 @@ static void text_color_check()
                                           pilot?"pypilot_mode":"gps_speed",color);
             view->w=page_width; view->h=page_height;view->fit();return view;
         };
-        auto white=make(WHITE), red=make(RED), green=make(GREEN);
-        auto expected=render(*white,WHITE);
-        assert(render(*white,RED)==expected && render(*white,BLUE)==expected);
-        auto red_frame=render(*red,GREEN),green_frame=render(*green,RED);
+        auto white=make(TEXT_COLOR), red=make(GAUGE_DIAL_COLOR), green=make(GAUGE_RING_COLOR);
+        auto expected=render(*white,TEXT_COLOR);
+        assert(render(*white,GAUGE_DIAL_COLOR)==expected && render(*white,TRUE_WIND_ARROW_COLOR)==expected);
+        auto red_frame=render(*red,GAUGE_RING_COLOR),green_frame=render(*green,GAUGE_DIAL_COLOR);
         if (hardware_is_rgb()) assert(red_frame!=green_frame && red_frame!=expected);
         else assert(red_frame==green_frame && red_frame==expected);
-        assert(render(*white,GREEN)==expected);
+        assert(render(*white,GAUGE_RING_COLOR)==expected);
     }
     web_dashboard_setup();web_dashboard_open(999);
     auto response=web_dashboard_receive(999,R"({"op":"subscribe","values":["pypilot_mode","gps_speed"],"histories":[]})");
@@ -163,6 +164,65 @@ static bool geometry_equal(const rapidjson::Value &a,const rapidjson::Value &b) 
             if (!geometry_equal(a["cells"][i],b["cells"][i])) return false;
     }
     return true;
+}
+
+static void compact_label_check() {
+    for(int height:{10,14,16,24}) {
+        auto ink=[&](const std::string &label) {
+            auto view=display_make_widget("numeric",AIR_TEMPERATURE,label);
+            view->w=page_width;view->h=height;view->fit();
+            draw_clear(true);view->render();
+            unsigned count=0;
+            // The value is centred farther right; only the label can put ink
+            // in the first 16 logical columns of this wide temperature strip.
+            for(int y=0;y<height;++y)for(int x=0;x<16;++x) {
+                int px=x,py=y;
+                if(settings.rotation==1){px=hardware.width-1-y;py=x;}
+                else if(settings.rotation==2){px=hardware.width-1-x;py=hardware.height-1-y;}
+                else if(settings.rotation==3){px=y;py=hardware.height-1-x;}
+                const int i=py*hardware.width+px;
+                count+=hardware_is_rgb()?framebuffer[i]!=0:((framebuffer[i/4]>>(2*(i%4)))&3)!=0;
+            }
+            return count;
+        };
+        assert(ink(" ")==0);
+        assert(ink("Air Temp")>0 && "A short row must keep a label that fits beside the value");
+    }
+    std::cout<<"PASS compact labels: 10-24px temperature rows retain their label beside the value\n";
+}
+
+static void label_placement_check() {
+    // The 86x16 battery cell cannot fit both full strings even at size 8.
+    // At 86x20 they fit exactly stacked; a wider row fits them side by side.
+    struct example { int width,height,value_font,label_font;bool above; };
+    const auto pixels=[] {
+        return std::vector<uint8_t>(framebuffer,framebuffer+hardware.width*hardware.height/(hardware_is_rgb()?1:4));
+    };
+    for(const auto &e:std::vector<example>{{86,16,14,0,false},{86,20,9,8,true},{267,40,36,12,false}}) {
+        if(e.width>page_width)continue;
+        auto view=display_make_widget("numeric",BATTERY_VOLTAGE);
+        view->w=e.width;view->h=e.height;view->fit();
+        const std::string value="12.70V",label="Battery Voltage";
+        draw_clear(true);draw_color(TEXT_COLOR);
+        int font=e.label_font,label_w=0,label_h=0;
+        if(font) {assert(draw_set_font(font));label_w=draw_text_width(label);label_h=std::max(font,draw_text_height(label));}
+        font=e.value_font;assert(draw_set_font(font));
+        const int value_w=draw_text_width(value)+2,value_h=std::max(font+1,draw_text_height(value));
+        const int offset=e.label_font && !e.above?label_w+1:0;
+        const int vx=offset+(e.width-offset-value_w)/2;
+        const int vy=e.above?label_h+(e.height-label_h-value_h)/2:(e.height-value_h)/2;
+        draw_text(vx,vy,value);
+        if(e.label_font) {
+            font=e.label_font;draw_set_font(font);
+            draw_text(e.above?(e.width-label_w)/2:1,e.above?0:(e.height-label_h)/2,label);
+        }
+        const auto expected=pixels();
+        for(int repeat=0;repeat<3;++repeat) {
+            draw_clear(true);view->render();
+            assert(pixels()==expected && "Label/value layout overlaps or changes on a repeated draw");
+        }
+    }
+    std::cout<<"PASS battery labels: above, beside, or hidden when neither fits; cached rendering stays identical\n";
 }
 
 static void widget_images(size_t page_index, const rapidjson::Value &node,
@@ -211,6 +271,7 @@ int main(int argc,char **argv) {
     host_options.rgb=std::string(argv[1])!="mono";host_options.data_dir=std::filesystem::absolute(argv[2]);
     host_options.render_display=render;
     host_options.rotation=std::stoi(argv[3]);host_options.frames=render?2:0;host_options.headless=true;
+    host_options.square_layout=std::getenv("MFD_CHECK_SQUARE_LAYOUT")!=nullptr;
     if (!render) host_options.run_for=.2;
     host_options.network=host_options.mdns=host_options.web=host_options.sound=false;
     linux_initialize(argc,argv);
@@ -249,6 +310,8 @@ int main(int argc,char **argv) {
         linux_shutdown();return 0;
     }
     fixture();
+    compact_label_check();
+    label_placement_check();
     if (std::getenv("MFD_CHECK_TEXT_COLORS")) {
         text_color_check();linux_shutdown();return 0;
     }

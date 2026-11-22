@@ -34,16 +34,39 @@ export function drawAis(canvas, widget, state, p, options = {}) {
     const targets = position ? [...(state?.targets.values() || [])].filter(s =>
         Number.isFinite(s.x) && Number.isFinite(s.y) && Number.isFinite(s.distance) && s.distance<=range) : [];
     const closest = closestApproaching(targets,range);
+    // Geographic fixes stay fixed as ownship moves or the plot range changes.
+    // Draw before rings and symbols, clipped to the radar circle.
+    if (position) {
+        const longitudeScale = Math.cos(own.lat*Math.PI/180)*60;
+        c.save(); c.beginPath(); c.arc(cx,cy,radius,0,2*Math.PI); c.clip();
+        c.strokeStyle = p.ais_track; c.lineWidth=1;
+        for (const target of targets) {
+            const points = state.tracks?.get(target.mmsi);
+            if (!points?.length) continue;
+            let started=false;
+            c.beginPath();
+            const point = (lat,lon) => {
+                if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
+                const longitude = ((lon-own.lon+540)%360)-180;
+                const x=cx+longitude*longitudeScale*radius/range, y=cy-(lat-own.lat)*60*radius/range;
+                if (started) c.lineTo(x,y); else {c.moveTo(x,y);started=true;}
+            };
+            for (const [,lat,lon] of points) point(lat,lon);
+            point(target.lat,target.lon);
+            c.stroke();
+        }
+        c.restore();
+    }
     text(c,widget.label || 'AIS',font/2,font,font,p.accent);
     for (const ratio of [1,.5]) {
         c.beginPath(); c.arc(cx,cy,radius*ratio,0,2*Math.PI);
-        c.strokeStyle=p.line; c.lineWidth=1; c.stroke();
+        c.strokeStyle=p.border; c.lineWidth=1; c.stroke();
     }
-    text(c,'N',cx,cy-radius+font*.65,font*.8,p.muted,'center');
+    text(c,'N',cx,cy-radius+font*.65,font*.8,p.muted_text,'center');
     for (const s of targets) {
         const x=cx+s.x*radius/range, y=cy-s.y*radius/range;
         const size=Math.max(3,Math.min(7,side/70));
-        const color=s.mmsi===closest?.mmsi ? p.accent : !Number.isFinite(s.cog) ? p.muted : s.sog>1 ? p.starboard : p.tws;
+        const color=s.mmsi===closest?.mmsi ? p.accent : !Number.isFinite(s.cog) ? p.muted_text : s.sog>1 ? p.gauge_ring : p.true_wind_arrow;
         c.save(); c.beginPath(); c.arc(cx,cy,radius,0,2*Math.PI); c.clip();
         c.beginPath();c.arc(x,y,size,0,2*Math.PI);c.strokeStyle=color;
         c.lineWidth=s.mmsi===closest?.mmsi ? 2.5 : 1.5;c.stroke();
@@ -59,14 +82,14 @@ export function drawAis(canvas, widget, state, p, options = {}) {
             const a=own.cog*Math.PI/180, size=Math.max(6,side/24);
             c.save();c.translate(cx,cy);c.rotate(a);c.beginPath();
             c.moveTo(0,-size);c.lineTo(-size*.65,size*.7);c.lineTo(size*.65,size*.7);
-            c.closePath();c.fillStyle=p.port;c.fill();c.restore();
+            c.closePath();c.fillStyle=p.gauge_dial;c.fill();c.restore();
         } else {
-            c.beginPath();c.arc(cx,cy,4,0,2*Math.PI);c.fillStyle=p.port;c.fill();
+            c.beginPath();c.arc(cx,cy,4,0,2*Math.PI);c.fillStyle=p.gauge_dial;c.fill();
         }
     }
     const title=!state ? 'Waiting for AIS data' : !position ? 'Waiting for GPS position' : !motion ? 'Waiting for SOG / COG' :
                 !targets.length ? 'No targets in range' : !closest ? 'No approaching target' : 'Closest approaching';
-    text(c,title,px,py,font,p.muted,'left',pw);
+    text(c,title,px,py,font,p.muted_text,'left',pw);
     if (closest) {
         const row=Math.min(ph/7,font*2.6);
         const value=(n,d=1)=>Number.isFinite(n) ? n.toFixed(d) : '—';
@@ -75,12 +98,12 @@ export function drawAis(canvas, widget, state, p, options = {}) {
             ['COG',value(closest.cog,0)+'°'],['Distance',value(closest.distance,2)+' nmi']];
         rows.forEach(([label,value],i)=>{
             const y=py+row*(i+1), size=Math.min(font*1.2,row*.7);
-            text(c,label,px,y,size,p.muted,'left',pw*.42);
-            text(c,value,px+pw,y,size,i ? p.fg : p.accent,'right',label ? pw*.55 : pw);
+            text(c,label,px,y,size,p.muted_text,'left',pw*.42);
+            text(c,value,px+pw,y,size,i ? p.text : p.accent,'right',label ? pw*.55 : pw);
         });
     }
     if (state?.truncated)
-        text(c,`Showing ${state.targets.size} of ${state.total} targets`,px,h-font/2,font*.8,p.muted,'left',pw);
+        text(c,`Showing ${state.targets.size} of ${state.total} targets`,px,h-font/2,font*.8,p.muted_text,'left',pw);
     canvas.setAttribute('aria-label',`${widget.label || 'AIS'}: ${targets.length} targets within ${range} nmi`+
         (closest ? `; closest approaching ${closest.name || closest.mmsi}` : `; ${title}`));
 }

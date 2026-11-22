@@ -179,6 +179,7 @@ struct display_item : public display {
 };
 
 struct text_display : public display_item {
+    enum class placement { unfitted, hidden, value_only, above, beside };
     text_display(display_item_e _i, std::string _units = "")
         : display_item(_i), units(_units) {
         x0 = 0;
@@ -189,41 +190,48 @@ struct text_display : public display_item {
     void fit() {
         ht = max_ht = h;
         fitted_text.clear();
-
-        if (centered)  // if centered do not draw label either for now
-            label_w = label_h = 0;
-        else {
-            std::string str = getLabel();
-            label_font = hardware_is_rgb() ? 30 : 13;
-            draw_set_font(label_font);
-            label_w = draw_text_width(str);
-
-            if (label_w > w / 2 || label_font > h / 2) {
-                label_font = hardware_is_rgb() ? 21 : 9;
-                draw_set_font(label_font);
-                label_w = draw_text_width(str);
-            }
-            label_h = label_font;
+        layout=placement::unfitted;
+        label_w = label_h = label_font = 0;
+        if(centered || w<=0 || h<=0)return;
+        const std::string str=getLabel();
+        if(str.empty())return;
+        // Prefer the proportional label size, but a wide, short row can fit
+        // the minimum font beside its value even when it cannot stack them.
+        label_font=std::min(h,std::max(h/3-1,draw_min_font_height()));
+        while(draw_set_font(label_font)) {
+            label_w=draw_text_width(str);
+            const int height=std::max(label_font,draw_text_height(str));
+            if(label_w<=w && height<=h) { label_h=height;return; }
+            --label_font;
         }
+        label_w=label_h=0;
     }
 
     bool selectFont(const std::string &str) {
-        // based on width and height determine best font
-        bool any = false;
-        for (;;) {
-            if (!draw_set_font(ht, str))
-                break;
-
-            any = true;
-            int width = draw_text_width(str)+2;
-            if ((width + label_w < wt || ht + label_h < h) && width < wt && ht < h) {
-                wt = width;
-                break;
+        // Cache the entire fit, not just the font: drawing must use the same
+        // arrangement that passed these checks. A stable value needs no search.
+        if(layout!=placement::unfitted && str==fitted_text)
+            return layout!=placement::hidden && draw_set_font(ht,str);
+        fitted_text=str;
+        layout=placement::hidden;
+        const bool want_label=!centered && label_h>0;
+        for(int pass=0;pass<(want_label?2:1);++pass) {
+            const bool with_label=want_label && pass==0;
+            ht=max_ht;
+            while(draw_set_font(ht,str)) {
+                const int width=draw_text_width(str)+2;
+                const int height=std::max(ht+1,draw_text_height(str));
+                const bool above=label_w<=w && height+label_h<=h;
+                const bool beside=width+label_w+1<=w && label_h<=h;
+                if(width<=w && height<=h && (!with_label || above || beside)) {
+                    wt=width;value_h=height;
+                    layout=!with_label?placement::value_only:above?placement::above:placement::beside;
+                    return true;
+                }
+                --ht;
             }
-            ht--;
         }
-        ht++;
-        return any;
+        return false;
     }
 
     void render() {
@@ -231,50 +239,38 @@ struct text_display : public display_item {
         if (w <= 0 || h <= 0) return;
         draw_color(text_color);
         std::string str = getText();
-        // Reconsider larger fonts when the content changes. Unchanged readings
-        // retain their fitted size instead of repeating the full font search.
-        if (str != fitted_text) {
-            ht = max_ht;
-            fitted_text = str;
-        }
-
-        // try to fit text along side label
-        wt = w;
-        if(!selectFont(str))
-            return;
-
-        //if(ht + label_h > h && wt + label_w > w)
-        //    label = false;
+        x0=0;
+        if(!selectFont(str))return;
 
         int yp = y;
         int xp;
         if (centered) {
-            yp = y - ht / 2;
+            yp = y - value_h / 2;
             xp = x - wt / 2;  // center text over x position
             x0 = 0;
         } else {
-            if (ht + label_h < h) {
+            if (layout==placement::above) {
                 xp = x + (w - wt) / 2;
-                x0 = 0;
-                yp += (label_h + h - ht)/2;
-            // center bounds
-            } else {  // right justify
-                x0 = label_w;
-                xp = x + x0 + (w - label_w - wt) / 2; //margin
-                yp += (h - ht) / 2;
+                yp += label_h + (h-label_h-value_h)/2;
+            } else {
+                x0 = layout==placement::beside?label_w+1:0;
+                xp = x + x0 + (w - x0 - wt) / 2;
+                yp += (h - value_h) / 2;
             }
         }
         //printf("draw text %s %d %d %d %d %d %d %d %d\n", str.c_str(), x, y, w, h, wt, ht, xp, yp);
         draw_text(xp, yp, str);
-        if (label_h && label_w < (w-wt) && label_h < h) {
+
+        if (layout==placement::above || layout==placement::beside) {
             std::string label = getLabel();
             if (!label.empty()) {
                 int lx = x, ly = y;
-                if (ht + label_h < h)
-                    lx += w / 2 - label_w / 2;
-                else if (wt + label_w < w)
-                    ly += h / 2 - label_h / 2;
-                lx += 1; //margin
+                if (layout==placement::above)
+                    lx += (w-label_w)/2;
+                else {
+                    ++lx;
+                    ly += (h-label_h)/2;
+                }
                 draw_set_font(label_font);
                 draw_text(lx, ly, label);
             }
@@ -287,11 +283,10 @@ struct text_display : public display_item {
         draw_color(text_color);
         std::string str = getText();
 
-        wt = w;
         if(!selectFont(str))
             return;
 
-        float yp = y - ht / 2;
+        float yp = y - value_h / 2;
         float xp = x - wt / 2;  // center text over x position
 
         draw_text_fp(xp, yp, str);
@@ -314,12 +309,13 @@ struct text_display : public display_item {
     }
 
     std::string label_override;
-    color_e text_color = WHITE;
+    color_e text_color = TEXT_COLOR;
     std::string fitted_text;
     bool use_units;
     std::string units;
     int label_font;
-    int wt, ht, max_ht, x0;
+    int wt, ht, max_ht, x0, value_h=0;
+    placement layout=placement::unfitted;
     int label_w, label_h;
     bool centered;  // currently means centered over x (and no label)  maybe should change this
 };
@@ -609,7 +605,7 @@ struct stat_display : public display_item {
         std::string label = (this->label.empty() ? display_get_item_label(item) : this->label) + " Min/Max ";
         selectFont(label);
         int sw = draw_text_width(label);
-        draw_color(YELLOW);
+        draw_color(MUTED_TEXT_COLOR);
         draw_text(x + (w - sw) / 2, y, label);
 
         int totalseconds;
@@ -625,7 +621,7 @@ struct stat_display : public display_item {
             shigh = "high: " + float_to_str(high, digits);
         }
 
-        draw_color(MAGENTA);
+        draw_color(ACCENT_COLOR);
         selectFont(slow);
         sw = draw_text_width(slow);
         draw_text(x + (w - sw) / 2, y + ht, slow);
@@ -635,7 +631,7 @@ struct stat_display : public display_item {
         std::string history_label = history_get_label((history_range_e)(range < 0 ? history_display_range : range));
         selectFont(history_label);
         sw = draw_text_width(history_label);
-        draw_color(RED);
+        draw_color(ACCENT_COLOR);
         draw_text(x + (w - sw) / 2, y + h - ht, history_label);            
     }
 };
@@ -662,7 +658,7 @@ struct gauge : public square_display {
         nxp = 0, nyp = 0;
         nval = NAN;
         text.centered = true;
-        text.text_color = YELLOW;
+        text.text_color = GAUGE_TEXT_COLOR;
     }
 
     ~gauge() override { delete &text; }
@@ -682,7 +678,7 @@ struct gauge : public square_display {
 
     void render_ring() {
         int thick = r / 30 + 1;
-        draw_color(GREEN);
+        draw_color(GAUGE_RING_COLOR);
         draw_circle(xc, yc, r, thick);
     }
 
@@ -702,7 +698,6 @@ struct gauge : public square_display {
 
     void render_ticks(bool text = false) {
         int th;
-        // TODO: make this nicer
         th = side / 10;
         if(!draw_set_font(th))
             text = false;
@@ -713,7 +708,7 @@ struct gauge : public square_display {
         else
             step = (int)(((float)max_v - min_v) / 8 + .5);
         for (float val = min_v; val <= max_v; val += step) {
-            if (max_ang >= 160 && val > 160)
+            if (min_ang <= -160 && val < -160)
                 break;  // avoid rendering overlapping 180
 
             float ival = (int)val;
@@ -721,6 +716,7 @@ struct gauge : public square_display {
             float v = (ival - min_v) / (max_v - min_v);
             // now convert to gauge angle
             v = min_ang + v * (max_ang - min_ang);
+            draw_color(MUTED_TEXT_COLOR);
             render_tick(v, side / 12);
 
             float rad = deg2rad(v);
@@ -741,6 +737,7 @@ struct gauge : public square_display {
                     y0 -= th;
                 else if (y0 > yc - side / 4)
                     y0 -= th / 2;
+                draw_color(MUTED_TEXT_COLOR);
                 draw_text(x0, y0, buf);
             }
 
@@ -786,7 +783,7 @@ struct gauge : public square_display {
         text.render_fp(xc + nxp, yc + nyp);
 #endif
 
-        draw_color(RED);
+        draw_color(GAUGE_DIAL_COLOR);
 
         draw_triangle_fp(xc - xp, yc - yp, xc + x0, yc + y0, xc + xp, yc + yp);
     }
@@ -821,13 +818,13 @@ struct gauge : public square_display {
             if (r1_2 > mr && r2_2 > mr)
                 break;
         }
-        draw_color(MAGENTA);
+        draw_color(ACCENT_COLOR);
         draw_text(draw_x, draw_y, label1);
         draw_text(draw_x + side - lw2-1, draw_y, label2);
     }
 
     virtual void render() {
-        draw_color(GREY);
+        draw_color(MUTED_TEXT_COLOR);
         render_ticks(side > 60);
         render_label();
         render_dial();
@@ -869,7 +866,7 @@ struct wind_direction_gauge : public gauge {
         float x1 = x0 * 6 / 10, y1 = y0 * 6 / 10;
         float pr = r/20;
         float xp = c * pr, yp = s * pr;
-        draw_color(CYAN);
+        draw_color(APPARENT_WIND_ARROW_COLOR);
 
         draw_triangle_fp(xc + x0 + xp, yc + y0 + yp,
                          xc + x1, yc + y1,
@@ -883,14 +880,14 @@ float boat_coords[] = { 0, -.5, .15, -.35, .2, -.25, .15, .45, -.15, .45, -.2, -
 
 struct heading_gauge : public gauge {
     heading_gauge(text_display *_text)
-        : gauge(_text, -180, 180, -180, 180, 45) {}
+        : gauge(_text, 0, 350, 0, 350, 45) {} // if we put 360 it draws 360 and 0 on same place
 
     void render_dial() {
         float v = display_data[item].value;
         if (isnan(v))
             return;
 
-        draw_color(WHITE);
+        draw_color(TEXT_COLOR);
         float lx, ly;
         float rad = deg2rad(v);
         float s = sinf(rad), c = cosf(rad);
@@ -956,135 +953,7 @@ struct rate_of_turn_gauge : public gauge {
         : gauge(_text, -8, 8, -90, 90) {}
 };
 
-struct gps_wind_display : public square_display {
-    gps_wind_display() : square_display(GPS_HEADING) {}
-
-    void fit() {
-        square_display::fit();
-        r = (side / 2)*4/5;
-    }
-
-    void render_ring() {
-        int xc = draw_x + side / 2;
-        int yc = draw_y + side / 2;
-
-        int thick = r / 20;
-        draw_circle(xc, yc, r, thick);
-    }
-
-    void draw_tick(float v) {
-        if (!std::isfinite(v)) return;
-        float rad = deg2rad(v);
-        float s = sinf(rad), c = cosf(rad);
-        float r0 = r*4/5, r1 = r*5/4, r2 = r/20;
-
-        int xc = draw_x + side / 2;
-        int yc = draw_y + side / 2;
-
-        int x0 = xc+r0*s, y0 = yc+r0*c;
-        int x1 = xc+r1*s, y1 = yc+r1*c;
-        int x2 = x1-r2*c, y2 = y1+r2*s;
-        int x3 = x1+r2*c, y3 = y1-r2*s;
-
-        draw_triangle(x0, y0, x2, y2, x3, y3);
-    }
-
-    virtual void render() {
-        if (side <= 0 || side <= 0) return;
-        int ht = r/3, ht2 = r/4, wt;
-
-        float v;
-        std::string str;
-
-        // draw boat speed
-        v = display_data[GPS_SPEED].value;
-        str = std::isfinite(v) ? float_to_str(v, 1) : "---";
-        draw_color(WHITE);
-        draw_set_font(ht);
-        draw_text(draw_x, draw_y, str);
-
-        draw_color(GREY);
-        draw_set_font(ht2);
-        draw_text(draw_x, draw_y+ht, "BSPD");
-
-        // draw true wind angle
-        v = resolv(display_data[TRUE_WIND_ANGLE].value, 180);
-        str = std::isfinite(v) ? float_to_str(v, 0) : "---";
-        draw_color(WHITE);
-        draw_set_font(ht);
-        wt = draw_text_width(str);
-        draw_text(draw_x+side-wt, draw_y, str);
-
-        draw_color(GREY);
-        str = "TWA";
-        draw_set_font(ht2);
-        wt = draw_text_width(str);
-        draw_text(draw_x+side-wt, draw_y+ht, str);
-
-        // draw true wind direction
-        v = resolv(display_data[TRUE_WIND_ANGLE].value +
-                   display_data[GPS_HEADING].value, 180);
-        str = std::isfinite(v) ? float_to_str(v, 0) : "---";
-        draw_color(WHITE);
-        draw_set_font(ht);
-        draw_text(draw_x, draw_y+side-ht, str);
-
-        draw_color(GREY);
-        str = "TWD";
-        draw_set_font(ht2);
-        draw_text(draw_x, draw_y+side-ht*3/2, str);
-        draw_set_font(ht);
-
-        // draw true wind speed
-        v = display_data[TRUE_WIND_SPEED].value;
-        str = std::isfinite(v) ? float_to_str(v, 0) : "---";
-        draw_color(WHITE);
-        draw_set_font(ht);
-        wt = draw_text_width(str);
-        draw_text(draw_x+side-wt, draw_y+side-ht, str);
-
-        draw_color(GREY);
-        str = "TWS";
-        draw_set_font(ht2);
-        wt = draw_text_width(str);
-        draw_text(draw_x+side-wt, draw_y+side-ht*3/2, str);
-
-        // render ring
-        draw_color(GREY);
-        render_ring();
-
-        // render true wind triangle
-        draw_color(BLUE);
-        draw_tick(display_data[TRUE_WIND_ANGLE].value);
-
-        // render apparent wind triangle
-        draw_color(CYAN);
-        draw_tick(display_data[WIND_ANGLE].value);
-
-        draw_color(WHITE);
-        draw_set_font(ht2);
-        v = display_data[GPS_HEADING].value;
-        str = std::isfinite(v) ? float_to_str(v, 0) : "---";
-        wt = draw_text_width(str);
-        draw_text(draw_x+side/2-wt/2, draw_y+side/2-r-ht/2, str);
-
-        // render heading box
-        wt = ht*5/2;
-        draw_box(draw_x+side/2-wt/2, draw_y+side/2-r-ht/2, wt, ht, true);
-        
-        draw_color(YELLOW);
-        int xc = draw_x+side/2, yc = draw_y+side/2;
-        int x0 = xc, y0 = yc-r*8/9;
-        int x1 = xc-r/10, y1 = yc-r*7/9;
-        int x2 = xc+r/10, y2 = yc-r*9/8;
-        int y3 = std::max(draw_y, yc-r*9/7);
-        draw_triangle(x0, y0, x1, y1, x2, y1);
-        draw_triangle(x0, y2, x1, y3, x2, y3);
-    }
-
-    int r;
-};
-
+#include "display_gps_wind.h"
 
 struct history_display : public display_item {
     history_display(text_display *_text, bool _min_zero = true, bool _inverted = false,
@@ -1092,7 +961,7 @@ struct history_display : public display_item {
         : display_item(_text->item), text(*_text), min_zero(_min_zero), inverted(_inverted),
           range_index(range_), vertical(vertical_),
           circular(item == WIND_ANGLE || item == TRUE_WIND_ANGLE || item == COMPASS_HEADING || item == GPS_HEADING) {
-        text.text_color = GREEN;
+        text.text_color = TEXT_COLOR;
     }
     ~history_display() override { delete &text; }
 
@@ -1110,7 +979,7 @@ struct history_display : public display_item {
 
     void render() {
         // draw label
-        draw_color(GREEN);
+        draw_color(TEXT_COLOR);
 #ifdef USE_U8G2
         int ht = 8;
 #else
@@ -1165,7 +1034,7 @@ struct history_display : public display_item {
         const int time_size = vertical ? h : w;
         const int value_size = vertical ? w : h;
 
-        draw_color(ORANGE);
+        draw_color(GAUGE_TEXT_COLOR);
         for (std::list<history_element>::iterator it = data->begin(); it != data->end(); it++) {
             // The backend owns the history clock (Linux uses uptime). Keep
             // restored pre-boot samples signed and use the same clock as find().
@@ -1205,7 +1074,7 @@ struct history_display : public display_item {
         }
 
         //render scale
-        draw_color(WHITE);
+        draw_color(TEXT_COLOR);
         draw_set_font(ht);
         if (vertical) {
             const std::string labels[] = {float_to_str(minv, digits),
@@ -1233,7 +1102,7 @@ struct history_display : public display_item {
         }
 
         if (h > 100) {
-            draw_color(CYAN);
+            draw_color(APPARENT_WIND_ARROW_COLOR);
             std::string minmax = "low: " + float_to_str(low, digits) + "  high: " + float_to_str(high, digits);
             int caption_font = ht;
             while (draw_set_font(caption_font) && draw_text_width(minmax) > w && caption_font > 8) --caption_font;
@@ -1331,6 +1200,7 @@ struct route_display : public square_display {
         : square_display(ROUTE_INFO) {}
     void render() {
         if (side <= 0 || side <= 0) return;
+        draw_color(TEXT_COLOR);
         float scog = display_data[GPS_HEADING].value;
         float course_error = resolv(route_info.target_bearing - scog);
         int p;
@@ -1338,7 +1208,7 @@ struct route_display : public square_display {
             p = 0;
         else
             p = course_error / std::max(1,side / 20);
-        draw_color(WHITE);
+        draw_color(TEXT_COLOR);
         draw_line(draw_x + side / 2 + p - side / 8, draw_y, draw_x + side / 2 - side / 4, draw_y + side);
         draw_line(draw_x + side / 2 + p + side / 8, draw_y, draw_x + side / 2 + side / 4, draw_y + side);
         draw_line(draw_x + side / 2 + p, draw_y, draw_x + side / 2, draw_y + side);
@@ -1402,18 +1272,22 @@ struct ais_ships_display : public display_item {
         const int width = tw*(column+1)/columns - tw*column/columns - 4;
         const int height = th*(row+1)/rows - th*row/rows;
         const int label_height = std::max(8, height/3);
+        draw_color(MUTED_TEXT_COLOR);
         text_box(label, left, top, width, label_height);
+        draw_color(index==0?ACCENT_COLOR:TEXT_COLOR);
         text_box(text, left, top + label_height, width, height - label_height - 1, true);
     }
 
     void render_text(ship *closest, const ais_own_ship &own) {
         // Plot headings have separate bounds; they cannot overlap the panel.
         const int diameter = std::max(0, 2*r), font = std::max(8, r/7);
+        draw_color(ACCENT_COLOR);
         text_box(label.empty() ? "AIS" : label, xc-r, yc-r, diameter/2, font);
         text_box(float_to_str(plot_range(), 1) + "NMi", xc, yc-r, diameter/2, font, true);
         if (tw <= 0 || th <= 0) return;
         if (!closest) {
             const std::string str = !own.valid() ? "no GPS" : !own.motion_valid() ? "no SOG/COG" : "no approach";
+            draw_color(MUTED_TEXT_COLOR);
             text_box(str, tx+2, ty, tw-4, std::max(8, th/6));
             return;
         }
@@ -1444,11 +1318,27 @@ struct ais_ships_display : public display_item {
         draw_triangle_fp(x1, y1, x2, y2, x3, y3);
     }
 
+    void render_track(const ship &target,const ais_own_ship &own,float range,float longitude_scale) {
+        if(!target.track.size() || r<=0)return;
+        float last_x=0,last_y=0;bool have=false;
+        auto point=[&](float lat,float lon) {
+            const float next_x=resolv(lon-own.lon)*longitude_scale,next_y=(lat-own.lat)*60;
+            if(have) {
+                float x0=last_x,y0=last_y,x1=next_x,y1=next_y;
+                if(ais_clip_track(x0,y0,x1,y1,range)) {
+                    const int ax=xc+lroundf(x0*r/range),ay=yc-lroundf(y0*r/range);
+                    const int bx=xc+lroundf(x1*r/range),by=yc-lroundf(y1*r/range);
+                    if(ax!=bx || ay!=by)draw_line_shaded(ax,ay,bx,by,7);
+                }
+            }
+            last_x=next_x;last_y=next_y;have=true;
+        };
+        for(size_t i=0;i<target.track.size();++i)point(target.track[i].lat,target.track[i].lon);
+        // Join to the latest reported fix without recording predicted motion.
+        point(target.lat,target.lon);
+    }
+
     void render() {
-        draw_color(GREY);
-        render_ring(1);
-        render_ring(0.5);
-        
         float sr = 1 + w / 90, rp = w / 20;
 
         ship *closest = NULL;
@@ -1456,11 +1346,14 @@ struct ais_ships_display : public display_item {
         const auto own = ais_get_own_ship();
         const uint64_t now = esp_timer_get_time();
         float rng = plot_range();
+        const float longitude_scale=own.valid()?cosf(deg2rad(own.lat))*60:0;
+        draw_color(AIS_TRACK_COLOR);
         for (std::map<int, ship>::iterator it = ships.begin(); it != ships.end(); it++) {
             ship &ship = it->second;
             if (!own.valid() || !ship.fresh(now)) continue;
+            ship.track.expire(now);
             ship.compute(own.lat, own.lon, own.sog, own.cog, now);
-            float x = ship.east, y = ship.north, dist = ship.dist;
+            float dist = ship.dist;
             if (!std::isfinite(dist) || dist > rng)
                 continue;
 
@@ -1468,20 +1361,27 @@ struct ais_ships_display : public display_item {
                 closest = &ship;
                 closest_dist = dist;
             }
+            render_track(ship,own,rng,longitude_scale);
+        }
 
-            x *= r / rng;
-            y *= r / rng;
+        // Keep range rings and target symbols above intersecting tracks.
+        draw_color(BORDER_COLOR);
+        render_ring(1);render_ring(0.5);
+        for(auto &[id,ship]:ships) {
+            if(!own.valid() || !ship.fresh(now) || !std::isfinite(ship.dist) || ship.dist>rng)continue;
+            const float x=ship.east*r/rng,y=ship.north*r/rng;
 
             int x0 = xc + x, y0 = yc - y;
             if(isnan(ship.cog))
-                draw_color(GREY);
+                draw_color(MUTED_TEXT_COLOR);
             else {
                 if(ship.sog > 1)
-                    draw_color(GREEN);
+                    draw_color(GAUGE_RING_COLOR);
                 else
-                    draw_color(BLUE);
+                    draw_color(TRUE_WIND_ARROW_COLOR);
             }
 
+            if(&ship==closest)draw_color(ACCENT_COLOR);
             draw_circle(x0, y0, sr);
 
             if(!isnan(ship.cog)) {
@@ -1492,10 +1392,10 @@ struct ais_ships_display : public display_item {
                 draw_line(x0, y0, x1, y1);
             }
         }
-        draw_color(WHITE);
+        draw_color(TEXT_COLOR);
         render_text(closest, own);
 
-        draw_color(RED);
+        draw_color(GAUGE_DIAL_COLOR);
         render_ship();
     }
 
@@ -1845,6 +1745,11 @@ void page::fit()
 #define WATER_SPEED_S new stat_display(WATER_SPEED)
 #define WATER_TEMP_T new temperature_text_display(WATER_TEMPERATURE)
 
+static bool native_square_layout() {
+    const float aspect=float(page_width)/std::max(1,page_height);
+    return aspect>.7f && aspect<1.4f;
+}
+
 struct pageA : public page {
     pageA()
         : page("Wind gauges with stats") {
@@ -1878,6 +1783,20 @@ struct pageC : public page {
 struct pageD : public page {
     pageD()
         : page("Wind gauges with weather text") {
+        if(native_square_layout()) {
+            cols=2;
+            grid_display *gauges=new grid_display(this,1);
+            gauges->add(WIND_DIR_G);
+            gauges->add(WIND_SPEED_G);
+            grid_display *weather=new grid_display(this,1);
+            weather->expanding=false;
+            weather->add(PRESSURE_T);
+            weather->add(AIR_TEMP_T);
+            weather->add(RELATIVE_HUMIDITY_T);
+            weather->add(BATTERY_VOLTAGE_T);
+            weather->add(AIR_QUALITY_T);
+            return;
+        }
         cols = landscape ? 1 : 2;
 
         grid_display *d = new grid_display(this, landscape ? 2 : 1);
@@ -1908,6 +1827,7 @@ struct pageE : public page {
     pageE()
         : page("Wind and IMU text") {
         grid_display *d = new grid_display(this, landscape ? 1 : 2);
+        if(landscape && !native_square_layout())d->w=w*2/5;
         d->add(WIND_DIR_T);
         d->add(WIND_SPEED_T);
         grid_display *e = new grid_display(this, landscape ? 1 : 2);
@@ -2165,7 +2085,7 @@ struct pageU : public page {
 struct pageV : public page {
     pageV()
         : page("AIS display") {
-        add(new ais_ships_display);
+        add(new ais_ships_display(0)); // 0.5 nmi, matching the saved default.
     }
 };
 
@@ -2200,7 +2120,9 @@ struct pageX : public page {
     pageX()
         : page("Barometric Pressure history") {
         add(PRESSURE_H);
-        add(AIR_TEMP_T);
+        display *temperature=AIR_TEMP_T;
+        if(landscape && !native_square_layout())temperature->h=h/10;
+        add(temperature);
         cols = 1;
     }
 };
@@ -2210,6 +2132,16 @@ struct pageY : public page {
         : page("GPS Wind Display") {
         add(new gps_wind_display);
         cols = 1;
+        if(landscape && !native_square_layout()) {
+            cols=2;
+            grid_display *data=new grid_display(this,1);
+            data->expanding=false;
+            auto *awa=WIND_DIR_T;awa->label_override="AWA";data->add(awa);
+            auto *aws=WIND_SPEED_T;aws->label_override="AWS";data->add(aws);
+            data->add(DEPTH_T);
+            data->add(new route_field_display("route_bearing","BRG"));
+            data->add(new route_field_display("route_range","RNG"));
+        }
     }
 };
 
@@ -2477,6 +2409,15 @@ static void display_page_size()
     page_status_height = (DRAW_LCD_V_RES + 21) / 10.6;
     page_status_off = (DRAW_LCD_V_RES + 160) / 80;
     if (settings.show_status) page_height -= page_status_height - page_status_off;
+#ifdef __linux__
+    if(host_options.square_layout) {
+        // Exercise the dashboard's representative square aspect inside the
+        // existing framebuffer, without changing either board's resolution.
+        page_width=std::min(page_width,page_height);
+        page_height=page_width*10/11;
+        landscape=true;
+    }
+#endif
     layout_show_status = settings.show_status;
 }
 
@@ -2649,7 +2590,7 @@ void display_menu_scale() {
 }
 
 static void render_status() {
-    draw_color(GREEN);
+    draw_color(TEXT_COLOR);
     const page_info *current = settings.cur_page >= 0 && settings.cur_page < int(display_pages.size()) ?
         &display_pages[settings.cur_page] : nullptr;
     const int height = (landscape ? DRAW_LCD_V_RES : DRAW_LCD_H_RES) - page_height;
@@ -2711,7 +2652,7 @@ display *display_render_widget_for_test(size_t index, const std::vector<size_t> 
     item->x = square ? -(item->w-side)/2 : 0;
     item->y = square ? -(item->h-side)/2 : 0;
     item->fit();
-    draw_clear(true); draw_color(WHITE);
+    draw_clear(true); draw_color(TEXT_COLOR);
     item->render();
     draw_send_buffer();
     return item;
@@ -2721,13 +2662,13 @@ void display_render_page_for_test(size_t index, bool mask_status)
 {
     page *view = index < reference_pages.size() ? reference_pages.at(index) : pages.at(index-reference_pages.size());
     settings.cur_page = index < reference_pages.size() ? int(index) : int(index-reference_pages.size());
-    draw_clear(true); draw_color(WHITE);
+    draw_clear(true); draw_color(TEXT_COLOR);
     view->render();
     if (settings.show_status) {
         render_status();
         if (mask_status) {
-            draw_color(BLACK);
-            draw_box(0,page_height,page_width,(landscape?hardware.height:hardware.width)-page_height);
+            draw_color(DISPLAY_BACKGROUND_COLOR);
+            draw_box(0,page_height,page_width,(rotation%2?hardware.width:hardware.height)-page_height);
         }
     }
     draw_send_buffer();
@@ -2783,17 +2724,17 @@ void display_poll() {
     uint64_t t1 = esp_timer_get_time();
 
     draw_clear(true);
-    draw_color(WHITE);
+    draw_color(TEXT_COLOR);
 
 #if 0
-    draw_color(GREEN);
+    draw_color(GAUGE_RING_COLOR);
 //    draw_box(40, 40, 30, 30);
         int ht = 14;
         draw_set_font(ht);
 	draw_text(0, 0, "OVER TEMPERATURE");
 
 
-    draw_color(RED);
+    draw_color(GAUGE_DIAL_COLOR);
     static int ri=100;
     ri++;
     draw_circle(DRAW_LCD_H_RES/3, DRAW_LCD_V_RES/2, ri, 6 );
@@ -2803,7 +2744,7 @@ void display_poll() {
     static float r;
     r+=.1;
     float s=sin(r), c = cos(r);
-    draw_color(MAGENTA);
+    draw_color(ACCENT_COLOR);
     int x0 = DRAW_LCD_H_RES/4;
     int tw = DRAW_LCD_H_RES/80;
     draw_triangle(x0+c*tw, x0+s*tw-c*tw, x0-c*tw, x0-s*tw-c*tw, x0-s*x0/2, x0+c*x0/2);

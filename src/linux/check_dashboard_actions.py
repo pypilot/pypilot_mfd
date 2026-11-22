@@ -122,7 +122,23 @@ with tempfile.TemporaryDirectory(prefix='mfd-dashboard-actions-') as directory:
         ws.send(json.dumps(dict(op='save',epoch=state['epoch'],revision=state['revision'],config=saved)))
         receive(ws,lambda m:m.get('saved'))
         assert 'text_color' not in widget(get()['config']['pages'][22],'pypilot_mode')
-        print('PASS text colors persist, invalid colors rejected, automatic labels/null properties/default white omitted',flush=True)
+        # Semantic roles replace literal color names for new widgets, while
+        # the legacy values above remain readable. Surface-specific roles
+        # cannot be used as ordinary text (their AA ramp has another backing).
+        state=get();roles=copy.deepcopy(state['config'])
+        widget(roles['pages'][22],'pypilot_mode')['text_color']='alert'
+        ws.send(json.dumps(dict(op='save',epoch=state['epoch'],revision=state['revision'],config=roles)))
+        receive(ws,lambda m:m.get('saved'))
+        assert widget(get()['config']['pages'][22],'pypilot_mode')['text_color']=='alert'
+        state=get();bad=copy.deepcopy(state['config'])
+        widget(bad['pages'][22],'pypilot_mode')['text_color']='heading_text'
+        ws.send(json.dumps(dict(op='save',epoch=state['epoch'],revision=state['revision'],config=bad)))
+        receive(ws,lambda m:'error' in m)
+        widget(roles['pages'][22],'pypilot_mode')['text_color']='text'
+        ws.send(json.dumps(dict(op='save',epoch=state['epoch'],revision=state['revision'],config=roles)))
+        receive(ws,lambda m:m.get('saved'))
+        assert 'text_color' not in widget(get()['config']['pages'][22],'pypilot_mode')
+        print('PASS legacy colors and semantic roles persist, invalid roles rejected, automatic labels/null properties/default text omitted',flush=True)
     finally:
         if ws:ws.close()
         proc.terminate()

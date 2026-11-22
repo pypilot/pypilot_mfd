@@ -67,10 +67,10 @@ void display() {
 
     draw_clear(true);
 
-    draw_color(GREEN);
+    draw_color(GAUGE_RING_COLOR);
     draw_box(DRAW_LCD_H_RES/4, DRAW_LCD_H_RES/4, DRAW_LCD_H_RES/8, DRAW_LCD_H_RES/8);
 
-    draw_color(RED);
+    draw_color(GAUGE_DIAL_COLOR);
     static int ri=100;
     ri++;
     draw_circle(DRAW_LCD_H_RES/3, DRAW_LCD_V_RES/2, ri, 6 );
@@ -80,13 +80,13 @@ void display() {
     static float r;
     r+=.1;
     float s=sin(r), c = cos(r);
-    draw_color(MAGENTA);
+    draw_color(ACCENT_COLOR);
     int x0 = DRAW_LCD_H_RES/4;
     int tw = DRAW_LCD_H_RES/80;
     draw_triangle(x0+c*tw, x0+s*tw-c*tw, x0-c*tw, x0-s*tw-c*tw, x0-s*x0/2, x0+c*x0/2);
 
     int ht = DRAW_LCD_V_RES/13;
-    draw_color(GREEN);
+    draw_color(GAUGE_RING_COLOR);
     draw_set_font(ht);
     struct timeval tv, tv2;
     gettimeofday(&tv, 0);

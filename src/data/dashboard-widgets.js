@@ -6,10 +6,9 @@
  * version 3 of the License, or (at your option) any later version.
  */
 export function palette() {
-    const s = getComputedStyle(document.body), p = {};
-    p.theme = document.documentElement.dataset.theme || 'dark';
-    for (const k of ['card', 'fg', 'muted', 'line', 'accent', 'aws', 'tws', 'port', 'starboard'])
-        p[k] = s.getPropertyValue('--' + k).trim();
+    const s=getComputedStyle(document.body),p={theme:document.documentElement.dataset.theme || 'dark'};
+    for(const key of s.getPropertyValue('--mfd-color-roles').trim().split(/\s+/))
+        p[key]=s.getPropertyValue('--'+key.replaceAll('_','-')).trim();
     return p;
 }
 export function setup(canvas, p) {
@@ -24,7 +23,7 @@ export function setup(canvas, p) {
     const c = canvas.getContext('2d');
     c.setTransform(d, 0, 0, d, 0, 0);
     c.clearRect(0, 0, r.width, r.height);
-    c.fillStyle = p.card;
+    c.fillStyle = p.display_background;
     c.fillRect(0, 0, r.width, r.height);
     return {c, w : r.width, h : r.height};
 }
@@ -61,15 +60,13 @@ function line(c, x, y, x2, y2, color, width = 1) {
 // Canvas counterparts of the native text_display/gauge/stat_display classes.
 // Layout is handled separately by the port of grid_display::fit.
 export const nativeLabel = (widget, meta) => widget.label || meta.native_label || meta.label;
-export function textColor(name, p) {
-    if (!name || name === 'white') return p.fg;
-    if (name === 'black') return p.card;
-    if (name === 'grey') return p.muted;
-    if (p.theme === 'night') return p.fg;
-    return ({red:p.port, green:p.starboard, blue:p.theme==='day'?'#2454ad':'#73a5ff',
-             cyan:p.tws, magenta:p.theme==='day'?'#963398':'#ef8ce8',
-             yellow:p.theme==='day'?'#786400':'#ffe05c', orange:p.aws})[name] || p.fg;
-}
+// Old saved widgets used literal colour names. Keep them readable while new
+// choices use semantic palette roles, so they remain useful in every scheme.
+export const textColorRole=name=>({white:'text',black:'display_background',grey:'muted_text',
+    red:'gauge_dial',alert:'gauge_dial',green:'gauge_ring',success:'gauge_ring',blue:'true_wind_arrow',info:'true_wind_arrow',
+    cyan:'apparent_wind_arrow',secondary_accent:'apparent_wind_arrow',magenta:'accent',highlight:'accent',
+    yellow:'waypoint',caution:'waypoint',orange:'gauge_text'})[name] || name || 'text';
+export function textColor(name,p) { return p[textColorRole(name)] || p.text; }
 export const rangeLabel = range => ({'5m':'5m', '1h':'1h', '1d':'1d', '1m':'1m', '1y':'1y'})[range] || '5m';
 export function niceNumber(v, dir = 1) {
     let scale = 1;
@@ -109,6 +106,13 @@ function measure(c, s, size) {
     c.font = '500 ' + size + 'px system-ui, sans-serif';
     return c.measureText(s).width;
 }
+function measureHeight(c, value, size) {
+    c.font = '500 ' + size + 'px system-ui, sans-serif';
+    c.textBaseline = 'middle';
+    const m = c.measureText(value);
+    const ascent = m.actualBoundingBoxAscent ?? size/2, descent = m.actualBoundingBoxDescent ?? size/2;
+    return {height:Math.max(size, ascent+descent), offset:(ascent-descent)/2};
+}
 // Scale text with the usable page's linear dimensions, rather than its device
 // resolution or the tiny remainder left after fitting a square gauge.
 export const dashboardFontSize = (width, height) =>
@@ -137,31 +141,51 @@ export function drawNativeText(c, widget, meta, reading, p, box, options = {}, c
     const label = nativeLabel(widget, meta), large = options.rgb ?? w > 300;
     let labelFont = options.fontSize || (large ? 30 : 13);
     if (!options.fontSize && (measure(c, label, labelFont) > w/2 || labelFont > h/2)) labelFont = large ? 21 : 9;
-    labelFont = Math.max(4, Math.min(labelFont, h/2));
+    // A short strip can place its label beside the value; it does not need
+    // to reserve half the height for a second line of text.
+    labelFont = Math.max(4, Math.min(labelFont, h));
+    let labelMetrics = measureHeight(c,label,labelFont);
+    while (labelFont>4 && labelMetrics.height>h) {
+        labelFont = Math.max(4,labelFont-1);
+        labelMetrics = measureHeight(c,label,labelFont);
+    }
     const lw = centered ? 0 : measure(c, label, labelFont) + (options.fontSize || 0)*.4;
-    const lh = centered ? 0 : labelFont;
+    const lh = centered ? 0 : labelMetrics.height;
     const formatted = nativeText(widget, meta, reading, w, options);
     const value = formatted.value + (w >= 30 && Math.trunc(w/h) >= 3 ? formatted.units : '');
     const directional = !centered && directionalItems.includes(widget.item) &&
                         !(windItems.includes(widget.item) && options.use_360);
     const arrow = directional && options.fontSize ? w*.15 : 0, valueWidth = w-arrow*2;
-    let size = Math.max(4, Math.floor(directionalItems.includes(widget.item) ? h*.8 : h)), tw;
-    do {
-        tw = measure(c, value, size) + 2;
-        if ((tw + lw < valueWidth || size + lh < h) && tw < valueWidth && size < h) break;
-    } while (--size > 4);
-    const below = size + lh < h;
-    const vx = centered ? x : below ? x + w/2 : x + w - tw/2 - 1 - arrow;
-    const vy = centered ? y : below ? y + (lh + h)/2 : y + h/2;
-    const color = ['numeric','pypilot'].includes(widget.type) ? textColor(widget.text_color, p) : p.fg;
+    const maximum = Math.max(4, Math.floor(directionalItems.includes(widget.item) ? h*.8 : h));
+    const wantLabel = !centered && lh > 0;
+    let size, tw, valueOffset=0, layout = '';
+    for (let pass=0; pass<(wantLabel?2:1) && !layout; pass++) {
+        const withLabel = wantLabel && pass===0;
+        for (size=maximum; size>=4; size--) {
+            tw = measure(c, value, size) + 2;
+            const metrics = centered ? {height:size,offset:0} : measureHeight(c,value,size);
+            const above = lw <= w && metrics.height + lh <= h;
+            const beside = tw + lw + 1 <= valueWidth && lh <= h;
+            if (tw <= valueWidth && size < h && metrics.height <= h && (!withLabel || above || beside)) {
+                layout = !withLabel ? 'value' : above ? 'above' : 'beside';
+                valueOffset=metrics.offset;
+                break;
+            }
+        }
+    }
+    if (!layout) return;
+    const below = layout === 'above', offset = layout === 'beside' ? lw+1 : 0;
+    const vx = centered ? x : x + offset + (w-offset)/2;
+    const vy = centered ? y : (below ? y + (lh + h)/2 : y + h/2) + valueOffset;
+    const color = ['numeric','pypilot'].includes(widget.type) ? textColor(widget.text_color, p) : p.text;
     text(c, value, vx, vy, size, color, 'center', valueWidth);
-    if (!centered && lh && (below ? lw < w : lw < w-tw) && lh < h)
-        text(c, label, below ? x+w/2 : x+lw/2+1, below ? y+lh/2 : y+h/2,
+    if (layout === 'above' || layout === 'beside')
+        text(c, label, below ? x+w/2 : x+lw/2+1, (below ? y+lh/2 : y+h/2) + labelMetrics.offset,
              labelFont, color, 'center', w);
     if (directional) {
         const v = reading?.value;
         if (Number.isFinite(v) && v) {
-            const offset = below ? 0 : lw, width = w-offset;
+            const width = w-offset;
             const a = v > 0 ? .95 : .05, b = v > 0 ? .85 : .15;
             const x1 = x+offset+width*a, x2 = x+offset+width*b, x3 = x+offset+width*(a*2+b)/3;
             const middle = y+h/2, thickness = Math.trunc(h/30)+1;
@@ -190,7 +214,7 @@ export function statistics(canvas, widget, meta, state, p, options = {}) {
     rows.forEach((s,i) => {
         if (i === 3 && options.rangeControl) return; // The range button occupies this row.
         text(c,s,w/2,quarter*i+quarter*.4,Math.max(4,quarter*.8),
-             i ? p.accent : p.muted,'center',Math.max(1,w-(options.fontSize || 0)));
+             i===3 ? p.accent : i ? p.accent : p.muted_text,'center',Math.max(1,w-(options.fontSize || 0)));
     });
 }
 const instruments = new WeakMap();
@@ -240,10 +264,10 @@ export function instrument(canvas, widget, meta, values, p, options = {}) {
         if (maxAngle>=160 && val>160) break;
         const angle=minAngle+(val-min)/(max-min)*(maxAngle-minAngle), rad=angle*Math.PI/180;
         const tip=point(angle,r-side/12), edge=point(angle,r-1), dx=3*Math.cos(rad),dy=3*Math.sin(rad);
-        triangle([[edge[0]-dx,edge[1]-dy],tip,[edge[0]+dx,edge[1]+dy]],p.muted);
+        triangle([[edge[0]-dx,edge[1]-dy],tip,[edge[0]+dx,edge[1]+dy]],p.muted_text);
         if (side>60) {
             const [tx,ty]=point(angle,r-side/10), s=String(Math.abs(val));
-            text(c,s,tx,ty+(ty>cy+side/4?-tickSize/2:ty<cy-side/4?tickSize/2:0),tickSize,p.muted,
+            text(c,s,tx,ty+(ty>cy+side/4?-tickSize/2:ty<cy-side/4?tickSize/2:0),tickSize,p.muted_text,
                  tx>cx+side/4?'right':tx<cx-side/4?'left':'center',side/3);
         }
     }
@@ -270,8 +294,8 @@ export function instrument(canvas, widget, meta, values, p, options = {}) {
             if (i) c.lineTo(x,y); else c.moveTo(x,y);
         }
         c.closePath();c.lineJoin='miter';c.miterLimit=10;
-        c.strokeStyle=p.fg;c.lineWidth=Math.max(1,r/25);c.stroke();
-        drawNativeText(c,widget,meta,values.get(widget.item),{...p,fg:p.aws},
+        c.strokeStyle=p.text;c.lineWidth=Math.max(1,r/25);c.stroke();
+        drawNativeText(c,widget,meta,values.get(widget.item),{...p,text:p.gauge_text},
             {x:cx,y:cy,w:side/1.8,h:side/3},options,true);
     } else if (Number.isFinite(v)) {
         state.value=Number.isFinite(state.value)?state.value*needleDecay+v*(1-needleDecay):v;
@@ -280,11 +304,11 @@ export function instrument(canvas, widget, meta, values, p, options = {}) {
         const decay=Math.pow(15/16,frames);
         state.nx=(-r/2*sin)*(1-decay)+state.nx*decay;
         state.ny=(r/3*cos)*(1-decay)+state.ny*decay;
-        drawNativeText(c,widget,meta,values.get(widget.item),{...p,fg:p.aws},
+        drawNativeText(c,widget,meta,values.get(widget.item),{...p,text:p.gauge_text},
             {x:cx+state.nx,y:cy+state.ny,w:side/1.8,h:side/3},options,true);
-        triangle([[cx-u*cos,cy-u*sin],[cx+r*sin,cy-r*cos],[cx+u*cos,cy+u*sin]],p.port);
+        triangle([[cx-u*cos,cy-u*sin],[cx+r*sin,cy-r*cos],[cx+u*cos,cy+u*sin]],p.gauge_dial);
     }
-    c.lineWidth = Math.max(1,Math.trunc(r/30)+1); c.strokeStyle=p.starboard;
+    c.lineWidth = Math.max(1,Math.trunc(r/30)+1); c.strokeStyle=p.gauge_ring;
     c.beginPath(); c.arc(cx,cy,Math.max(0,r-c.lineWidth/2),0,Math.PI*2); c.stroke();
     if (wind) {
         const trueAngle=values.get('true_wind_angle')?.value;
@@ -292,7 +316,7 @@ export function instrument(canvas, widget, meta, values, p, options = {}) {
             state.trueAngle=Number.isFinite(state.trueAngle)?state.trueAngle*needleDecay+trueAngle*(1-needleDecay):trueAngle;
             const angle=state.trueAngle*Math.PI/180, x=r*Math.sin(angle), y=-r*Math.cos(angle);
             const dx=r/20*Math.cos(angle), dy=r/20*Math.sin(angle);
-            triangle([[cx+x+dx,cy+y+dy],[cx+x*.6,cy+y*.6],[cx+x-dx,cy+y-dy]],p.tws);
+            triangle([[cx+x+dx,cy+y+dy],[cx+x*.6,cy+y*.6],[cx+x-dx,cy+y-dy]],p.apparent_wind_arrow);
         } else state.trueAngle=NaN;
     }
     state.drawn=now;

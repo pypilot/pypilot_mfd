@@ -26,6 +26,7 @@
 
 #include "utils.h"
 #include "settings.h"
+#include "hardware.h"
 #include "atomic_file.h"
 #ifdef CONFIG_IDF_TARGET_ESP32S3
 #include "usb_serial_protocol.h"
@@ -359,6 +360,11 @@ std::vector<std::string> settings_source_options(const std::string &key)
     return result;
 }
 
+static bool read_field(ChoiceColorScheme& x, const rapidjson::Value& v) {
+    if(!v.IsString())return false;
+    x.set(canonical_color_scheme(v.GetString()));
+    return true;
+}
 static bool read_field(SettingsChoice& x, const rapidjson::Value& v) {
     if(v.IsString()) {
         x.set(v.GetString());
@@ -498,7 +504,14 @@ static void write_field(OutputSources x, PrettyWriter &w)
 }
 
 /* return stringbuffer wtih complete */
-rapidjson::StringBuffer settings_json()
+static bool exposed_setting(const char *name) {
+#ifdef CONFIG_IDF_TARGET_ESP32S3
+    if(hardware_is_rgb() && !std::strcmp(name,"contrast"))return false;
+#endif
+    return true;
+}
+
+rapidjson::StringBuffer settings_json(bool include_inactive=false)
 {
     // A backup can be written before the LCD catalog is registered. Retain an
     // unresolved legacy selection until its IDs/numbers can be mapped safely.
@@ -525,7 +538,8 @@ rapidjson::StringBuffer settings_json()
     w.String(MAGIC);
 
 #define VISIT_FIELD(type, name, def, ...)            \
-        if(strcmp(#name, "signalk_token") && strcmp(#name, "dashboard_navigation_v2") && \
+        if((include_inactive || exposed_setting(#name)) && \
+           strcmp(#name, "signalk_token") && strcmp(#name, "dashboard_navigation_v2") && \
            (!legacy_pending || strcmp(#name, "enabled_dashboard_pages"))) { \
             w.Key(#name);                          \
             write_field(settings.name, w);         \
@@ -592,6 +606,7 @@ static bool settings_load_suffix(std::string suffix="")
     }
 
     settings.defaults();
+    settings_color_schemes_refresh(false);
     settings_read(s);
     return ret;
 }
@@ -645,7 +660,9 @@ static bool settings_write(const char *cdata, int len, std::string suffix="")
 static bool settings_store_suffix(std::string suffix="")
 {
     ESP_LOGI(TAG, "SETTINGS STORE %s", suffix.c_str());
-    rapidjson::StringBuffer s = settings_json();
+    // Retain mono calibration in a shared Linux profile even while using RGB;
+    // inactive controls are omitted from console/web settings instead.
+    rapidjson::StringBuffer s = settings_json(true);
     return settings_write(s.GetString(), s.GetSize(), suffix);
 }
 
@@ -658,7 +675,9 @@ void settings_load()
 {
 #ifndef __linux__
     ESP_ERROR_CHECK(littlefs_mount_format_on_fail());
-#endif    
+#endif
+    color_schemes_load();
+    settings_color_schemes_refresh(false);
     if (settings_load_suffix())
         settings_store_suffix(".bak");
     else if(!settings_load_suffix(".bak")) {
@@ -685,6 +704,20 @@ void settings_load()
 /////////////////////////////////////////////////////////////////////////
 //  Accessors for serial console
 /////////////////////////////////////////////////////////////////////////
+
+void settings_color_schemes_refresh(bool persist)
+{
+    static uint32_t revision;
+    const auto current=color_schemes_revision();
+    if(current==revision && persist)return;
+    revision=current;
+    std::string selected=settings.color_scheme;
+    settings.color_scheme.choices=color_schemes_names();
+    const auto &choices=settings.color_scheme.choices;
+    const bool removed=std::find(choices.begin(),choices.end(),selected)==choices.end();
+    settings.color_scheme.set(removed?"dark":selected.c_str());
+    if(removed && persist)settings_store();
+}
 
 static bool settings_parse(rapidjson::Document &doc) {
     rapidjson::StringBuffer s = settings_json();

@@ -24,6 +24,7 @@ struct linux_options {
     bool trace_data = false;
     bool demo = false;
     bool headless = false;
+    bool square_layout = false;
     bool start_menu = false;
     bool network = true;
     bool mdns = true;

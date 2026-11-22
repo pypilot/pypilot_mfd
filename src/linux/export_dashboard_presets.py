@@ -82,14 +82,16 @@ reference=None
 with tempfile.TemporaryDirectory(prefix='mfd-native-presets-') as directory:
     for mode in ['rgb','mono']:
         pages=None
-        for rotation in [0,1]:
-            root=Path(directory)/f'{mode}-{rotation}';root.mkdir()
+        for aspect,rotation in [('landscape',0),('portrait',1),('square',0)]:
+            root=Path(directory)/f'{mode}-{aspect}';root.mkdir()
             (root/'settings.json').write_text(json.dumps(dict(magic='3A61CF00',show_status=False,
                 input_pypilot=False,input_signalk=False,enabled_pages='A',disabled_dashboard_pages='')))
             output=root/'native.json'
-            run=subprocess.run([str(args.binary),'--no-network','--no-web','--no-sound',
+            command=[str(args.binary),'--no-network','--no-web','--no-sound',
                 '--headless','--'+mode,'--rotation',str(rotation),'--frames','2','--data-dir',str(root),
-                '--export-native-pages',str(output)],input='',capture_output=True,text=True,timeout=30)
+                '--export-native-pages',str(output)]
+            if aspect=='square':command+=['--square-layout']
+            run=subprocess.run(command,input='',capture_output=True,text=True,timeout=30)
             if run.returncode:raise RuntimeError(run.stdout+run.stderr)
             exported=json.loads(output.read_text())['pages']
             assert len(exported)==25
@@ -101,10 +103,9 @@ with tempfile.TemporaryDirectory(prefix='mfd-native-presets-') as directory:
                         if key in original['widgets']:assert original['widgets'][key]==value,(original['id'],key)
                         original['widgets'][key]=value
                     original['layouts'].update(other['layouts'])
-        for page in pages:page['layouts']['square']=copy.deepcopy(page['layouts']['landscape'])
         if reference is None:reference=pages
         else:assert reference==pages,'RGB and mono require different native definitions'
-        print(f'PASS {mode}: exported 25 native pages in both orientations')
+        print(f'PASS {mode}: exported 25 native pages in landscape, portrait and square')
 license_text=("Copyright (C) 2026 Sean D'Epagnier <seandepagnier@gmail.com>. "
     "This Program is free software; you can redistribute it and/or modify it under the terms of the "
     "GNU General Public License as published by the Free Software Foundation; either version 3 of "
@@ -127,7 +128,21 @@ for page in reference:
     page['layouts']={aspect:short_node(grid) for aspect,grid in page['layouts'].items()}
 result=dict(_copyright=license_text,version=2,pages=reference+extras)
 if args.check:
-    assert json.loads(args.output.read_text())==result,'Native page definitions differ; regenerate dashboard-presets.json'
+    def comparable(value):
+        value=copy.deepcopy(value)
+        def node(item):
+            # Saved layouts may use "w0" or {"widget":"w0"}; both mean
+            # exactly the same placement with default expansion and size.
+            if isinstance(item,str):return {'widget':item}
+            if isinstance(item,dict):
+                if 'cells' in item:item['cells']=[node(child) for child in item['cells']]
+                if item.get('fill') is False:del item['fill']
+            return item
+        for page in value['pages']:
+            page['layouts']={aspect:node(grid) for aspect,grid in page['layouts'].items()}
+        return value
+    assert comparable(json.loads(args.output.read_text()))==comparable(result),'Native page definitions differ; regenerate dashboard-presets.json'
+    print('PASS native page definitions match',args.output)
 else:
     write_json(args.output,result)
     print('Wrote',args.output)

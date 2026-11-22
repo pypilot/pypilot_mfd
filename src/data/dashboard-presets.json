@@ -2310,7 +2310,7 @@
       "name": "AIS display",
       "widgets": {
         "w0": {
-          "range_nm": 1,
+          "range_nm": 0.5,
           "type": "ais",
           "item": "ais"
         }
@@ -2643,17 +2643,50 @@
         "w0": {
           "type": "gps_wind",
           "item": "gps_heading"
+        },
+        "w1": {
+          "type": "numeric",
+          "item": "wind_angle",
+          "label": "AWA"
+        },
+        "w2": {
+          "type": "numeric",
+          "item": "wind_speed",
+          "label": "AWS"
+        },
+        "w3": {
+          "type": "numeric",
+          "item": "depth"
+        },
+        "w4": {
+          "type": "numeric",
+          "item": "route_bearing"
+        },
+        "w5": {
+          "type": "numeric",
+          "item": "route_range"
         }
       },
       "layouts": {
         "landscape": {
           "fill": true,
           "rows": 1,
-          "cols": 1,
+          "cols": 2,
           "cells": [
             {
               "fill": true,
               "widget": "w0"
+            },
+            {
+              "rows": 5,
+              "cols": 1,
+              "cells": [
+                "w1",
+                "w2",
+                "w3",
+                "w4",
+                "w5"
+              ]
             }
           ]
         },

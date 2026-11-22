@@ -36,7 +36,7 @@ static unsigned level(int x,int y) {
     const int i=y*hardware.width+x;
     return hardware_is_rgb() ? framebuffer[i]>>5 : (framebuffer[i/4]>>(2*(i%4)))&3;
 }
-static void clear() {draw_clear(true); draw_color(WHITE);}
+static void clear() {draw_clear(true); draw_color(TEXT_COLOR);}
 static void guards() {
     for (int i=0; i<16; ++i) require(guarded[i]==0xa5 && guarded[guarded.size()-1-i]==0xa5,"Framebuffer guard overwritten");
 }

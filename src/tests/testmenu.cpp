@@ -30,6 +30,92 @@ static std::vector<uint8_t> frame() {
     return {framebuffer, framebuffer + hardware.width*hardware.height/(hardware_is_rgb()?1:4)};
 }
 
+static void display_controls_check() {
+    menu *display=nullptr;
+    for(auto *item:main_menu->menu_items->items)
+        if(auto *entry=dynamic_cast<menu_item_menu *>(item);entry && entry->label=="Display")
+            display=dynamic_cast<menu *>(entry->item_menu);
+    assert(display);
+    const auto has=[&](const char *name) {
+        for(auto *item:display->menu_items->items)
+            if(auto *label=dynamic_cast<menu_label *>(item);label && label->label==name)return true;
+        return false;
+    };
+    assert(has("Backlight"));
+    assert(has("Contrast")==!hardware_is_rgb() && has("Invert")==!hardware_is_rgb());
+    assert(has("Color Scheme")==hardware_is_rgb());
+    std::cout<<"PASS display controls: RGB palette selection; monochrome contrast and inversion\n";
+    const auto check_layout=[](menu_choice &view) {
+        const auto &grid=*view.menu_items;
+        const int total=view.choices.size()+1, count=std::min(total,landscape?5:7);
+        assert(int(grid.items.size())==count && grid.rows==count);
+        assert(view.offset>=0 && view.offset<=total-count);
+        assert(view.selected==view.offset+view.position && view.position<count);
+        int index=view.offset;
+        for(auto *item:grid.items) {
+            const auto *label=dynamic_cast<menu_label *>(item);
+            assert(label && label->label==(index==int(view.choices.size())?"Back":view.choices[index]));
+            assert(item->w>0 && item->h>0);
+            assert(item->x>=grid.x && item->y>=grid.y);
+            assert(item->x+item->w<=grid.x+grid.w && item->y+item->h<=grid.y+grid.h);
+            draw_clear(true);const auto blank=frame();
+            draw_color(TEXT_COLOR);item->render();
+            assert(frame()!=blank && "Every visible menu item must draw text");
+            ++index;
+        }
+    };
+    SettingsChoice choices({"dark","day","night","sky","mars","harbor","ocean",
+                            "sunset","dawn","red","green","blue"},"night");
+    menu choice_parent("Choice parent");
+    menu_choice dynamic("Color Scheme",choices);
+    choice_parent.add_menu(&dynamic);
+    dynamic.render();check_layout(dynamic);
+    assert(dynamic.selected==choices.choice && dynamic.offset==0);
+    const auto *first_item=dynamic.menu_items->items.front();
+    dynamic.arrows(-1);dynamic.render();check_layout(dynamic);
+    assert(dynamic.selected==3 && dynamic.offset==0 && dynamic.menu_items->items.front()==first_item);
+
+    const int limit=landscape?5:7;
+    for(int selected=4;selected<=int(choices.choices.size());++selected) {
+        dynamic.arrows(-1);dynamic.render();check_layout(dynamic);
+        assert(dynamic.selected==selected && dynamic.offset==std::max(0,selected-limit+1));
+        if(selected==limit+1) {
+            dynamic.select(); // Select the full-list item, not its visible row number.
+            assert(choices.choice==selected);
+        }
+    }
+    assert(dynamic_cast<menu_label *>(dynamic.menu_items->items.back())->label=="Back");
+    dynamic.arrows(-1);dynamic.render();check_layout(dynamic);
+    assert(dynamic.selected==0 && dynamic.offset==0);
+    dynamic.arrows(1);dynamic.render();check_layout(dynamic);
+    assert(dynamic.selected==int(choices.choices.size()));
+
+    // Orientation changes keep the highlighted item visible with the new cap.
+    const bool original_landscape=landscape;
+    landscape=!landscape;dynamic.render();check_layout(dynamic);
+    assert(dynamic.selected==int(choices.choices.size()));
+    landscape=original_landscape;dynamic.render();check_layout(dynamic);
+
+    curmenu=&dynamic;dynamic.select();
+    assert(curmenu==&choice_parent); // Back must retain its actual parent.
+    dynamic.render();check_layout(dynamic);
+    assert(dynamic.selected==choices.choice); // Re-entry reveals the chosen value.
+    while(dynamic.selected>0) {
+        const int offset=dynamic.offset,selected=dynamic.selected-1;
+        dynamic.arrows(1);dynamic.render();check_layout(dynamic);
+        assert(dynamic.selected==selected && dynamic.offset==std::min(offset,selected));
+    }
+    choices.choices.push_back("new");choices.set("new");
+    dynamic.render();check_layout(dynamic);
+    assert(dynamic.selected==choices.choice);
+    choices.choices={"dark","day"};choices.set("dark");
+    dynamic.render();check_layout(dynamic);
+    assert(dynamic.offset==0 && dynamic.position==0 && dynamic.menu_items->items.size()==3);
+    assert(dynamic_cast<menu_label *>(dynamic.menu_items->items.back())->label=="Back");
+    menu_reset();
+    std::cout<<"PASS choice scrolling: 7 portrait/5 landscape including Back, edge scrolling, wrap, selection, orientation changes and live list updates\n";
+}
+
 static void power_persistence_check() {
     const auto saved_page=[] {
         std::ifstream file("settings.json");
@@ -79,7 +165,7 @@ static void course_plot_check() {
             display_data_update(GPS_HEADING, target + 135, USB_NMEA_DATA);
             draw_clear(true);
             auto empty = frame();
-            draw_color(WHITE); plot.render();
+            draw_color(TEXT_COLOR); plot.render();
             assert(frame() != empty);
             for (int y=0; y<(landscape?hardware.height:hardware.width); ++y)
                 for (int x=0; x<(landscape?hardware.width:hardware.height); ++x) {
@@ -99,9 +185,9 @@ static void course_plot_check() {
     extern void data_timeout();
     test_time += 6000000; data_timeout();
     settings.course_alarm_error=30;
-    settings.course_alarm_course=0;draw_clear(true);draw_color(WHITE);plot.render();auto zero=frame();
-    settings.course_alarm_course=90;draw_clear(true);draw_color(WHITE);plot.render();assert(frame()==zero);
-    settings.course_alarm_error=60;draw_clear(true);draw_color(WHITE);plot.render();assert(frame()!=zero);
+    settings.course_alarm_course=0;draw_clear(true);draw_color(TEXT_COLOR);plot.render();auto zero=frame();
+    settings.course_alarm_course=90;draw_clear(true);draw_color(TEXT_COLOR);plot.render();assert(frame()==zero);
+    settings.course_alarm_error=60;draw_clear(true);draw_color(TEXT_COLOR);plot.render();assert(frame()!=zero);
 }
 
 static void alarm_controls_check() {
@@ -166,7 +252,7 @@ static void alarm_controls_check() {
         display_data_update(GPS_HEADING,80,USB_NMEA_DATA);
         for (menu_page *m : {static_cast<menu_page *>(alarm_menus[COURSE_ALARM]),
                             static_cast<menu_page *>(&weather), static_cast<menu_page *>(&depth)}) {
-            draw_clear(true);draw_color(WHITE);m->render();
+            draw_clear(true);draw_color(TEXT_COLOR);m->render();
             linux_write_screenshot(std::string(directory)+"/"+m->description+".ppm");
         }
     }
@@ -185,6 +271,7 @@ int main(int argc, char **argv)
     host_options.network=host_options.mdns=host_options.web=host_options.sound=false;
     linux_initialize(argc,argv);
     app_main();
+    display_controls_check();
     test_time=10000000;
 
     menu parent("Hook test");

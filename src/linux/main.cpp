@@ -48,6 +48,7 @@ static void usage()
          "  --dashboard-page LETTER  Start on an enabled dashboard page (e.g. A or Z)\n"
          "  --dump-dashboard FILE  Save LCD dashboard cell rectangles as JSON\n"
          "  --export-native-pages FILE  Export original page definitions for this orientation\n"
+         "  --square-layout     Use a 1.1:1 page area for layout testing/export\n"
          "  --help               Show this help\n\n"
          "Without --rgb or --mono, no LCD framebuffer is allocated or rendered.\n"
          "The console, networking, history, alarms and web server still run.\n\n"
@@ -135,6 +136,7 @@ int main(int argc, char **argv)
             else if (arg == "--screenshot") host_options.screenshot = std::filesystem::absolute(next());
             else if (arg == "--dashboard-page") host_options.dashboard_page = next();
             else if (arg == "--export-native-pages") host_options.native_export = std::filesystem::absolute(next());
+            else if (arg == "--square-layout") host_options.square_layout = true;
             else if (arg == "--dump-dashboard") host_options.dashboard_dump = std::filesystem::absolute(next());
             else if (arg == "--no-sound") host_options.sound = false;
             else if (arg == "--trace-data") host_options.trace_data = true;
@@ -153,6 +155,7 @@ int main(int argc, char **argv)
         if (!host_options.render_display &&
             (host_options.frames || !host_options.screenshot.empty() ||
              !host_options.dashboard_dump.empty() || !host_options.native_export.empty() ||
+             host_options.square_layout ||
              !host_options.dashboard_page.empty() || host_options.start_menu ||
              host_options.scale || host_options.rotation >= 0))
             throw std::runtime_error("LCD options require --rgb or --mono (add --headless to render without a window)");

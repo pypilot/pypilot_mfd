@@ -18,6 +18,7 @@
 #include "zeroconf.h"
 #include "signalk.h"
 #ifdef CONFIG_IDF_TARGET_ESP32S3
+#include "hardware.h"
 #include "usb_host_serial.h"
 #include "rs422_serial.h"
 #include "web_data.h"
@@ -30,7 +31,7 @@
 
 using PrettyWriter = rapidjson::PrettyWriter<rapidjson::StringBuffer>;
 void settings_read(rapidjson::Document &s);
-rapidjson::StringBuffer settings_json();
+rapidjson::StringBuffer settings_json(bool include_inactive=false);
 void sensors_write_transmitters(PrettyWriter &writer, bool info);
 
 std::string web_current_json()
@@ -124,6 +125,7 @@ std::string web_info_json(const std::string &address)
     SR("signalk_addr", (signalk_discovered==2 ? (settings.signalk_addr + ":" + int_to_str(settings.signalk_port)) : std::string("not detected")));
     SR("ip_address", address);
 #ifdef CONFIG_IDF_TARGET_ESP32S3
+    writer.Key("lcd_rgb");writer.Bool(hardware_is_rgb());
     SR("usb_host_status", usb_host_serial_status());
     SR("rs422_1_status", rs422_serial_status(0));
     SR("rs422_2_status", rs422_serial_status(1));
@@ -208,6 +210,9 @@ bool web_apply_message(const std::string &message, std::string &error)
             }
         }
     }
+#ifdef CONFIG_IDF_TARGET_ESP32S3
+    if(hardware_is_rgb())doc.RemoveMember("contrast");
+#endif
     if(doc.HasMember("command")) serial_process_line(doc["command"].GetString());
     settings_read(doc);
     settings_store();

@@ -54,7 +54,7 @@ static std::vector<unsigned> levels() {
     return result;
 }
 static std::vector<unsigned> render(int method,Line l,int width) {
-    draw_clear(true);draw_color(WHITE);draw(functions[method],l,width);return levels();
+    draw_clear(true);draw_color(TEXT_COLOR);draw(functions[method],l,width);return levels();
 }
 static void guard_check() {
     for(size_t i=0;i<16;++i) require(guarded[i]==0xa5 && guarded[guarded.size()-1-i]==0xa5,"Framebuffer guard overwritten");
@@ -119,7 +119,7 @@ static void checks() {
         // The production entry point currently selects the pixel implementation.
         for(int i=0;i<6;++i) for(int width=1;width<=10;++width) {
             auto expected=render(0,line_case(i),width);
-            draw_clear(true);draw_color(WHITE);draw(draw_thick_line,line_case(i),width);
+            draw_clear(true);draw_color(TEXT_COLOR);draw(draw_thick_line,line_case(i),width);
             require(expected==levels(),"Default renderer no longer matches pixel implementation");guard_check();
         }
     }
@@ -174,7 +174,7 @@ static std::vector<uint8_t> rgb_image() {
     return image;
 }
 static void panel(int method,int width) {
-    draw_clear(true);draw_color(WHITE);draw(functions[method],line_case(scene_index),width);
+    draw_clear(true);draw_color(TEXT_COLOR);draw(functions[method],line_case(scene_index),width);
     int font=12;draw_set_font(font);draw_text(3,2,std::string(methods[method])+"  width "+std::to_string(width));
 }
 static void save_images() {

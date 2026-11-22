@@ -87,6 +87,9 @@ Keys in the terminal edit console input; these button mappings apply to the
 GLUT window. Up/Down move to the previous/next menu item; when editing a
 number they increase/decrease it. These logical directions do not change
 with the display rotation. Power toggles the screen with the default settings.
+Choice menus (including color schemes) show up to seven items in portrait or
+five in landscape, counting Back. The list scrolls when the highlight crosses
+its visible top/bottom edge; navigation still wraps at the ends of the full list.
 Configured power-down/deep-sleep and reboot requests exit the Linux process.
 Holding Space/1 saves settings, including the selected LCD page, before exiting.
 Power-button powerdown/powersave also saves before sleep; ordinary page changes
@@ -94,6 +97,58 @@ and screen-only toggles keep their state in memory until settings are saved.
 Use `quit` to exit from the console. The ESP-only console commands `scan_wifi`,
 `cpu`, `mem`, `net`, `reboot`, `rs422` and `usb_host` are omitted on Linux,
 including from help and tab completion.
+
+The browser and RGB LCD share Dark, Day, Night, Sky and Mars palettes. Their
+selections remain independent: the browser stores its theme locally, while the
+LCD uses `color_scheme` in settings. Saved `none` and `light` LCD settings migrate
+to `dark` and `day`. Sky and Mars use blue and red backgrounds respectively.
+
+The Edit colors button on Display and Dashboard opens ten base colors. The
+picker uses RGB222: Dark, Light and Bright have 7, 19 and 37 hexagonal cells,
+with black separate, covering all 64 colors. Toward the center, colors add the
+other channels toward gray/white instead of getting darker. Web RGB888 expands
+each channel to 0,85,170,255. LCD RGB332 expands red/green using (v<<1)|(v>>1),
+giving 0,2,5,7, while blue stays at two bits. The renderer can use the extra
+RGB332 levels for antialiasing and dim shades.
+
+Save updates a scheme and closes the editor. New creates a named copy (up to
+eight custom schemes) and keeps the editor open with that copy selected.
+Restore resets a built-in, and Delete removes a custom scheme. Cancel discards
+the browser preview. Restore all asks for confirmation, removes every custom
+scheme and restores all built-in colors; selected custom schemes fall back to
+Dark. This reset is saved atomically and survives restart.
+Browser/LCD selections remain independent. Saved edits
+to their shared selected scheme appear on both, without restarting. Custom
+schemes also appear in the LCD menu and console color_scheme choices. Deleting
+the selected custom scheme returns that display to Dark.
+
+Only the ten base values are stored, as packed RGB222 integers (R<<4)|(G<<2)|B.
+Named schemes and built-in overrides go in color-schemes.json beside settings
+(/storage on LittleFS, or the Linux profile directory). Saves use an atomic
+temporary-file rename; failed writes leave the old palette active. A corrupt
+palette file falls back to built-ins. Concurrent stale editor saves are rejected.
+
+`../data/color-schemes.json` is the built-in source. It defines the ten base
+colors and fixed derived styles: muted text and borders blend toward the
+background, AIS tracks dim the ring color, and text on filled arrows/heading
+boxes chooses contrast from the background/text pair. These derived styles
+are not additional user settings. The background associated with each style
+also keeps cached glyph scanlines correct on filled surfaces. The build runs
+`../generate_color_schemes.py` to generate the native table and browser CSS.
+Run it with `--check` to verify the generated files. The eight-shade LCD ramps
+are rebuilt only when the scheme or its saved colors change. Partial edge
+coverage blends into the existing framebuffer using 640 bytes of channel lookup tables; opaque
+scanlines still use memset. Scanout/triple buffering needs no conversion pass.
+The color editor is loaded only when opened; all its assets remain embedded
+and gzip-compressed like the rest of the web UI. Run check_colors.mjs and
+check_color_schemes.py for picker/conversion and persistence/HTTP/LCD checks.
+
+Contrast is a JLX monochrome-controller setting, not an RGB panel control.
+The LCD menu and web Display form show Contrast/Invert for mono and Color Scheme
+for RGB; both retain Backlight. Linux does not emulate the mono panel's analog
+contrast response. RGB also omits Contrast from console settings and rejects
+updates to it. The settings file retains the mono calibration so switching
+between RGB and mono with a shared profile does not lose it.
 
 Useful options:
 
@@ -421,7 +476,11 @@ and add grids inside cells. Removing a cell leaves its widgets in Available.
 Widget settings are shared across aspects, while placement is independent.
 Expansion and explicit sizes belong to the selected grid or widget placement in that aspect.
 
-Choose a page from the dropdown, with the arrows, or by swiping while viewing.
+Choose a page from the dropdown, with the arrow buttons, Left/Right keys, or by
+swiping while viewing. Keyboard arrows skip disabled pages and wrap just like
+the buttons. Inputs, dropdowns, edit mode and open dialogs keep their usual keys.
+The browser lists and cycles pages by letter: A-Z, then custom AA, AB, etc.,
+even in older saved layouts where Sailing (Z) was the first stored page.
 In Edit, Rename page changes its name; + Page creates another. Save commits all
 pages/aspects; Cancel discards edits. Layouts are saved atomically in
 <data-dir>/dashboard.json (/storage/dashboard.json on ESP), separately from
@@ -450,6 +509,16 @@ The browser loads dashboard-ais.js only when needed and subscribes to `ais`
 on /ws_dashboard. It receives an initial snapshot, then changed targets and
 removals at most once per second. Leaving the page stops that subscription;
 reconnecting replaces the target list. No AIS history requests are needed.
+
+Each target retains reported positions at 15-second intervals for up to
+15 minutes (61 points), including when no AIS page is open. The LCD and web
+plot the track in dark green; mono uses dim gray and the web night theme uses
+dim red. The final segment joins to the latest reported fix. Dead-reckoned
+positions are not recorded. Tracks follow geographic positions when ownship
+moves or the range changes. This history is in memory only: approximately
+1 KiB per tracked target, allocated lazily (preferentially in PSRAM on ESP32)
+and freed after expiry. Browsers receive the retained history on subscription,
+then only newly sampled points and expiry boundaries over the WebSocket.
 
 Both displays calculate CPA/TCPA from relative velocity with positive TCPA
 meaning a future closest approach. All valid targets remain on the plot;
@@ -572,6 +641,43 @@ Route widgets consume RMB/APB data. RMB supplies destination coordinates and
 bearing, while a recent APB heading-to-steer takes precedence. Invalid/truncated
 reports are ignored and changing the destination does not reuse old coordinates.
 Field numbering follows the GPSD NMEA reference (https://gpsd.io/NMEA.html).
+The native GPS/wind widget remains square, with corner numerics, a stationary
+relative-wind scale and a rotating true-heading compass scale. Its compass
+numbers are antialiased stroke digits, rotated with the inner scale. The
+heading readout has an opaque white backing; the separate yellow COG marker
+shows GPS course relative to true heading. Wider blue T and cyan A arrows
+use rotated stroke letters (hollow arrows/bands on mono). The yellow waypoint
+dot uses APB/RMB's present-position bearing, not APB's heading-to-steer.
+
+The central blue arrow shows estimated current flow, with speed in knots.
+It subtracts the through-water velocity (water speed along true heading plus
+signed leeway) from GPS ground velocity. The arrow's size is fixed and its
+direction points toward the current's flow. A current below 0.05 kt shows a
+zero-speed readout without a direction arrow. Missing or stale required inputs
+show an unknown current; missing leeway is not silently treated as zero while
+moving through the water. A cyan bow marker shows leeway separately; RGB also
+has a signed LWY readout. Demo mode supplies synthetic leeway to exercise both indicators.
+
+TRUE_HEADING is separate from magnetic COMPASS_HEADING and GPS course. It
+comes directly from NMEA HDT or Signal K navigation.headingTrue (radians
+converted to degrees), with synthetic values in --demo. The dashboard item
+is true_heading and Live Data calls it True Heading. Missing/expired true
+heading leaves the native heading/TWD unknown and hides absolute compass
+numbers, COG and waypoint markers; it does not substitute magnetic heading
+or GPS course. There is no pypilot heading or declination-model conversion
+for this input. The Canvas GPS/wind gauge follows the RGB LCD design, including
+the same rotating stroke digits, current calculation, enlarged unitless current
+readout, and signed LWY text without a degree symbol. It subscribes to true
+heading, water speed and leeway in addition to GPS/wind/route data. Its square
+design scales as a whole when resized; the existing day/night themes still apply.
+
+Leeway is available as a signed-degree measurement in Live Data and dashboard
+numeric widgets. NMEA LWY accepts `$--LWY,A,x.x*hh` (positive to starboard);
+Signal K subscribes to navigation.leewayAngle and converts radians to degrees.
+Both use the existing source priorities and five-second expiry. Configured
+wired-NMEA output to Signal K also converts LWY back to radians. Leeway is
+not yet included in the persistent history channels.
+
 pypilot status is read-only and requires pypilot Input; disconnected fields show
 placeholders. It does not send autopilot control commands.
 
@@ -596,8 +702,14 @@ To regenerate the preset library from the original C++ constructors, from src/:
     make -C linux
 
 The Linux-only exporter captures grids, expansion flags and explicit dimensions
-before layout changes them. It checks that RGB/mono agree, merges both orientations,
-and starts the square aspect from landscape. `--check` compares without writing.
+before layout changes them. It checks that RGB/mono agree and exports landscape,
+portrait and square independently. `--check` compares without writing, treating
+compact widget references and their equivalent placement objects as equal.
+The Linux-only --square-layout option uses a 1.1:1 page area for the square
+export and layout comparisons. To check all native/JSON pages, including square:
+
+    python3 linux/check_display_pages.py --square
+
 No exporter/RTTI code is included in the ESP build.
 
 History and statistics keep their own saved ranges. The Linux references continue to use

@@ -124,11 +124,14 @@ struct menu : public menu_page
     }
 
     void add_item(menu_item *item) {
+        // expand() resolves rows=-1 into a count. Menu lists can change after
+        // that first fit (including the lazy Back item), so invalidate it.
+        menu_items->rows = -1;
         menu_items->add(item);
     }
 
     void add_menu(menu *m) {
-        menu_items->add(new menu_item_menu(m->description, m));
+        add_item(new menu_item_menu(m->description, m));
         m->parent = this;
     }
 
@@ -138,11 +141,17 @@ struct menu : public menu_page
             have_back = true;
             fit();
         }
+        draw_color(TEXT_COLOR);
         menu_page::render();
         std::list<display*>::iterator it = menu_items->items.begin();
         std::advance(it, position);
         display *selected = *it;
-        draw_box(selected->x, selected->y, selected->w, selected->h, true);
+        if(hardware_is_rgb()) {
+            draw_color(TEXT_COLOR);
+            draw_box(selected->x,selected->y,selected->w,selected->h);
+            draw_color(MENU_SELECTION_TEXT_COLOR);selected->render();
+            draw_color(TEXT_COLOR);
+        } else draw_box(selected->x,selected->y,selected->w,selected->h,true);
     }
 
     void select() {
@@ -194,7 +203,7 @@ struct menu_item_setting : public menu_item
         draw_text(xp, yp, label.c_str());
 
         if(isset())
-            draw_circle(x+h/2+2, y+h/2, h/3-2, 2);
+            draw_circle(x+h/2+2, y+h/2, h/3-2, h/3);
     }
 
     virtual bool isset() = 0;
@@ -228,6 +237,7 @@ struct setting_int : public menu_page
     
     void render() {
         label->label = str();
+        draw_color(TEXT_COLOR);
         menu_page::render();
     }
 
@@ -389,7 +399,8 @@ struct anchor_alarm_display : public display
     void render() {
         if(settings.anchor_alarm_distance == 0) // turned off
             return;
-        
+
+        draw_color(TEXT_COLOR);
         int thickness = w/120;
         int r;
         if(h < w)
@@ -403,6 +414,7 @@ struct anchor_alarm_display : public display
         float lat, lon;
         if(!display_data_get(LATITUDE, lat) || !display_data_get(LONGITUDE, lon)) {
             printf("Failed to get lat/lon when anchor alarm set");
+            draw_color(TEXT_COLOR);
             return;
         }
 
@@ -416,6 +428,7 @@ struct anchor_alarm_display : public display
 
         x *= r, y *= r; // convert to pixels;
         draw_circle(x, y, thickness, thickness);
+        draw_color(TEXT_COLOR);
     }
 };
 
@@ -473,6 +486,7 @@ struct course_alarm_display : public display
         if(settings.course_alarm_error == 0) // turned off
             return;
 
+        draw_color(TEXT_COLOR);
         int th = std::max(2, w/50);
         float course_alarm = settings.course_alarm_course;
         ray(-settings.course_alarm_error, th);
@@ -483,6 +497,7 @@ struct course_alarm_display : public display
             ray(resolv(course - course_alarm), th);
         }
         // render course and course alarm text
+        draw_color(TEXT_COLOR);
         std::string cs = std::isfinite(course) ? float_to_str(course, 1) : "---";
         int wt = w, ht = h/5;
         if (selectFont(wt, ht, cs)) draw_text(x, y, cs);
@@ -585,11 +600,58 @@ struct menu_choice_item : public menu_item_setting
 struct menu_choice : public menu
 {
     menu_choice(std::string label, SettingsChoice &choice)
-        : menu(label) {
-        for(int i=0; i<choice.choices.size(); i++)
-            add_item(new menu_choice_item(choice.choices[i], choice));
-        position = choice.choice;
+        : menu(label), setting(choice) {
+        // This window includes Back only when it reaches the end of the list.
+        // Prevent menu::render() from appending an extra, always-visible Back.
+        have_back = true;
     }
+
+    void refresh() {
+        const bool changed = choices != setting.choices;
+        if(changed) {
+            choices = setting.choices;
+            selected = setting.choice;
+        }
+        const int total = choices.size() + 1; // Back is the final item.
+        const int count = std::min(total, landscape ? 5 : 7);
+        selected = std::clamp(selected, 0, total-1);
+        int first = std::clamp(offset, 0, total-count);
+        if(selected < first) first = selected;
+        if(selected >= first+count) first = selected-count+1;
+        position = selected-first; // menu renders/selects within the visible grid.
+        if(!changed && first==offset && count==visible && parent==back_parent)return;
+
+        offset = first;
+        visible = count;
+        back_parent = parent;
+        for(auto *item:menu_items->items)delete item;
+        menu_items->items.clear();
+        for(int i=offset; i<offset+visible; ++i) {
+            if(i==int(choices.size()))add_item(new menu_item_menu("Back",parent));
+            else add_item(new menu_choice_item(choices[i],setting));
+        }
+        fit();
+    }
+    void render() override {refresh();menu::render();}
+    void select() override {refresh();menu::select();}
+    void arrows(int dir) override {
+        refresh();
+#ifndef __linux__
+        if(landscape)dir = -dir;
+#endif
+        buzzer_buzz(800, 50, 0);
+        selected -= dir;
+        if(selected < 0)selected = choices.size();
+        else if(selected > int(choices.size()))selected = 0;
+        refresh();
+    }
+    // Back calls reset() while its item is still executing select(). Defer any
+    // window rebuild until next entry so that item remains alive until return.
+    void reset() override {selected = setting.choice;}
+    SettingsChoice &setting;
+    std::vector<std::string> choices;
+    int selected = 0, offset = 0, visible = 0;
+    menu *back_parent = nullptr;
 };
 
 static menu *main_menu;
@@ -646,11 +708,12 @@ void menu_setup()
 
     menu *display = new menu("Display");
     display->add_item(new menu_item_int(display, "Backlight", settings.backlight, 0, 20, 1));
-    display->add_item(new menu_item_int(display, "Contrast", settings.contrast, 0, 50, 1));
     if (hardware_is_rgb())
         display->add_menu(new menu_choice("Color Scheme", settings.color_scheme));
-    else
+    else {
+        display->add_item(new menu_item_int(display, "Contrast", settings.contrast, 0, 50, 1));
         display->add_item(new menu_item_bool("Invert", settings.invert));
+    }
     display->add_item(new menu_item_int(display, "Buzzer Volume", settings.buzzer_volume, 0, 10, 1));
     //display->add_item(new menu_item_bool("Mirror", settings.mirror));
     display->add_item(new menu_item_bool("Show Status", settings.show_status));

@@ -20,6 +20,7 @@
 static uint8_t *pbuffer;
 static uint8_t spibuf[16], spibufpos, spirs_state;
 
+#if 0
 static void flush_lcdcmd() {
     if(spibufpos) {
         digitalWrite(RS, spirs_state);
@@ -30,7 +31,8 @@ static void flush_lcdcmd() {
         digitalWrite(CS, HIGH);
     }
     spibufpos = 0;
-}    
+}
+#endif
 
 static void lcdcmd(uint8_t rs, uint8_t d) {
 #if 0
@@ -50,6 +52,7 @@ static void data(uint8_t d) { lcdcmd(HIGH, d); }
 
 static uint8_t jlx_compute_color(color_e c, uint8_t b)
 {
+    if(c==AIS_TRACK_COLOR)return b*3/7;
     return b;
 }
 
@@ -258,6 +261,22 @@ static inline void jlx_draw_scanline(int x, int y, int value, int count)
         const uint8_t end_masks[] = {0x00, 0x03, 0x0F, 0x3F};
         framebuffer[(JLX_LCD_WIDTH*y+x)>>2] |= mask & end_masks[end_count];
     }
+}
+
+// Explicit clearing for opaque rectangles. Normal drawing still uses its
+// existing transparent/OR scanline path, with no extra checks per pixel.
+static inline void jlx_clear_scanline(int x, int y, int count)
+{
+    uint8_t *p=framebuffer+((JLX_LCD_WIDTH*y+x)>>2);
+    const int offset=x&3;
+    if(offset) {
+        const int n=std::min(count,4-offset);
+        *p++ &= ~(((1U<<(2*n))-1)<<(2*offset));
+        count-=n;
+    }
+    const int bytes=count>>2;
+    if(bytes){memset(p,0,bytes);p+=bytes;}
+    if(count&3)*p &= ~((1U<<(2*(count&3)))-1);
 }
 
 static inline void jlx_invert_scanline(int x, int y, int count)

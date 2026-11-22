@@ -51,7 +51,22 @@ static bool IRAM_ATTR example_on_vsync_event(esp_lcd_panel_handle_t panel, const
 static esp_lcd_panel_handle_t panel_handle = NULL;
 #endif
 
-static std::string last_color_scheme = "none";
+// Palette ramps are rebuilt only when the selected scheme changes.
+static std::string last_color_scheme;
+static uint32_t last_color_revision;
+static uint8_t rgb_background;
+static inline void rgb_blend_span(uint8_t *pixels,int count,uint8_t source,uint8_t coverage)
+{
+    const unsigned rbase=(coverage<<6)|((source&0xe0)>>2);
+    const unsigned gbase=(coverage<<6)|((source&0x1c)<<1);
+    const unsigned bbase=(coverage<<4)|((source&3)<<2);
+    for(int i=0;i<count;++i) {
+        const uint8_t old=pixels[i];
+        pixels[i]=(color_coverage.rg[rbase|(old>>5)]<<5) |
+                  (color_coverage.rg[gbase|((old>>2)&7)]<<2) |
+                   color_coverage.b[bbase|(old&3)];
+    }
+}
 void rgb_draw_setup(int r)
 {
     rotation = r;
@@ -162,83 +177,9 @@ static void rgb_putpixel(int x, int y, uint8_t c)
     if(c == 0) // nothing to do
         return;
 
-    uint8_t value = palette[color][c];
-    if(c == GRAYS-1)
-        framebuffer[RGB_LCD_WIDTH*y+x] = value;
-    else
-#if 0
-        uint8_t value = palette[color][GRAYS-1];
-
-        uint8_t fv = framebuffer[RGB_LCD_WIDTH*y+x];
-
-        uint8_t rf = (fv>>5);
-        uint8_t gf = ((fv>>2)&0x7);
-        uint8_t bf = ((fv&0x3)<<1);
-        uint8_t rv = (value>>5);
-        uint8_t gv = ((value>>2)&0x7);
-        uint8_t bv = ((value&0x3)<<1);
-
-        uint8_t r = rv*c/7 + rf*(7-c)/7;
-        uint8_t g = gv*c/7 + gf*(7-c)/7;
-        uint8_t b = bv*c/7 + bf*(7-c)/7;
-
-        if(r > 7) r = 7;
-        if(g > 7) g = 7;
-        if(b > 7) b = 7;
-
-        framebuffer[RGB_LCD_WIDTH*y+x] = (r<<5) | (g<<2) | (b>>1);
-#else
-        framebuffer[RGB_LCD_WIDTH*y+x] |= value;
-#endif
-
-}
-
-#if 1
-// produce 8 bit color from 3 bit per channel mapped onto rgb332
-uint8_t rgb3(uint8_t r, uint8_t g, uint8_t b)
-{
-    b >>= 1;
-    return (r << 5) | (g << 2) | b;
-}
-#else
-// produce 8 bit color from 3 bit per channel mapped onto rgb2321 with last bit shared for red and blue
-uint8_t rgb3(uint8_t r, uint8_t g, uint8_t b)
-{
-    uint8_t l = (r&&b) ? (b&1) : 0;
-    r >>= 1;
-    b >>= 1;
-    return (r << 6) | (g << 3) | (b << 1) | l;
-}
-#endif
-
-// b from 0-8;  convert enum to rgb232+1
-static uint8_t rgb_compute_color(color_e c, uint8_t b)
-{
-    uint8_t v=0;
-        // default
-    switch(c) {
-    case WHITE:   v = rgb3(b, b, b); break;
-    case RED:     v = rgb3(b, 0, 0); break;
-    case GREEN:   v = rgb3(0, b, 0); break;
-    case BLUE:    v = rgb3(0, 0, b); break;
-    case CYAN:    v = rgb3(0, b, b); break;
-    case MAGENTA: v = rgb3(b, 0, b); break;
-    case YELLOW:  v = rgb3(b, b, 0); break;
-    case GREY:    v = rgb3(b/2, b/2, b/2); break;
-    case ORANGE:  v = rgb3(b, b/2, 0); break;
-    case BLACK:   v = rgb3(0, 0, 0); break;
-    default: break;
-    }
-
-#ifndef __linux__
-    if(settings.color_scheme == "light")
-        v = ~v;
-    else if(settings.color_scheme == "sky")
-        v ^= rgb3(0, 3, 7);
-    if(settings.color_scheme == "mars")
-        v ^= rgb3(7, 1, 0);
-#endif    
-    return v;
+    auto &pixel=framebuffer[RGB_LCD_WIDTH*y+x];
+    if(c == GRAYS-1)pixel=palette[color][GRAYS-1];
+    else pixel=color_blend332(palette[color][GRAYS-1],pixel,c);
 }
 
 static inline void rgb_draw_scanline(int x, int y, int value, int count) {
@@ -254,29 +195,24 @@ static inline void rgb_invert_scanline(int x, int y, int count)
 
 void rgb_draw_clear(bool display_on)
 {
-    uint8_t c = 0;
+    const std::string &scheme=settings.color_scheme;
+    const auto revision=color_schemes_revision();
+    if(scheme != last_color_scheme || revision != last_color_revision) {
+        const auto base=color_scheme_colors(scheme);
+        uint8_t foreground[COLOR_COUNT];
+        color_resolve_rgb332(base.data(),foreground);
+        rgb_background=foreground[DISPLAY_BACKGROUND_COLOR];
+        for(int i=0;i<COLOR_COUNT;++i)
+            for(int coverage=0;coverage<GRAYS;++coverage)
+                palette[i][coverage]=color_blend332(foreground[i],foreground[color_roles[i].background],coverage);
+        last_color_scheme=scheme;
+        last_color_revision=revision;
+    }
 #ifndef __linux__
-    // rebuild palette if needed
-    if(settings.color_scheme != last_color_scheme)
-    {
-#endif
-        for(int i=0; i<COLOR_COUNT; i++)
-            for(int j=0; j<GRAYS; j++)
-                palette[i][j] = rgb_compute_color((color_e)i, j);
-#ifndef __linux__
-        last_color_scheme = settings.color_scheme;
-    }        
-    
     extio_set(EXTIO_DISP, display_on);
     extio_set(EXTIO_BL,   display_on); // enable backlight driver
-
-    if(settings.color_scheme == "light")
-        c = 0xff;
-    else if(settings.color_scheme == "dusk")
-        c = 0x40;
 #endif
-
-    memset(framebuffer, c, RGB_LCD_WIDTH*RGB_LCD_HEIGHT);
+    memset(framebuffer, display_on?rgb_background:0, RGB_LCD_WIDTH*RGB_LCD_HEIGHT);
 }
 
 

@@ -197,6 +197,7 @@ extern "C" void app_main(void)
         alarm_poll();
         buzzer_poll();
         web_poll();
+        settings_color_schemes_refresh();
 
         display_poll();
 #ifdef __linux__

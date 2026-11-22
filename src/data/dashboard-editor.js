@@ -6,8 +6,12 @@
  * version 3 of the License, or (at your option) any later version.
  */
 import {aspects, clone, at, replace, swap, rearrange, usedWidgets, widgetId, isGrid} from './dashboard-layout.js';
+import {textColorRole} from './dashboard-widgets.js';
 export function createEditor(app) {
     const {$, page, root, render, toast} = app;
+    const colorRoles=getComputedStyle(document.documentElement).getPropertyValue('--mfd-text-roles').trim().split(/\s+/).filter(Boolean);
+    if(colorRoles.length)$('widget-text-color').replaceChildren(...colorRoles.map(name =>
+        new Option(name==='text'?'Default text':name.replaceAll('_',' ').replace(/^./,c=>c.toUpperCase()),name)));
     let original, originalPageId, selectedWidget = null, drag = null, creatingPage = false, templatesPromise, pageDialogGeneration = 0;
     const path = () =>
         app.selected === null ? null : app.selected.split('.').filter(Boolean).map(Number);
@@ -316,7 +320,7 @@ export function createEditor(app) {
         $('widget-type').value = w.type;
         fields(w.item);
         $('widget-label').value = w.label || '';
-        $('widget-text-color').value = w.text_color || 'white';
+        $('widget-text-color').value = textColorRole(w.text_color);
         $('widget-range').value = w.range || '5m';
         $('widget-orientation').value = w.orientation || 'horizontal';
         $('widget-ais-range').value = w.range_nm || 1;
@@ -336,7 +340,7 @@ export function createEditor(app) {
         const label = $('widget-label').value.trim(), meta = app.metas.get(w.item);
         if (!$('widget-label').parentElement.hidden && label && label !== (meta.native_label || meta.label))
             w.label = label;
-        if (!$('text-color-options').hidden && $('widget-text-color').value !== 'white')
+        if (!$('text-color-options').hidden && $('widget-text-color').value !== 'text')
             w.text_color = $('widget-text-color').value;
         // Preserve existing expansion/extension settings when editing the widget.
         if (selectedWidget)

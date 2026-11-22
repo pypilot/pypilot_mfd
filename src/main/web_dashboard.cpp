@@ -7,6 +7,7 @@
  */
 #include "web_dashboard.h"
 #include "web_dashboard_ais.h"
+#include "web_color_schemes.h"
 #include "dashboard_layout.h"
 #include "settings.h"
 #include "display.h"
@@ -426,6 +427,7 @@ std::string web_dashboard_receive(uint64_t client, const std::string &message)
         !d.IsObject() || !d.HasMember("op") || !d["op"].IsString())
         return error_json("Invalid dashboard message");
     std::string op = d["op"].GetString();
+    if(op=="color_schemes")return web_color_schemes_receive(message);
     if (op == "set_enabled" || op == "auto_enable") {
         if (!d.HasMember("epoch") || !d["epoch"].IsString() || d["epoch"].GetString()!=epoch)
             return error_json("MFD restarted. Reload the dashboard before changing pages.");

@@ -9,6 +9,17 @@ idf_component_register(SRCS "accel.cpp" "ais.cpp" "alarm.cpp" "buzzer.cpp" "disp
 	INCLUDE_DIRS "." "../../linenoise"  REQUIRES arduino nvs_flash esp_http_server esp_lcd esp_psram app_update usb
 )
 
+# One palette source drives both RGB332 ramps and the browser's CSS roles.
+set(COLOR_HEADER "${CMAKE_CURRENT_SOURCE_DIR}/color_scheme_data.h")
+set(COLOR_CSS "${CMAKE_CURRENT_SOURCE_DIR}/../data/color-schemes.css")
+add_custom_command(OUTPUT "${COLOR_HEADER}" "${COLOR_CSS}"
+    COMMAND "${PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/../generate_color_schemes.py"
+    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/../generate_color_schemes.py"
+            "${CMAKE_CURRENT_SOURCE_DIR}/../data/color-schemes.json"
+    VERBATIM)
+add_custom_target(mfd_color_schemes DEPENDS "${COLOR_HEADER}" "${COLOR_CSS}")
+add_dependencies(${COMPONENT_LIB} mfd_color_schemes)
+
 # Font conversion runs on the build host; the IDF virtualenv need not contain
 # Pillow/fontTools if the system Python already provides them.
 set(MFD_FONT_PYTHON "" CACHE FILEPATH "Python with Pillow and fontTools for font generation")
@@ -36,7 +47,7 @@ add_custom_command(OUTPUT "${FONT_HEADER}"
     VERBATIM)
 add_custom_target(mfd_fonts DEPENDS "${FONT_HEADER}")
 add_dependencies(${COMPONENT_LIB} mfd_fonts)
-target_sources(${COMPONENT_LIB} PRIVATE "font_storage.cpp" "ais_track.cpp")
+target_sources(${COMPONENT_LIB} PRIVATE "font_storage.cpp" "ais_track.cpp" "color_scheme.cpp" "web_color_schemes.cpp")
 
 # Opt-in test firmware; leave the normal build and its renderer defaults alone.
 # The timing/workload sources are also linked by the Linux graphics tests.
@@ -58,6 +69,8 @@ file(GLOB WEB_ASSETS CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/../data/*.json"
     "${CMAKE_CURRENT_SOURCE_DIR}/../data/favicon.ico")
 set(WEB_HEADER "${CMAKE_CURRENT_BINARY_DIR}/web_data.h")
+list(APPEND WEB_ASSETS "${COLOR_CSS}")
+list(REMOVE_DUPLICATES WEB_ASSETS)
 add_custom_command(OUTPUT "${WEB_HEADER}"
     COMMAND "${PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/../filetoarray.py"
             --gzip --output "${WEB_HEADER}" ${WEB_ASSETS}

@@ -28,7 +28,7 @@ void graphics_benchmark_firmware()
     if (hardware.backlight>=0) {
         if (ledcAttachChannel(hardware.backlight,200,10,3)) ledcWriteChannel(3,160);
     }
-    draw_clear(true); draw_color(WHITE);
+    draw_clear(true); draw_color(TEXT_COLOR);
     // Park scanout on a different buffer before timing the drawing buffer.
     // The production driver's triple-buffer handling is used without changes.
     draw_send_buffer(); vTaskDelay(pdMS_TO_TICKS(100));

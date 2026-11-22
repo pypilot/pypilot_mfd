@@ -27,7 +27,7 @@ const prefs = {
 const app = {
     config : null,
     revision : 0,
-    pageId : prefs.get('page', 'sailing'),
+    pageId : prefs.get('page', ''),
     editing : false,
     saving : false,
     selectionBusy : false,
@@ -48,7 +48,7 @@ function toast(message) {
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => $('message').hidden = true, 6000);
 }
-function page() { return app.config.pages.find(p => p.id === app.pageId) || app.config.pages[0]; }
+function page() { return app.config.pages.find(p => p.id === app.pageId) || orderedPages()[0].page; }
 function builtin(p) { return Object.hasOwn(p, 'builtin') ? p.builtin : app.builtinPages.get(p.id) || ''; }
 function pageLetters() {
     const used = new Set(); let custom = 26;
@@ -59,6 +59,11 @@ function pageLetters() {
         while (n) { --n; result = String.fromCharCode(65+n%26)+result; n = Math.floor(n/26); }
         return result;
     });
+}
+function orderedPages() {
+    const letters = pageLetters();
+    return app.config.pages.map((page, i) => ({page, letter:letters[i]})).sort((a, b) =>
+        a.letter.length - b.letter.length || a.letter.localeCompare(b.letter));
 }
 function enabled(p) { return !app.disabledPages.has(p.id); }
 function updatePageControls() {
@@ -72,9 +77,8 @@ function updatePageControls() {
     $('previous').disabled = $('next').disabled = !available || app.saving || app.selectionBusy;
     $('page-select').disabled = app.saving || app.selectionBusy;
     $('edit').disabled = app.saving || app.selectionBusy;
-    const letters = pageLetters();
-    $('page-select').replaceChildren(...app.config.pages.map((p, i) =>
-        new Option(letters[i] + ' ' + p.name + (enabled(p) ? '' : ' (disabled)'), p.id)));
+    $('page-select').replaceChildren(...orderedPages().map(({page:p, letter}) =>
+        new Option(letter + ' ' + p.name + (enabled(p) ? '' : ' (disabled)'), p.id)));
     $('page-select').value = page().id;
 }
 function selectionChanged(selection) {
@@ -158,7 +162,8 @@ function render() {
         app.records.push({canvas, id, widget});
         values.push(widget.item);
         if (widget.type === 'route') values.push('gps_heading');
-        if (widget.type === 'gps_wind') values.push('gps_speed','gps_heading','wind_angle','true_wind_angle','true_wind_speed');
+        if (widget.type === 'gps_wind') values.push('gps_speed','gps_heading','true_heading','water_speed','leeway',
+                                                 'wind_angle','true_wind_angle','true_wind_speed','route_bearing');
         if (widget.type === 'ais') {
             const select = document.createElement('select');
             select.className = 'ais-range'; select.setAttribute('aria-label', 'AIS range');
@@ -250,7 +255,7 @@ function changePage(id) {
 function stepPage(delta) {
     if (!app.config)
         return;
-    const pages = app.config.pages, index = pages.indexOf(page());
+    const pages = orderedPages().map(entry => entry.page), index = pages.indexOf(page());
     for (let offset=1; offset<=pages.length; offset++) {
         const next = pages[(index + delta*offset + pages.length) % pages.length];
         if (enabled(next)) { if (next.id !== page().id) changePage(next.id); return; }
@@ -258,6 +263,18 @@ function stepPage(delta) {
 }
 for (const [id, delta] of [[ 'previous', -1 ], [ 'next', 1 ]])
     $(id).onclick = () => stepPage(delta);
+document.addEventListener('keydown', event => {
+    if (!['ArrowLeft', 'ArrowRight'].includes(event.key) || event.defaultPrevented ||
+        event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+        !app.config || app.editing || document.querySelector('dialog[open]')) return;
+    const target = event.target;
+    if (target instanceof Element && (target.isContentEditable || target.closest('input,textarea,select')))
+        return;
+    const delta = event.key === 'ArrowLeft' ? -1 : 1;
+    if ($(delta < 0 ? 'previous' : 'next').disabled) return;
+    event.preventDefault();
+    stepPage(delta);
+});
 $('page-select').onchange = () => changePage($('page-select').value);
 async function changeSelection(op, fields) {
     if (app.editing || app.saving || app.selectionBusy) return;

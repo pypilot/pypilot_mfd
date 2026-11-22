@@ -84,6 +84,7 @@ with tempfile.TemporaryDirectory(prefix='mfd-web-check.') as directory, contextl
         control = connect()
         initial = receive(control,lambda msg:'backlight' in msg)
         assert initial['magic'] == '3A61CF00'
+        assert initial['color_scheme'] == 'dark' and 'contrast' not in initial
         assert initial['output_signalk_sources'] == ['wireless']
         info = receive(control,lambda msg:'ip_address' in msg)
         assert info['ip_address'] == '127.0.0.1'
@@ -115,18 +116,18 @@ with tempfile.TemporaryDirectory(prefix='mfd-web-check.') as directory, contextl
         control.ping('test')
         control.send_frame(websocket.ABNF.create_frame('7}',websocket.ABNF.OPCODE_CONT,fin=1))
         receive(control,lambda msg:msg.get('backlight')==7)
-        control.send(json.dumps({'command':'set contrast 27'}))
-        receive(control,lambda msg:msg.get('contrast')==27)
+        control.send(json.dumps({'command':'set color_scheme day'}))
+        receive(control,lambda msg:msg.get('color_scheme')=='day')
         print('PASS WebSocket snapshots, live data, shared settings/commands, persistence and fragmented messages',flush=True)
 
         # A partial HTTP header must not block other requests or UI/console work.
         slow = stack.enter_context(socket.create_connection(('127.0.0.1',port),timeout=3))
         slow.sendall(b'GET / HTTP/1.1\r\nHost: local')
         assert request('/styles.css')[0] == 200
-        process.stdin.write(b'set contrast 28\n');process.stdin.flush()
+        process.stdin.write(b'set color_scheme sky\n');process.stdin.flush()
         time.sleep(.3)
         restarted = connect()
-        assert receive(restarted,lambda msg:'contrast' in msg)['contrast']==28
+        assert receive(restarted,lambda msg:'color_scheme' in msg)['color_scheme']=='sky'
         for _ in range(12):
             ws = connect('/ws_data');receive(ws,lambda msg:'GPS Speed' in msg);ws.close()
         oversized = connect()
@@ -151,7 +152,7 @@ with tempfile.TemporaryDirectory(prefix='mfd-web-check.') as directory, contextl
         process.stdin.close()
     # Restart without a listener and verify saved web changes survived.
     result = subprocess.run([binary,'--no-sound','--no-mdns','--no-web','--run-for','.3',
-        '--data-dir',str(state)],input='get backlight\nget contrast\n',text=True,capture_output=True,timeout=5)
-    assert result.returncode == 0 and '\n8\n' in result.stdout and '\n28\n' in result.stdout
+        '--data-dir',str(state)],input='get backlight\nget color_scheme\n',text=True,capture_output=True,timeout=5)
+    assert result.returncode == 0 and '\n8\n' in result.stdout and '\nsky\n' in result.stdout
     assert 'Web server listening' not in result.stderr
     print('PASS saved settings after restart and --no-web',flush=True)
