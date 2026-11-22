@@ -111,11 +111,18 @@ with tempfile.TemporaryDirectory(prefix="pypilot-linux-check.") as directory:
     print("PASS piped NMEA: real parser/rendering, dated GPS input and checksum rejection")
 
     unknown = sentence("GPXYZ,unknown,type")
-    result = run(root / "forward", data="set output_usb_host_sources usb_device\n" + unknown + "usb_host\n")
+    result = run(root / "forward", data="set output_usb_host_sources usb_device\n" + unknown)
     require(unknown.strip() not in result.stdout and "Rejected NMEA" not in result.stderr,
             "Unknown valid NMEA was rejected or echoed to its origin")
-    require("USB host hardware is not available" in result.stdout, "Linux USB stub was bypassed")
-    print("PASS serial routing: unknown sentences accepted, origin excluded, USB remains stubbed")
+    print("PASS serial routing: unknown sentences accepted and origin excluded")
+
+    removed = ['scan_wifi', 'cpu', 'mem', 'net', 'reboot', 'rs422', 'usb_host']
+    result = run(root / "commands", data="help\n" + "\n".join(removed) + "\nquit\n")
+    commands = {line.split(" -- ", 1)[0] for line in result.stdout.splitlines() if " -- " in line}
+    require(not commands.intersection(removed) and 'quit' in commands, "Linux command list includes hardware-only commands")
+    require(result.stdout.count("command not found, try 'help'") == len(removed),
+            "A removed Linux command still executes")
+    print("PASS Linux command list: hardware-only commands removed; quit retained")
 
     # Keep stdin open with half a line; rendering and the exit timer must continue.
     with subprocess.Popen([binary, "--rgb", "--headless", "--no-sound", "--no-network", "--no-web", "--run-for", ".35",

@@ -200,10 +200,6 @@ static void net()
     }
 }
 
-#else
-static void cpu_usage() { printf("Native Linux process, simulated ESP32-S3, 8 MiB flash\n"); }
-static void mem() { printf("Memory is managed by Linux; no ESP heap regions\n"); }
-static void net() { printf("Networking is not enabled in the Linux client\n"); }
 #endif
 
 static void uptime()
@@ -500,7 +496,9 @@ struct command {
 static void help();
 static bool help_exec(arg_list &args);
 static const command commands[] = {
+#ifndef __linux__
     {"cpu",    "print cpu info",               cpu_usage,         NULL, NULL},
+#endif
 #ifdef CONFIG_IDF_TARGET_ESP32S3
     {"display_auto", "automatically enable relevant display pages", display_auto, NULL, NULL},
     {"dashboard", "list/select, disable, restore or delete dashboard pages", NULL, dashboard_exec, dashboard_completion},
@@ -508,21 +506,22 @@ static const command commands[] = {
     {"get", "show value of setting",           NULL, get_exec, get_completion},
     {"help",   "print help (help COMMAND for details)", NULL, help_exec, NULL},
     {"list", "list settings",                  settings_list,     NULL, NULL},
+#ifndef __linux__
     {"mem",    "print memory info",            mem,               NULL, NULL},
     {"net",    "print network info",           net,               NULL, NULL},
+#endif
 #ifdef __linux__
     {"quit", "exit the Linux client",         linux_request_quit, NULL, NULL},
-    {"reboot", "exit the Linux client",       linux_request_quit, NULL, NULL},
 #else
     {"reboot", "reboot device",                abort,             NULL, NULL},
-#endif
     {"scan_wifi", "scan wireless networks",    wireless_scan,     NULL, NULL},
+#endif
     {"set", "set a setting",                   NULL, set_exec, set_completion},
     {"settings_reset", "reset settings",       settings_reset,    NULL, NULL},
     {"transmitters", "configure transmitters", NULL, transmitters_exec,
          transmitters_completion},
     {"uptime",    "how long since booted",     uptime,            NULL, NULL},
-#ifdef CONFIG_IDF_TARGET_ESP32S3
+#if defined(CONFIG_IDF_TARGET_ESP32S3) && !defined(__linux__)
     {"rs422", "RS422 UART status", []() { printf("RS422 1: %s\nRS422 2: %s\n", rs422_serial_status(0).c_str(), rs422_serial_status(1).c_str()); }, NULL, NULL},
     {"usb_host", "USB host serial status", []() { printf("%s\n", usb_host_serial_status().c_str()); }, NULL, NULL},
 #endif
