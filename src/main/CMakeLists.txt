@@ -9,6 +9,35 @@ idf_component_register(SRCS "accel.cpp" "ais.cpp" "alarm.cpp" "buzzer.cpp" "disp
 	INCLUDE_DIRS "." "../../linenoise"  REQUIRES arduino nvs_flash esp_http_server esp_lcd esp_psram app_update usb
 )
 
+# Font conversion runs on the build host; the IDF virtualenv need not contain
+# Pillow/fontTools if the system Python already provides them.
+set(MFD_FONT_PYTHON "" CACHE FILEPATH "Python with Pillow and fontTools for font generation")
+if(NOT MFD_FONT_PYTHON)
+    foreach(candidate "${PYTHON}" "/usr/bin/python3" "/usr/local/bin/python3")
+        if(EXISTS "${candidate}")
+            execute_process(COMMAND "${candidate}" -c "import PIL, fontTools"
+                RESULT_VARIABLE font_python_status OUTPUT_QUIET ERROR_QUIET)
+            if(font_python_status EQUAL 0)
+                set(MFD_FONT_PYTHON "${candidate}")
+                break()
+            endif()
+        endif()
+    endforeach()
+endif()
+if(NOT MFD_FONT_PYTHON)
+    message(FATAL_ERROR "Font generation needs Pillow and fontTools; set MFD_FONT_PYTHON to a Python that provides them")
+endif()
+set(FONT_HEADER "${CMAKE_CURRENT_SOURCE_DIR}/fonts.h")
+add_custom_command(OUTPUT "${FONT_HEADER}"
+    COMMAND "${MFD_FONT_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/../generate_font.py"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../font.ttf" --output "${FONT_HEADER}"
+    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/../generate_font.py"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../font.ttf" "${CMAKE_CURRENT_SOURCE_DIR}/font_config.h"
+    VERBATIM)
+add_custom_target(mfd_fonts DEPENDS "${FONT_HEADER}")
+add_dependencies(${COMPONENT_LIB} mfd_fonts)
+target_sources(${COMPONENT_LIB} PRIVATE "font_storage.cpp")
+
 # Opt-in test firmware; leave the normal build and its renderer defaults alone.
 # The timing/workload sources are also linked by the Linux graphics tests.
 option(MFD_GRAPHICS_BENCHMARK "Run graphics benchmarks instead of the MFD application" OFF)

@@ -17,7 +17,7 @@ CXXFLAGS += -std=c++20 -Wall -Wextra -Wno-unused-parameter -Wno-sign-compare -MM
 CFLAGS ?= -O2 -g
 CFLAGS += -MMD -MP
 CPPFLAGS += $(shell $(PKG_CONFIG) --cflags libcurl)
-LDLIBS += -lglut -lGL -pthread $(shell $(PKG_CONFIG) --libs libcurl)
+LDLIBS += -lglut -lGL -pthread -lz $(shell $(PKG_CONFIG) --libs libcurl)
 
 # Sound is optional at build time as well as at runtime.
 AUDIO ?= $(shell $(PKG_CONFIG) --exists sdl2 && echo 1 || echo 0)
@@ -33,7 +33,7 @@ CPPFLAGS += -DLINUX_MDNS_AVAHI $(shell $(PKG_CONFIG) --cflags avahi-client)
 LDLIBS += $(shell $(PKG_CONFIG) --libs avahi-client)
 endif
 
-SHARED := main draw hardware display display_fields menu keys settings history alarm ais utils sensors nmea route_nmea serial serial_nmea rs422_serial usb_serial_protocol usb_host_serial pypilot_client signalk_protocol zeroconf web_app web_dashboard web_dashboard_ais dashboard_layout dashboard_display
+SHARED := main draw font_storage hardware display display_fields menu keys settings history alarm ais utils sensors nmea route_nmea serial serial_nmea rs422_serial usb_serial_protocol usb_host_serial pypilot_client signalk_protocol zeroconf web_app web_dashboard web_dashboard_ais dashboard_layout dashboard_display
 HOST := main platform storage console audio extio services zeroconf signalk web
 OBJECTS := $(addprefix build/shared/,$(addsuffix .o,$(SHARED))) \
            $(addprefix build/linux/,$(addsuffix .o,$(HOST))) build/linenoise.o
@@ -70,12 +70,10 @@ build/linenoise.o: ../../linenoise/linenoise.c
 	@mkdir -p $(@D)
 	$(CCACHE) $(CC) $(CFLAGS) -Dtcsetattr=linux_console_tcsetattr -c $< -o $@
 
-../main/fonts.h: ../generate_font.py ../font.ttf
-	@set -e; trap 'rm -f "$@.tmp"' 0; \
-	    $(PYTHON) ../generate_font.py ../font.ttf > "$@.tmp"; \
-	    mv "$@.tmp" "$@"
+../main/fonts.h: ../generate_font.py ../font.ttf ../main/font_config.h
+	$(PYTHON) ../generate_font.py ../font.ttf --output $@
 
-build/shared/draw.o: ../main/fonts.h
+build/shared/font_storage.o: ../main/fonts.h
 
 WEB_ASSETS := $(sort $(wildcard ../data/*.html ../data/*.js ../data/*.css ../data/*.json) ../data/favicon.ico)
 # Directory changes also invalidate the bundle when an asset is removed.
@@ -94,7 +92,7 @@ build/shared/dashboard_layout.o: build/dashboard_builtin_data.h
 # Debian/Ubuntu. Run as: sudo make install-deps (or sudo make -C linux install-deps).
 install-deps:
 	apt-get update
-	apt-get install -y build-essential pkg-config ccache freeglut3-dev libgl1-mesa-dev libglu1-mesa-dev libboost-dev libcurl4-openssl-dev libsdl2-dev libavahi-client-dev avahi-daemon python3 python3-pil python3-websocket nodejs
+	apt-get install -y build-essential pkg-config ccache freeglut3-dev libgl1-mesa-dev libglu1-mesa-dev libboost-dev libcurl4-openssl-dev libsdl2-dev libavahi-client-dev avahi-daemon zlib1g-dev python3 python3-pil python3-fonttools python3-numpy python3-shapely python3-websocket nodejs
 
 check: pypilot_mfd ../tests/testdisplaypages ../tests/testmenu build/check_storage build/check_atomic_file
 	./build/check_storage

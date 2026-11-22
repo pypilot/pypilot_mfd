@@ -55,8 +55,8 @@ void draw_observe_writes(draw_write_observer observer);
 void draw_triangle_fixed16_pass(int16_t x0,int16_t y0,int16_t x1,int16_t y1,int16_t x2,int16_t y2,unsigned passes);
 #endif
 bool draw_set_font(int &ht);
-// Also require the glyphs in text; large numeric-only fonts remain available
-// for numbers while words fall back to a font containing their letters.
+// Select a listed size containing the requested glyphs. The hybrid font
+// currently provides the same supported characters at every listed size.
 bool draw_set_font(int &ht, const std::string &text);
 int draw_text_width(const std::string &str);
 int draw_text_height(const std::string &str);
@@ -70,6 +70,8 @@ void draw_text_fp(float x,float y,const std::string &str);
 #ifdef MFD_THICK_LINE_BENCHMARK
 // Previous unrotated-RLE implementation, for like-for-like timing only.
 void draw_text_previous_fixed16(int16_t x,int16_t y,const std::string &str);
+// Benchmark cold glyph construction without changing display rotation.
+void draw_reset_glyph_cache();
 #endif
 void draw_color(color_e color);
 void draw_clear(bool display_on);

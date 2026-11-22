@@ -13,6 +13,26 @@
 // Benchmark-only baseline: the previous unrotated-RLE fractional renderer.
 // Keep its work/row filtering unchanged when comparing with the cached path.
 namespace draw_text_previous_detail {
+// The historical row-filtering algorithm still consumes unrotated RLE. Its
+// benchmark-only source cache now comes from the selected raster/vector font
+// loader, so all three drawing paths use the same glyph coverage.
+struct source_glyph { int w,h,size;std::vector<uint8_t> data; };
+static std::map<std::pair<int,unsigned char>,source_glyph> sources;
+static const source_glyph &source_for(int index,unsigned char code) {
+    const auto key=std::make_pair(index,code);
+    auto found=sources.find(key);
+    if(found!=sources.end())return found->second;
+    const auto &ch=fonts[index].font_data[code-FONT_MIN];
+    source_glyph g{ch.w,ch.h,0,{}};
+    const int area=ch.w*ch.h;
+    if(area) {
+        std::vector<uint8_t> pixels(area);
+        if(font_render_glyph(index,code,pixels.data(),pixels.size())) {
+            g.data.resize(area);g.size=encode_glyph_rle(pixels.data(),area,g.data.data());g.data.resize(g.size);
+        }
+    }
+    return sources.emplace(key,std::move(g)).first->second;
+}
 struct run { uint16_t length,value; }; // value is horizontal coverage * 16
 struct workspace {
     void *data=nullptr;size_t capacity=0;
@@ -26,10 +46,10 @@ struct workspace {
 };
 static workspace scratch;
 struct cursor {
-    const character &glyph;
+    const source_glyph &glyph;
     int offset=0,left=0;
     uint8_t shade=0;
-    explicit cursor(const character &g):glyph(g){}
+    explicit cursor(const source_glyph &g):glyph(g){}
     __attribute__((always_inline)) int take(int wanted,uint8_t &g) {
         if(!left) {
             if(offset>=glyph.size){g=0;return wanted;}
@@ -83,7 +103,7 @@ void renderer<RGB>::draw_text_fractional_previous(int x,int y,int fx,int fy,cons
         if(c<FONT_MIN || c>FONT_MAX)continue;
         const character &ch=fonts[cur_font].font_data[c-FONT_MIN];
         if(measure_x+ch.w>=0) {
-            max_width=std::max(max_width,ch.w);max_height=std::max(max_height,ch.h);
+            max_width=std::max(max_width,int(ch.w));max_height=std::max(max_height,int(ch.h));
         }
         measure_x+=ch.w;if(measure_x>=logical_width)break;
     }
@@ -115,7 +135,7 @@ void renderer<RGB>::draw_text_fractional_previous(int x,int y,int fx,int fy,cons
     int carry_height=0;
     for(unsigned char c:str) {
         if(c<FONT_MIN || c>FONT_MAX)continue;
-        const character &ch=fonts[cur_font].font_data[c-FONT_MIN];
+        const source_glyph &ch=source_for(cur_font,c);
         const int w=ch.w;
         if(!w)continue;
         if(x>=logical_width)return;

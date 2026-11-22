@@ -9,7 +9,7 @@
 #include "draw.h"
 #include <cstdio>
 
-// Shared Linux/ESP32 workload and timing code. No GLUT, files or heap required.
+// Shared Linux/ESP32 workload and timing code without GLUT or file dependencies.
 struct graphics_benchmark_job {
     void (*draw)(const void *, unsigned);
     const void *context;
@@ -23,6 +23,8 @@ struct graphics_benchmark_options {
 void graphics_benchmark_measure(const graphics_benchmark_job *jobs, unsigned methods,
                                 double *us, graphics_benchmark_options options={});
 const char *graphics_benchmark_clock_name();
+double graphics_benchmark_time_us();
+void graphics_benchmark_pause();
 
 struct benchmark_line { int x0,y0,x1,y1; };
 extern const char *const benchmark_line_names[6];

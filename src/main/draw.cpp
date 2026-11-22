@@ -30,7 +30,7 @@
 #include "extio.h"
 
 
-#include "fonts.h"
+#include "font_storage.h"
 
 
 #define GRAYS 8 // 8 shades for each color
@@ -907,7 +907,7 @@ bool draw_set_font(int &ht, const std::string &text)
 struct rglyph_t {
     rglyph_t(int size, uint8_t *buf) : sz(size) {
         data = sp_malloc(size);
-        memcpy(data, buf, size);
+        if(data) memcpy(data, buf, size);
     }
     rglyph_t(const rglyph_t &) = delete;
     rglyph_t &operator=(const rglyph_t &) = delete;
@@ -919,64 +919,58 @@ struct rglyph_t {
 
 static std::map<std::pair<int, char>, rglyph_t> r_glyphs;
 static void clear_glyph_cache() { r_glyphs.clear(); }
+#ifdef MFD_THICK_LINE_BENCHMARK
+void draw_reset_glyph_cache() { clear_glyph_cache(); }
+#endif
 // Shared cold-path preparation. The integer renderer's scanline loop and
 // warm-cache lookup sequence are unchanged; fractional drawing reuses this
 // same rotated RLE data instead of maintaining another glyph cache.
-static void prepare_glyph(const std::pair<int,char> &pair,const character &ch,int w,int h)
+static int encode_glyph_rle(const uint8_t *buf,int area,uint8_t *rbuf)
 {
-    // data is in original rotation, re-encode with correct rotation
-    uint8_t *buf = sp_malloc(w*h+1);
-
-    int i=0;
-    int bx = 0, by = 0;
-    while(i<ch.size) {
-        int v = ch.data[i++];
-        int g = v&(GRAYS-1), cnt;
-	    if(ch.h < 11) // flatten to monochrome for small font
-	      g = g>2 ? GRAYS-1 : 0;
-        if(v & 0x80) // extended
-            cnt = (ch.data[i++]+1)*16 + ((v&0x78)>>3);
-        else
-            cnt = (v>>3)+1;
-        int cx, cy;
-        for(int j=0; j<cnt; j++) {
-            switch(rotation) {
-            case 3: cx = by, cy = h-1-bx;     break;
-            case 2: cx = w-1-bx, cy = h-1-by; break;
-            case 1: cx = w-1-by, cy = bx;      break;
-            default: cx = bx, cy = by;         break;
-            }
-
-            buf[w*cy+cx] = g;
-            if(++bx >= ch.w) {
-                bx = 0;
-                by++;
-            }
-        }
+    int count=1,last=buf[0],size=0;
+    for(int i=1;i<=area;++i) {
+        if(i==area || buf[i]!=last || count==4096) {
+            if(count<=16)rbuf[size++]=last|((count-1)<<3);
+            else {rbuf[size++]=last|((count&15)<<3)|128;rbuf[size++]=(count>>4)-1;}
+            if(i<area)last=buf[i];
+            count=1;
+        } else ++count;
     }
-
-    // now the character is in a buffer, we need to re-compress it again
-    uint8_t *rbuf = sp_malloc(w*h);
-    int cnt = 1, last = buf[0];
-    int sz = 0;
-    buf[w*h] = 0xff; // force write on last byte
-    for(int i=1; i<=w*h; i++) {
-        if(buf[i] != last || cnt == 4096) {
-            if(cnt <= 16)
-                rbuf[sz++] = last | ((cnt-1)<<3);
-            else {
-                rbuf[sz++] = last | ((cnt&0xf)<<3) | 0x80;
-                rbuf[sz++] = (cnt >> 4) - 1;
-            }
-            last = buf[i];
-            cnt = 1;
-        } else
-            cnt++;
+    return size;
+}
+static bool prepare_glyph(const std::pair<int,char> &pair,const character &ch,int w,int h)
+{
+    const int area=w*h;
+    uint8_t *buf=sp_malloc(area);
+    if(!buf)return false;
+    uint8_t *source=rotation?sp_malloc(area):buf;
+    if(!source || !font_render_glyph(pair.first,pair.second,source,area)) {
+        if(source!=buf)free(source);
+        free(buf);return false;
     }
-
+    switch(rotation) {
+    case 1:
+        for(int y=0;y<ch.h;++y)for(int x=0;x<ch.w;++x)buf[x*w+w-1-y]=source[y*ch.w+x];
+        break;
+    case 2:
+        for(int i=0;i<area;++i)buf[area-1-i]=source[i];
+        break;
+    case 3:
+        for(int y=0;y<ch.h;++y)for(int x=0;x<ch.w;++x)buf[(h-1-x)*w+y]=source[y*ch.w+x];
+        break;
+    default:
+        if(source!=buf)memcpy(buf,source,area);
+        break;
+    }
+    if(source!=buf)free(source);
+    uint8_t *rbuf=sp_malloc(area);
+    if(!rbuf){free(buf);return false;}
+    const int size=encode_glyph_rle(buf,area,rbuf);
     free(buf);
-    r_glyphs.emplace(pair, rglyph_t(sz, rbuf));
-    free(rbuf);
+    rglyph_t glyph(size,rbuf);free(rbuf);
+    if(!glyph.data)return false;
+    r_glyphs.emplace(pair,std::move(glyph));
+    return true;
 }
 
 // Choose clipping once per glyph. Normal text keeps the original scanline loop.
@@ -1042,7 +1036,7 @@ int renderer<RGB>::render_glyph(char c, int x, int y)
     
     const character &ch = fonts[cur_font].font_data[c-FONT_MIN];
 
-    if (!ch.w || !ch.h || !ch.size) return ch.w;
+    if (!ch.w || !ch.h) return ch.w;
     int w = ch.w, h = ch.h;
     if(rotation == 1 || rotation == 3) {
         int t = w;
@@ -1070,7 +1064,7 @@ int renderer<RGB>::render_glyph(char c, int x, int y)
 
     std::pair pair = std::make_pair(cur_font, c);
     if(r_glyphs.find(pair) == r_glyphs.end()) {
-        prepare_glyph(pair,ch,w,h);
+        if(!prepare_glyph(pair,ch,w,h))return ch.w;
     }
 
     rglyph_t &rg = r_glyphs.at(pair);

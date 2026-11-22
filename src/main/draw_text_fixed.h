@@ -43,12 +43,12 @@ struct row {
         else runs[count++]={uint16_t(length),uint16_t(value)};
     }
 };
-static const rglyph_t &cached_glyph(char c,const character &ch,int w,int h) {
+static const rglyph_t *cached_glyph(char c,const character &ch,int w,int h) {
     const auto key=std::make_pair(cur_font,c);
     const auto found=r_glyphs.find(key);
-    if(found!=r_glyphs.end())return found->second;
-    prepare_glyph(key,ch,w,h);
-    return r_glyphs.at(key);
+    if(found!=r_glyphs.end())return &found->second;
+    if(!prepare_glyph(key,ch,w,h))return nullptr;
+    return &r_glyphs.at(key);
 }
 static void read_row(row &out,int first_x,int last_x,int fx,int y) {
     out.count=0;
@@ -102,7 +102,7 @@ void renderer<RGB>::draw_text_fixed16(int16_t x,int16_t y,const std::string &str
         if(c<FONT_MIN || c>FONT_MAX)continue;
         const auto &ch=fonts[cur_font].font_data[c-FONT_MIN];
         if(logical_x>=logical_width)break;
-        if(ch.w && ch.h && ch.size && logical_x+ch.w>=0) {
+        if(ch.w && ch.h && logical_x+ch.w>=0) {
             const int w=quarter?ch.h:ch.w,h=quarter?ch.w:ch.h;
             int gx=bx,gy=by;
             switch(rotation) {
@@ -112,10 +112,11 @@ void renderer<RGB>::draw_text_fixed16(int16_t x,int16_t y,const std::string &str
             default:gx+=advance;break;
             }
             if(gx<width && gy<height && gx+w+(fx!=0)>0 && gy+h+(fy!=0)>0) {
-                const auto &cached=cached_glyph(char(c),ch,w,h);
-                glyphs.push_back({cached.data,cached.sz,gx,gy,w,h});
-                min_x=std::min(min_x,gx);max_x=std::max(max_x,gx+w-1);
-                min_y=std::min(min_y,gy);max_y=std::max(max_y,gy+h-1);
+                if(const auto *cached=cached_glyph(char(c),ch,w,h)) {
+                    glyphs.push_back({cached->data,cached->sz,gx,gy,w,h});
+                    min_x=std::min(min_x,gx);max_x=std::max(max_x,gx+w-1);
+                    min_y=std::min(min_y,gy);max_y=std::max(max_y,gy+h-1);
+                }
             }
         }
         advance+=ch.w;logical_x+=ch.w;

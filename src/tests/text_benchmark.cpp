@@ -68,3 +68,34 @@ void graphics_text_benchmark(FILE *out,graphics_benchmark_options options,int ro
         fprintf(out,"%d,%d,%d,%d,%.3f,%.3f,%.3f,%.3f\n",font,tw,th,rotation,us[0],us[1],us[2],us[3]);fflush(out);
     }
 }
+
+void graphics_text_cache_benchmark(FILE *out,graphics_benchmark_options options,int rotation,const std::string &text,int requested_font)
+{
+    draw_setup(rotation);
+    const int w=rotation%2?hardware.height:hardware.width,h=rotation%2?hardware.width:hardware.height;
+    const int sizes[]={8,10,12,14,24,42,82,134,200,340};
+    fprintf(out,"font,width,height,rotation,cold_integer_us,warm_integer_us,warm_fractional_us\n");
+    for(int i=0;i<(requested_font?1:int(sizeof sizes/sizeof *sizes));++i) {
+        int font=requested_font?requested_font:sizes[i];
+        if(!draw_set_font(font,text))continue;
+        const int tw=draw_text_width(text),th=draw_text_height(text);
+        if(!tw || !th || tw+10>w || th+10>h)continue;
+        text_case scene{};scene.text=&text;
+        for(int p=0;p<64;++p)scene.positions[p]={4.3125f,4.4375f,4,4,69,71};
+        double cold[5];const unsigned count=options.iterations?options.iterations:64;
+        for(int trial=0;trial<5;++trial) {
+            double elapsed=0;draw_clear(true);draw_color(WHITE);
+            for(unsigned n=0;n<count;++n) {
+                draw_reset_glyph_cache();
+                if(!(n%16))graphics_benchmark_pause();
+                const double start=graphics_benchmark_time_us();integer_draw(&scene,n);
+                elapsed+=graphics_benchmark_time_us()-start;
+            }
+            cold[trial]=elapsed/count;
+        }
+        std::sort(cold,cold+5);
+        const graphics_benchmark_job jobs[]={{integer_draw,&scene,64},{fixed_draw,&scene,64}};
+        double warm[2];graphics_benchmark_measure(jobs,2,warm,options);
+        fprintf(out,"%d,%d,%d,%d,%.3f,%.3f,%.3f\n",font,tw,th,rotation,cold[2],warm[0],warm[1]);fflush(out);
+    }
+}

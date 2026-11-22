@@ -15,7 +15,7 @@
 #include "freertos/task.h"
 #endif
 
-static double now_us()
+double graphics_benchmark_time_us()
 {
 #ifdef __linux__
     timespec t{}; clock_gettime(CLOCK_THREAD_CPUTIME_ID,&t);
@@ -32,7 +32,7 @@ const char *graphics_benchmark_clock_name()
     return "ESP elapsed time (includes interrupts/preemption)";
 #endif
 }
-static void between_batches()
+void graphics_benchmark_pause()
 {
 #ifndef __linux__
     // Let the idle task service the watchdog; excluded from each timed batch.
@@ -41,9 +41,9 @@ static void between_batches()
 }
 static double timed(graphics_benchmark_job job,unsigned count)
 {
-    const double start=now_us();
+    const double start=graphics_benchmark_time_us();
     for (unsigned i=0; i<count; ++i) job.draw(job.context,i);
-    return now_us()-start;
+    return graphics_benchmark_time_us()-start;
 }
 void graphics_benchmark_measure(const graphics_benchmark_job *jobs,unsigned methods,
                                 double *us,graphics_benchmark_options options)
@@ -56,7 +56,7 @@ void graphics_benchmark_measure(const graphics_benchmark_job *jobs,unsigned meth
         draw_clear(true); draw_color(WHITE); jobs[m].draw(jobs[m].context,0);
         if (!options.iterations) {
             for (;;) {
-                between_batches();
+                graphics_benchmark_pause();
                 if (timed(jobs[m],n)>=options.batch_us || n>=(1u<<22)) break;
                 n*=2;
             }
@@ -66,7 +66,7 @@ void graphics_benchmark_measure(const graphics_benchmark_job *jobs,unsigned meth
     for (unsigned trial=0; trial<5; ++trial) for (unsigned order=0; order<methods; ++order) {
         const unsigned m=(trial+order)%methods;
         draw_clear(true); draw_color(WHITE); jobs[m].draw(jobs[m].context,0);
-        between_batches();
+        graphics_benchmark_pause();
         samples[m][trial]=timed(jobs[m],repetitions[m])/repetitions[m];
     }
     for (unsigned m=0; m<methods; ++m) {

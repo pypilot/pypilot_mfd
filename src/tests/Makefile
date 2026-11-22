@@ -12,10 +12,11 @@ CPPFLAGS += -I../main -DCONFIG_IDF_TARGET_ESP32S3
 CXXFLAGS ?= -O2 -g
 CXXFLAGS += -std=c++17 -Wall -Wextra -Wno-unused-parameter -Wno-sign-compare -MMD -MP
 
-PROGRAMS := testjson testdraw testthicklines testsubpixel testtriangle testtext testhistory testsettings testtokenizer testhardware testextio testjlx testusbserial testusbhost testpypilot testsignalk testoutputrouting testrs422 testais testroute testdisplaypages testmenu
+PROGRAMS := testjson testdraw testthicklines testsubpixel testtriangle testtext testfonts testhistory testsettings testtokenizer testhardware testextio testjlx testusbserial testusbhost testpypilot testsignalk testoutputrouting testrs422 testais testroute testdisplaypages testmenu
 COMMON := ../main
+LDLIBS += -lz
 
-.PHONY: all check check-hardware check-full clean testdisplaypages testmenu linux-tests testthicklines testsubpixel testtriangle testtext
+.PHONY: all check check-hardware check-full clean testdisplaypages testmenu linux-tests testthicklines testsubpixel testtriangle testtext testfonts
 all: $(PROGRAMS)
 
 testdisplaypages testmenu: linux-tests
@@ -26,20 +27,20 @@ linux-tests:
 testjson: testjson.o
 	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -o $@
 
-testdraw: testdraw.o draw.o hardware.o
+testdraw: testdraw.o draw.o font_storage.o hardware.o
 	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -lGL -lGLU -lglut -o $@
 
 # Match the current IDF size optimization, without changing the Linux app's -O0.
 # Separate objects also allow: make testthicklines THICKLINE_OPT=-O2
 THICKLINE_OPT ?= -Os
 THICKLINE_FLAGS = $(filter-out -O%,$(CXXFLAGS)) $(THICKLINE_OPT) -DMFD_THICK_LINE_BENCHMARK
-testthicklines: testthicklines$(THICKLINE_OPT).o graphics_benchmark$(THICKLINE_OPT).o thicklines_draw$(THICKLINE_OPT).o hardware.o
+testthicklines: testthicklines$(THICKLINE_OPT).o graphics_benchmark$(THICKLINE_OPT).o thicklines_draw$(THICKLINE_OPT).o font_storage$(THICKLINE_OPT).o hardware.o
 	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -lGL -lglut -o $@
 
 testthicklines$(THICKLINE_OPT).o: testthicklines.cpp
 	$(CCACHE) $(CXX) $(CPPFLAGS) $(THICKLINE_FLAGS) -c $< -o $@
 
-thicklines_draw$(THICKLINE_OPT).o: $(COMMON)/draw.cpp $(COMMON)/fonts.h
+thicklines_draw$(THICKLINE_OPT).o: $(COMMON)/draw.cpp
 	$(CCACHE) $(CXX) $(CPPFLAGS) $(THICKLINE_FLAGS) -c $< -o $@
 
 graphics_benchmark$(THICKLINE_OPT).o: graphics_benchmark.cpp
@@ -48,26 +49,26 @@ graphics_benchmark$(THICKLINE_OPT).o: graphics_benchmark.cpp
 testsubpixel$(THICKLINE_OPT).o: testsubpixel.cpp
 	$(CCACHE) $(CXX) $(CPPFLAGS) $(THICKLINE_FLAGS) -c $< -o $@
 
-testsubpixel: testsubpixel$(THICKLINE_OPT).o graphics_benchmark$(THICKLINE_OPT).o thicklines_draw$(THICKLINE_OPT).o hardware.o
+testsubpixel: testsubpixel$(THICKLINE_OPT).o graphics_benchmark$(THICKLINE_OPT).o thicklines_draw$(THICKLINE_OPT).o font_storage$(THICKLINE_OPT).o hardware.o
 	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -lGL -lglut -o $@
 
 text_benchmark$(THICKLINE_OPT).o: text_benchmark.cpp
 	$(CCACHE) $(CXX) $(CPPFLAGS) $(THICKLINE_FLAGS) -c $< -o $@
 
-testtext$(THICKLINE_OPT).o: testtext.cpp $(COMMON)/fonts.h
+testtext$(THICKLINE_OPT).o: testtext.cpp
 	$(CCACHE) $(CXX) $(CPPFLAGS) $(THICKLINE_FLAGS) -c $< -o $@
 
-testtext: testtext$(THICKLINE_OPT).o text_benchmark$(THICKLINE_OPT).o graphics_benchmark$(THICKLINE_OPT).o thicklines_draw$(THICKLINE_OPT).o hardware.o
+testtext: testtext$(THICKLINE_OPT).o text_benchmark$(THICKLINE_OPT).o graphics_benchmark$(THICKLINE_OPT).o thicklines_draw$(THICKLINE_OPT).o font_storage$(THICKLINE_OPT).o hardware.o
 	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -lGL -lglut -o $@
 
 # Write tracing is deliberately absent from the timing and production builds.
 testtriangle$(THICKLINE_OPT).o: testtriangle.cpp
 	$(CCACHE) $(CXX) $(CPPFLAGS) $(THICKLINE_FLAGS) -DMFD_TRIANGLE_AUDIT -c $< -o $@
 
-triangle_audit_draw$(THICKLINE_OPT).o: $(COMMON)/draw.cpp $(COMMON)/fonts.h
+triangle_audit_draw$(THICKLINE_OPT).o: $(COMMON)/draw.cpp
 	$(CCACHE) $(CXX) $(CPPFLAGS) $(THICKLINE_FLAGS) -DMFD_TRIANGLE_AUDIT -c $< -o $@
 
-testtriangle: testtriangle$(THICKLINE_OPT).o triangle_audit_draw$(THICKLINE_OPT).o hardware.o
+testtriangle: testtriangle$(THICKLINE_OPT).o triangle_audit_draw$(THICKLINE_OPT).o font_storage$(THICKLINE_OPT).o hardware.o
 	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -o $@
 
 testhistory: testhistory.o history.o
@@ -79,7 +80,7 @@ testsettings: testsettings.o settings.o usb_serial_protocol.o
 testtokenizer: testtokenizer.o
 	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -o $@
 
-testhardware: testhardware.o draw.o hardware.o
+testhardware: testhardware.o draw.o font_storage.o hardware.o
 	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -o $@
 
 testextio: testextio.o extio.o hardware.o
@@ -142,13 +143,23 @@ testhardware.o: hardware.cpp
 testextio.o: extio.cpp
 	$(CXX) $(CPPFLAGS) -Istubs $(CXXFLAGS) -c $< -o $@
 
-$(COMMON)/fonts.h: ../generate_font.py ../font.ttf
-	@set -e; trap 'rm -f "$@.tmp"' 0; \
-	    $(PYTHON) ../generate_font.py ../font.ttf > "$@.tmp"; \
-	    mv "$@.tmp" "$@"
+$(COMMON)/fonts.h: ../generate_font.py ../font.ttf $(COMMON)/font_config.h
+	$(PYTHON) ../generate_font.py ../font.ttf --output $@
 
-draw.o: $(COMMON)/draw.cpp $(COMMON)/fonts.h
+draw.o: $(COMMON)/draw.cpp
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -c $< -o $@
+
+font_storage.o: $(COMMON)/font_storage.cpp $(COMMON)/fonts.h
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -c $< -o $@
+
+font_storage$(THICKLINE_OPT).o: $(COMMON)/font_storage.cpp $(COMMON)/fonts.h
+	$(CCACHE) $(CXX) $(CPPFLAGS) $(THICKLINE_FLAGS) -c $< -o $@
+
+testfonts$(THICKLINE_OPT).o: testfonts.cpp
+	$(CCACHE) $(CXX) $(CPPFLAGS) $(THICKLINE_FLAGS) -c $< -o $@
+
+testfonts: testfonts$(THICKLINE_OPT).o font_storage$(THICKLINE_OPT).o
+	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -o $@
 
 hardware.o: $(COMMON)/hardware.cpp
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -c $< -o $@
@@ -181,6 +192,7 @@ check: all check-hardware
 	./testtriangle --rgb
 	./testtext --mono --check-only
 	./testtext --rgb --check-only
+	$(PYTHON) check_fonts.py
 	./testsettings
 	./testtokenizer
 	./testusbserial

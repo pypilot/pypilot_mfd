@@ -12,3 +12,4 @@
 // rotated with the orbit. Quarter-turn display rotation is still supported.
 void graphics_text_preview(float angle,bool fractional,int font_height,const std::string &text,int rotation=0);
 void graphics_text_benchmark(FILE *out,graphics_benchmark_options options={},int rotation=0,const std::string &text="12.3",int requested_font=0);
+void graphics_text_cache_benchmark(FILE *out,graphics_benchmark_options options={},int rotation=0,const std::string &text="12.3",int requested_font=0);

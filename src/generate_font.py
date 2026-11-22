@@ -7,151 +7,176 @@
 # License as published by the Free Software Foundation; either
 # version 3 of the License, or (at your option) any later version.
 
-import time, sys
+import argparse
+import re
+import struct
+import sys
+import tempfile
+import zlib
+from pathlib import Path
+from PIL import Image, ImageDraw, ImageFont
+from fontTools.ttLib import TTFont
 
-print("/* Copyright (C) 2026 Sean D'Epagnier <seandepagnier@gmail.com>\n *\n * This Program is free software; you can redistribute it and/or\n * modify it under the terms of the GNU General Public\n * License as published by the Free Software Foundation; either\n * version 3 of the License, or (at your option) any later version.\n */")
+COPYRIGHT = """/* Copyright (C) 2026 Sean D'Epagnier <seandepagnier@gmail.com>
+ *
+ * This Program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public
+ * License as published by the Free Software Foundation; either
+ * version 3 of the License, or (at your option) any later version.
+ */
+"""
+# Preserve the existing character repertoire (backslash was not included).
+CHARACTERS = [c for c in range(32, 127) if c != 92]
 
+def configuration(path):
+    text = re.sub(r'//[^\n]*', '', Path(path).read_text().replace('\\\n', ' '))
+    cutoff = int(re.search(r'^#define FONT_RASTER_MAX_SIZE\s+(\d+)\s*$', text, re.M)[1])
+    sizes = [int(v.strip()) for v in re.search(r'^#define MFD_FONT_SIZES\s+([\d, ]+)$', text, re.M)[1].split(',')]
+    if sizes != sorted(set(sizes)) or not sizes or sizes[0] <= 0 or sizes[-1] > 1024:
+        raise ValueError('MFD_FONT_SIZES must be increasing positive integers, at most 1024')
+    return cutoff, sizes
 
-try:
-    from PIL import Image
-    from PIL import ImageDraw
-    from PIL import ImageFont
-    from PIL import ImageChops
-    
-except Exception as e:
-    print('failed to load Pillow to create fonts:', e, file=sys.stderr)
-    sys.exit(1)
-
-if len(sys.argv) > 2:
-    sys.exit('usage: generate_font.py [font.ttf]')
-fontpath = sys.argv[1] if len(sys.argv) == 2 else 'font.ttf'
-
-def varname(size, c):
-    return 'character_' + str(size) + '_' + str(ord(c));
-
-total_bytes=0
-max_count=0
-def create_character(sz, c):
-    ifont = ImageFont.truetype(fontpath, sz)
-    left, top, right, bottom = ifont.getbbox(c)
-    size = right, bottom
-    image = Image.new('RGBA', size)
-    draw = ImageDraw.Draw(image)
-    draw.text((0, 0), c, font=ifont)
-
-    '''
-    if crop:
-        bg = Image.new(image.mode, image.size, image.getpixel((0, 0)))
-        diff = ImageChops.difference(image, bg)
-        bbox = diff.getbbox()
-        if bbox:
-            image = image.crop(bbox)
-    '''
-
-    sys.stdout.write('static const uint8_t ' + varname(sz, c) + '_data[] PROGMEM = {')
-    cnt = 20
-    data = list(image.getdata())
-    last = int(data[0][3]/32) # 3bpp
-    count = 1
-    cnt = 20
-    byte = 0;
-    def write_bytes():
-        global total_bytes, max_count
-        nonlocal count, cnt, byte
-        if count > max_count:
-            max_count = count
-        color = last
-        while count:
-            ourcnt = min(count, 4096)
-            # The final chunk of a long run may need short encoding.
-            if ourcnt <= 16:
-                sys.stdout.write(('0x%x'% (color | ((ourcnt-1)<<3)) + ', '))
-                total_bytes+=1
-                cnt+=1
-                byte+=1
-            else:
-                sys.stdout.write(('0x%x'% (color | ((ourcnt%16)<<3) | 0x80)) + ', ')
-                sys.stdout.write(('0x%x'% (ourcnt//16-1) + ', '))
-                cnt+=2
-                total_bytes+=2
-                byte+=2
-            count -= ourcnt
-        if cnt >= 10:
-            sys.stdout.write('\n    ')
-            cnt = 0
-                
-    
-    for i in range(1, len(data)):
-        v = int(data[i][3]/32)
-        if v == last:
-            count+=1
+def rle_encode(pixels):
+    result = bytearray()
+    i = 0
+    while i < len(pixels):
+        end = i + 1
+        while end < len(pixels) and pixels[end] == pixels[i] and end-i < 4096:
+            end += 1
+        count = end-i
+        if count <= 16:
+            result.append(pixels[i] | ((count-1) << 3))
         else:
-            write_bytes()
-            count = 1
-            last = v
-    write_bytes()
-    print('};\n')
+            result.extend((pixels[i] | ((count & 15) << 3) | 0x80, (count >> 4)-1))
+        i = end
+    return bytes(result)
 
-    return size[0], size[1], top, byte
+def deflate(data):
+    compressor = zlib.compressobj(9, zlib.DEFLATED, -15)
+    compressed = compressor.compress(data) + compressor.flush()
+    assert zlib.decompress(compressed, -15) == data
+    return compressed
 
+def bitmap(pillow_font, code):
+    left, top, width, height = pillow_font.getbbox(chr(code))
+    image = Image.new('RGBA', (width, height))
+    ImageDraw.Draw(image).text((0, 0), chr(code), font=pillow_font)
+    pixels = bytes(p[3] >> 5 for p in image.getdata())
+    # Exactly the policy already applied while building the runtime cache.
+    if height < 11:
+        pixels = bytes(7 if p > 2 else 0 for p in pixels)
+    return width, height, pixels
 
-# make work for °
-characters = 'abcdefghijklmnopqrstuvwxyz1234567890`~!@#$%^&*()-=_+,./<>?[]{}|;\':" ABCDEFGHIJKLMNOPQRSTUVWXYZ'
-big_characters = '1234567890.~- '
-#big_characters = characters
+def outlines(ttfont):
+    data = bytearray()
+    offsets = []
+    cmap = ttfont.getBestCmap()
+    for code in range(32, 127):
+        if code not in CHARACTERS:
+            offsets.append(65535)
+            continue
+        offsets.append(len(data))
+        coordinates, ends, flags = ttfont['glyf'][cmap[code]].getCoordinates(ttfont['glyf'])
+        xmin = min((x for x,y in coordinates), default=0)
+        ymin = min((y for x,y in coordinates), default=0)
+        data.extend(struct.pack('<hhHH', xmin, ymin, len(coordinates), len(ends)))
+        for x,y in coordinates:
+            xx, yy = int(x-xmin), int(y-ymin)
+            if xx != x-xmin or yy != y-ymin or not (0 <= xx < 4096 and 0 <= yy < 4096):
+                raise ValueError(f'Glyph {chr(code)!r} exceeds the 12-bit local font-unit format')
+            data.extend(((xx << 12) | yy).to_bytes(3, 'little'))
+        for first in range(0, len(flags), 8):
+            data.append(sum(int(bool(flags[i] & 1)) << (i-first) for i in range(first, min(first+8, len(flags)))))
+        for end in ends:
+            data.extend(struct.pack('<H', end))
+    if len(data) >= 65535:
+        raise ValueError('Outline data exceeds the 16-bit glyph offset table')
+    return data, offsets
 
-sizes = [8, 9, 10, 11, 12, 13, 14, 18]
+def emit_bytes(out, name, data):
+    out.write(f'static const uint8_t {name}[] = {{\n')
+    for i in range(0, len(data), 24):
+        out.write('    ' + ','.join(f'0x{v:02x}' for v in data[i:i+24]) + ',\n')
+    if not data:
+        out.write('    0,\n')
+    out.write('};\n')
 
-sizes += [21, 24, 30, 36, 42, 52, 66, 82, 108, 134, 162, 200, 260, 340]
-
-ords = list(map(ord, characters))
-
-minord = min(ords)
-maxord = max(ords)
-
-print('#define FONT_MIN ' + str(minord))
-print('#define FONT_MAX ' + str(maxord))
-print('#define FONT_COUNT ' + str(len(sizes)))
+def generate(font_path, config_path, output, cutoff_override=None):
+    cutoff, sizes = configuration(config_path)
+    if cutoff_override is not None:
+        cutoff = cutoff_override
+    ttfont = TTFont(font_path)
+    if 'glyf' not in ttfont:
+        raise ValueError('This converter requires TrueType quadratic outlines')
+    data, offsets = outlines(ttfont)
+    output.write(COPYRIGHT)
+    output.write('// Generated by generate_font.py; font_config.h controls raster sizes.\n')
+    output.write('#include "font_storage.h"\n')
+    output.write(f'static_assert(FONT_RASTER_MAX_SIZE == {cutoff}, "Regenerate fonts.h after changing FONT_RASTER_MAX_SIZE");\n')
+    output.write('static_assert(FONT_COUNT == '+str(len(sizes))+' && '+ ' && '.join(f'font_sizes[{i}]=={s}' for i,s in enumerate(sizes))+', "Regenerate fonts.h after changing MFD_FONT_SIZES");\n')
+    output.write('namespace {\n')
+    output.write(f'constexpr uint16_t outline_units_per_em={ttfont["head"].unitsPerEm};\n')
+    emit_bytes(output, 'outline_data', data)
+    output.write('static const uint16_t outline_offsets[] = {' + ','.join(map(str, offsets)) + '};\n')
+    raster_data = bytearray()
+    entries = []
+    for size in sizes:
+        pillow_font = ImageFont.truetype(font_path, size)
+        metrics = []
+        raster = []
+        for code in range(32, 127):
+            if code not in CHARACTERS:
+                metrics.append((0,0));raster.append((0,0,0));continue
+            left, top, width, height = pillow_font.getbbox(chr(code))
+            metrics.append((width,height))
+            if size <= cutoff:
+                w,h,pixels = bitmap(pillow_font, code)
+                rotated = bytes(pixels[(h-1-x)*w+y] for y in range(w) for x in range(h))
+                choices = []
+                for rotation, coverage in enumerate((pixels, rotated)):
+                    rle = rle_encode(coverage);compressed = deflate(rle)
+                    choices.append((len(compressed), len(rle), rotation, compressed))
+                n, rle_size, rotation, compressed = min(choices)
+                if n >= 32768 or rle_size >= 65536:
+                    raise ValueError('Raster glyph exceeds length fields')
+                raster.append((len(raster_data), n | (rotation << 15), rle_size))
+                raster_data.extend(compressed)
+        output.write(f'static const character metrics_{size}[] = {{\n')
+        for w,h in metrics:
+            output.write(f'    {{{w},{h}}},\n')
+        output.write('};\n')
+        if size <= cutoff:
+            output.write(f'static const raster_glyph raster_{size}[] = {{\n')
+            for offset, n, raw in raster:
+                output.write(f'    {{{offset},{n},{raw}}},\n')
+            output.write('};\n')
+        entries.append((size, pillow_font.getmetrics()[0], size <= cutoff))
+    emit_bytes(output, 'raster_data', raster_data)
+    output.write('}\nconst font fonts[FONT_COUNT] = {\n')
+    for size, baseline, raster in entries:
+        output.write(f'    {{{size},{baseline},metrics_{size},'+(f'raster_{size}' if raster else 'nullptr')+'},\n')
+    output.write('};\n')
+    print(f'Fonts: {len(data)} outline bytes + {len(raster_data)} DEFLATE raster bytes; raster cutoff {cutoff}; {len(sizes)} discrete sizes', file=sys.stderr)
 
 def main():
-    print('/* This file is generated by generate_font.py */')
-    
-    print('struct character {')
-    print('   int w, h, yoff, size;')
-    print('   const uint8_t *data;')
-    print('};\n')
-
-    print('struct font {')
-    print('   int h;')
-    print('   const character *font_data;')
-    print('};\n')
-
-    for sz in sizes:
-        data = {}
-        font_bytes = 0
-        this_characters = characters if sz < 180 else big_characters
-        for c in this_characters:
-            data[ord(c)] = create_character(sz, c);
-
-        print('\n')
-        print('static const character font_' + str(sz) + '[] PROGMEM = {')
-        for i in range(minord, maxord+1):
-            if i in data:
-                d = data[i]
-                font_bytes += d[3]
-                print('    { ' + str(d[0]) + ', ' + str(d[1]) + ', ' + str(d[2]) + ', ' + str(d[3]) + ', ' + varname(sz, '%c' % i) + '_data },')
-            else:
-                print('    { 0, 0, 0, 0, 0 },')
-        print('};\n')
-        sys.stderr.write('font ' + str(sz) + ' ' + str(font_bytes) + '\n')
-
-    print('static const font fonts[FONT_COUNT] PROGMEM = {')
-    for sz in sizes:
-        print('    {' + str(sz) + ', font_' + str(sz) + '},')
-    print('};\n')
-        
-    print('// total bytes ' + str(total_bytes))
-    print('// max count ' + str(max_count))
+    parser = argparse.ArgumentParser(description='Generate hybrid raster/quadratic font assets')
+    parser.add_argument('font', nargs='?', default='font.ttf')
+    parser.add_argument('--config', default=str(Path(__file__).resolve().parent/'main/font_config.h'))
+    parser.add_argument('--raster-max', type=int, help='Override cutoff for a separate test build')
+    parser.add_argument('--output', help='Write generated header atomically')
+    args = parser.parse_args()
+    if args.output:
+        path = Path(args.output);temporary = None
+        try:
+            with tempfile.NamedTemporaryFile(mode='w', dir=path.parent, prefix=path.name+'.', suffix='.tmp', delete=False) as out:
+                temporary = Path(out.name)
+                generate(args.font, args.config, out, args.raster_max)
+            temporary.replace(path)
+        finally:
+            if temporary is not None:
+                temporary.unlink(missing_ok=True)
+    else:
+        generate(args.font, args.config, sys.stdout, args.raster_max)
 
 if __name__ == '__main__':
     main()

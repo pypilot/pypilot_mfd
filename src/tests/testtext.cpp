@@ -20,8 +20,7 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
-#define PROGMEM
-#include "fonts.h" // independent host-side coverage oracle, not a rendering cache
+#include "font_storage.h"
 
 extern uint8_t *framebuffer;
 static std::vector<uint8_t> guarded,expected;
@@ -44,16 +43,12 @@ static mask source_mask(int requested,const std::string &text) {
     for(unsigned char c:text) {
         if(c<FONT_MIN||c>FONT_MAX)continue;
         const auto &ch=fonts[index].font_data[c-FONT_MIN];
-        int written=0;
-        for(int i=0;i<ch.size;) {
-            int v=ch.data[i++],g=v&7,n;
-            if(ch.h<11)g=g>2?7:0;
-            if(v&0x80){require(i<ch.size,"Truncated glyph run");n=(ch.data[i++]+1)*16+((v&0x78)>>3);}
-            else n=(v>>3)+1;
-            require(ch.w>0 && written+n<=ch.w*ch.h,"Font run exceeds bitmap dimensions");
-            for(int k=0;k<n;++k,++written)out.data[(written/ch.w)*out.w+x+written%ch.w]=uint8_t(g);
+        if(ch.w && ch.h) {
+            std::vector<uint8_t> glyph(ch.w*ch.h);
+            require(font_render_glyph(index,c,glyph.data(),glyph.size()),"Font source failed");
+            for(int y=0;y<ch.h;++y)
+                std::copy_n(glyph.data()+y*ch.w,ch.w,out.data.data()+y*out.w+x);
         }
-        if(ch.size)require(written==ch.w*ch.h,"Font run total is short");
         x+=ch.w;
     }
     return out;
@@ -206,7 +201,7 @@ static void disable_vsync() {
 }
 int main(int argc,char **argv) {
     try {
-        bool mono=false,benchmark=false,check_only=false,view=false,text_set=false,font_set=false;
+        bool mono=false,benchmark=false,cache_benchmark=false,check_only=false,view=false,text_set=false,font_set=false;
         std::string csv,image;float scale=0;graphics_benchmark_options options;
         for(int i=1;i<argc;++i) {
             const std::string arg=argv[i];auto next=[&](){require(++i<argc,"Missing argument");return argv[i];};
@@ -214,6 +209,7 @@ int main(int argc,char **argv) {
             else if(arg=="--font"){font_size=std::stoi(next());font_set=true;require(font_size>=8&&font_size<=340,"Font must be 8..340");}
             else if(arg=="--text"){sample=next();text_set=true;}
             else if(arg=="--benchmark")benchmark=true;
+            else if(arg=="--cache-benchmark")benchmark=cache_benchmark=true;
             else if(arg=="--csv"){csv=next();benchmark=true;}
             else if(arg=="--check-only")check_only=true;else if(arg=="--view")view=true;
             else if(arg=="--image")image=next();
@@ -226,7 +222,7 @@ int main(int argc,char **argv) {
             else if(arg=="--iterations"){int n=std::stoi(next());require(n>0,"Iterations must be positive");options.iterations=n;}
             else if(arg=="--help") {
                 std::cout<<"testtext [--rgb|--mono] [--font N] [--text TEXT] [--rotation 0..3]\n"
-                    "  [--benchmark] [--csv FILE] [--ms 5] [--iterations N] [--check-only]\n"
+                    "  [--benchmark|--cache-benchmark] [--csv FILE] [--ms 5] [--iterations N] [--check-only]\n"
                     "  [--view] [--image FILE.ppm] [--angle DEG] [--speed DEG/SEC] [--scale N] [--frames N]\n"
                     "Default: integer vs cached fractional text orbiting slowly. Benchmark defaults to 12.3 at several fitting sizes; --font selects one.\n";return 0;
             } else throw std::runtime_error("Unknown argument: "+arg);
@@ -236,9 +232,12 @@ int main(int argc,char **argv) {
         std::cout<<(mono?"Mono":"RGB332")<<' '<<hardware.width<<'x'<<hardware.height<<'\n';checks();
         if(!font_size)font_size=mono?18:42;
         if(benchmark) {
-            std::cout<<graphics_benchmark_clock_name()<<"; -Os by default; warm caches/workspace; no clear or display transfer. Text: "<<(text_set?sample:"12.3")<<'\n';
+            std::cout<<graphics_benchmark_clock_name()<<"; -Os by default; "
+                <<(cache_benchmark?"cold construction and warm drawing":"warm caches/workspace")
+                <<"; no clear or display transfer. Text: "<<(text_set?sample:"12.3")<<'\n';
             FILE *out=csv.empty()?stdout:fopen(csv.c_str(),"w");require(out,"Cannot open CSV");
-            graphics_text_benchmark(out,options,rotation,text_set?sample:"12.3",font_set?font_size:0);
+            if(cache_benchmark)graphics_text_cache_benchmark(out,options,rotation,text_set?sample:"12.3",font_set?font_size:0);
+            else graphics_text_benchmark(out,options,rotation,text_set?sample:"12.3",font_set?font_size:0);
             if(out!=stdout){require(!fclose(out),"Cannot finish CSV");std::cout<<"CSV: "<<csv<<'\n';}
         }
         if(!image.empty()) {

@@ -53,8 +53,10 @@ void graphics_benchmark_firmware()
     printf("Subpixel comparison:\n");
     graphics_subpixel_benchmark(stdout);
     printf("Moving text (12.3, warm glyph caches/workspace):\n");
-    for(int rotation=0;rotation<2;++rotation)
+    for(int rotation=0;rotation<2;++rotation) {
         graphics_text_benchmark(stdout,{},rotation);
+        graphics_text_cache_benchmark(stdout,{},rotation);
+    }
     printf("Benchmarks complete. Alternating shape/text previews every 30 seconds.\n");
     const int64_t start=esp_timer_get_time();
     for (;;) {

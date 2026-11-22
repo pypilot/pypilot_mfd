@@ -76,10 +76,55 @@ expander. Whole-chip erasure also erases hwinfo; read-only is an application
 write restriction, not protection against reflashing.
 
 All Linux test sources and their Makefile are in tests/. A C++17 compiler,
-OpenGL/GLU/GLUT development libraries, Python 3 and Pillow are needed to build
+OpenGL/GLU/GLUT and zlib development libraries, Python 3, Pillow and fontTools are needed to build
 every program. Graphics tests generate main/fonts.h from generate_font.py and
 font.ttf when needed. Supply font.ttf locally (it is not tracked). This font
 header is also used by the firmware; clean keeps it.
+
+Fonts use hybrid storage controlled by main/font_config.h:
+
+    #define FONT_RASTER_MAX_SIZE 14
+
+Listed font sizes at or below this cutoff use lossless RLE plus raw DEFLATE,
+with each glyph stored in the smaller of its normal and quarter-turn
+orientations. Larger sizes use one common set of quadratic outlines from
+font.ttf. Change the cutoff to 18, for example, and run make or idf.py build;
+both rebuild the generated header automatically. FONT_RASTER_MAX_SIZE must be
+an integer, and MFD_FONT_SIZES is the fixed list of cacheable sizes. All
+supported characters are available at every listed size, including the large
+sizes that previously contained only numbers.
+
+The outlines use exact 12-bit local font-unit coordinates and on/off-curve
+flags. The host generator retains Pillow's per-size widths, heights and
+baselines so layout measurements remain stable. Vector glyphs are unhinted:
+their pixels can differ from the old hinted bitmaps above the raster cutoff.
+The existing h<11 monochrome policy is preserved for both sources.
+
+main/font_storage.cpp builds 0..7 coverage only on a cache miss. It flattens
+quadratics at the requested size, fills the complete contour set using
+nonzero winding, and antialiases with sixteen vertical samples plus analytic
+horizontal coverage. Whole spans use row difference arrays. Holes are
+preserved and no internal triangle edges are shaded. Scratch memory scales
+with edge count and row width, not a supersampled glyph image. The existing
+rotated RLE cache and integer/fractional scanline drawing are retained.
+
+ESP32-S3 raster decompression uses the ROM miniz decoder, with its workspace
+allocated off the task stack. Linux uses zlib. The IDF build selects a host
+Python with Pillow/fontTools; MFD_FONT_PYTHON can explicitly select one.
+
+    make -C tests testfonts testtext
+    python3 tests/check_fonts.py
+    tests/testtext --rgb --cache-benchmark --font 42 --rotation 0
+    tests/testtext --mono --cache-benchmark --font 42 --rotation 1
+
+check_fonts.py additionally needs numpy and shapely for its independent
+polygon-area reference. It checks all raster glyphs against Pillow, all
+metrics and buffer bounds, and representative vector glyphs against geometric
+pixel coverage. Linux install-deps includes these dependencies. The cache
+benchmark reports cold string construction and warm integer/fractional draws;
+cache clearing is excluded. Cold construction is the one-time cost for each
+new glyph/size/rotation, not the cost paid on every frame. The optional ESP32
+graphics benchmark runs this workload too.
 
     make -C tests all          # build all Linux test programs
     make -C tests check        # run the noninteractive tests (quick history suite)
@@ -260,7 +305,9 @@ needed, with no allocation for warmed draws of the same or smaller size.
 The integer scanline loop is unchanged; its existing cold-cache preparation
 is factored out so either renderer can prepare missing glyphs. The previous
 fractional implementation remains in draw_text_previous.h, compiled only into
-graphics benchmarks, not the normal application.
+graphics benchmarks, not the normal application. Its unrotated RLE input now
+comes from a benchmark-only cache of the hybrid loader's coverage, so all
+methods compare the same glyphs. It does not embed the old bitmap font set.
 
     make -C tests testtext
     tests/testtext --rgb
