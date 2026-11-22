@@ -31,7 +31,7 @@ function sourcesForOutput(name) {
 }
 function addOutputSources(values, outputs) {
     for (const name of outputs) {
-        if (!gei(name)) continue;
+        if (!gei(name) || !gei(name + '_sources')) continue;
         values[name + '_sources'] = sourcesForOutput(name).filter(source => gei(name + '_' + source).checked);
     }
 }

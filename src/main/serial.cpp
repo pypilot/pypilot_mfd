@@ -596,12 +596,11 @@ bool serial_port_write(const char *buf, SerialNmeaPort destination) {
     return true;
 }
 #else
-#ifdef CONFIG_IDF_TARGET_ESP32S3
 static linenoiseState *active_console;
-#endif
 static ssize_t linenoise_read(int fd, void* inb, size_t len) {
 #ifdef CONFIG_IDF_TARGET_ESP32S3
     static UsbNmeaFramer framer;
+#endif
     static bool receiving_nmea;
     size_t received = 0;
     // Consume NMEA before the line editor: its character echo would send an
@@ -612,16 +611,16 @@ static ssize_t linenoise_read(int fd, void* inb, size_t len) {
         if (receiving_nmea || (active_console && !active_console->len &&
                               (byte == '$' || byte == '!'))) {
             receiving_nmea = true;
+#ifdef CONFIG_IDF_TARGET_ESP32S3
             if (framer.feed(byte) == UsbNmeaFramer::valid)
                 serial_receive_nmea(framer.line(), SerialNmeaPort::usb_device);
+#endif
+            // Receiver input sentences are discarded before console echo.
             if (byte == '\r' || byte == '\n') receiving_nmea = false;
         } else if (byte != '\n' || !active_console || active_console->len)
             static_cast<uint8_t *>(inb)[received++] = byte;
     }
     return received;
-#else
-    return uart_read_bytes(UART_NUM_0, inb, len, 0); // 0 = non-blocking
-#endif
 }
 
 struct SerialLinebuffer {
@@ -664,9 +663,7 @@ struct SerialLinebuffer {
     }
 
     std::string linenoiseread() {
-#ifdef CONFIG_IDF_TARGET_ESP32S3
         active_console = &LineNoiseState;
-#endif
         char *line = linenoiseEditMore;
         while(line == linenoiseEditMore)
             line = linenoiseEditFeed(&LineNoiseState);
@@ -714,10 +711,6 @@ struct SerialLinebuffer {
 #ifdef CONFIG_IDF_TARGET_ESP32S3
             if (enabled)
                 serial_receive_nmea(line.c_str(), SerialNmeaPort::usb_device);
-#else
-            line += "\r\n";
-            if(enabled)
-                nmea_write_wifi(line.c_str(), OutputSource::usb);
 #endif
         }
     }
@@ -775,8 +768,10 @@ void serial_poll() {
 #ifdef CONFIG_IDF_TARGET_ESP32S3
     usb_host_serial_poll();
     rs422_serial_poll();
-#endif
     Serial0Buffer.read(settings.input_usb, true);
+#else
+    Serial0Buffer.read(false, true); // Commands remain available; NMEA input does not.
+#endif
 }
 
 bool serial_port_write(const char *buf, SerialNmeaPort destination) {
@@ -792,7 +787,7 @@ bool serial_port_write(const char *buf, SerialNmeaPort destination) {
 }
 #ifndef CONFIG_IDF_TARGET_ESP32S3
 void serial_write_nmea(const char *buf, OutputSource origin) {
-    if(origin != OutputSource::usb && output_source_enabled(settings.output_usb, settings.output_usb_sources, origin))
+    if(settings.output_usb && origin == OutputSource::wireless)
         serial_port_write(buf, SerialNmeaPort::usb_device);
 }
 #endif

@@ -3,4 +3,26 @@ The source code for pypilot_mfd is located in this directory.
 Some components must be installed with add_arduino_component.sh
 idf.py add-dependency "espressif/esp_websocket_client^1.2.3"
 
-to build use the normal idf interface, eg: idf.py build
+This receiver targets the classic ESP32 with no PSRAM and uses TFT_eSPI for
+the TTGO display. Its main loop handles ESP-NOW sensors, serial/NMEA output,
+optional Wi-Fi NMEA forwarding, the local display and web configuration.
+MFD dashboard and color-scheme handlers are excluded from this build.
+
+The single configuration page uses receiver.html with the shared index.js and
+styles. Wired Data has serial NMEA Output and baud rate. WIFI Data has pypilot
+NMEA0183 output (port 20220, with mDNS discovery), TCP client output and TCP
+server output. Computation has wind/accelerometer compensation. There are no
+NMEA inputs, forwarding source lists, native pypilot/Signal K connections,
+Signal K NMEA connection, alarms, display/dashboard tabs or color controls.
+These unsupported settings are absent from the console list and web settings
+too. Older saved values for them are ignored. All NMEA outputs use only locally
+received wireless sensors; incoming serial/network sentences are discarded.
+The serial command interface remains available. Baud changes apply on restart.
+
+After loading the ESP-IDF environment, build from this directory:
+
+    idf.py build
+
+The output is build/pypilot_mfd.bin. Web assets are gzipped directly into the
+compatibility header ../src/main/data.h by CMake; no prior make in src/data or
+standalone .gz files are needed.

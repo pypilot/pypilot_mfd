@@ -32,8 +32,10 @@
 #include "serial.h"
 #include "wireless.h"
 #include "web_app.h"
+#ifdef CONFIG_IDF_TARGET_ESP32S3
 #include "web_dashboard.h"
 #include "web_color_schemes.h"
+#endif
 #include <unistd.h>
 #include <mutex>
 #include "utils.h"
@@ -177,6 +179,7 @@ static esp_err_t ws_handler(httpd_req_t *req)
     return ESP_OK;
 }
 
+#ifdef CONFIG_IDF_TARGET_ESP32S3
 static esp_err_t display_pages_handler(httpd_req_t *req)
 {
     httpd_resp_set_type(req, "text/html");
@@ -253,6 +256,7 @@ static esp_err_t update_handler(httpd_req_t *req)
     return ESP_OK;
 }
 
+#endif
 static esp_err_t canonical_handler(httpd_req_t *req)
 {
     // 1. Set the redirect status code (302 Found)
@@ -299,7 +303,9 @@ void web_setup() {
     config.uri_match_fn = httpd_uri_match_wildcard;
     config.max_uri_handlers = 12;
     config.close_fn = [](httpd_handle_t, int fd) {
+#ifdef CONFIG_IDF_TARGET_ESP32S3
         web_dashboard_close(fd);
+#endif
         // Do not leave a legacy subscriber behind when this descriptor is
         // reused for a dashboard connection.
         std::lock_guard<std::recursive_mutex> guard(ws_clients_mutex);
@@ -327,6 +333,7 @@ void web_setup() {
     };
     httpd_register_uri_handler(server, &ws);
 
+#ifdef CONFIG_IDF_TARGET_ESP32S3
     static const httpd_uri_t ws_data = {
         .uri       = "/ws_data",
         .method    = (httpd_method_t)HTTP_GET,
@@ -359,6 +366,7 @@ void web_setup() {
         .supported_subprotocol = NULL
     };
     httpd_register_uri_handler(server, &update);
+#endif
 
     static const httpd_uri_t canonical = {
         .uri       = "/canonical.html",
@@ -371,8 +379,10 @@ void web_setup() {
     };
     httpd_register_uri_handler(server, &canonical);
     
+#ifdef CONFIG_IDF_TARGET_ESP32S3
     web_dashboard_register(server);
     web_color_schemes_register(server);
+#endif
     static const httpd_uri_t root = {
         .uri       = "/*",
         .method    = (httpd_method_t)HTTP_GET,
@@ -386,7 +396,9 @@ void web_setup() {
 }
 
 void web_poll() {
+#ifdef CONFIG_IDF_TARGET_ESP32S3
     web_dashboard_esp_poll();
+#endif
     uint64_t t = esp_timer_get_time();
 
     static uint64_t last_sock_update;
@@ -417,8 +429,10 @@ void web_poll() {
         last_wifi_network_time = 0;
     }
     
+#ifdef CONFIG_IDF_TARGET_ESP32S3
     if(ws_data_clients.size())
         ws_broadcast_text(ws_data_clients, web_display_data_json().c_str());
+#endif
 }
 
 void web_update_wifi_networks() {

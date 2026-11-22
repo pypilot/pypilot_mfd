@@ -16,8 +16,8 @@
 #include "serial.h"
 #include "utils.h"
 #include "zeroconf.h"
-#include "signalk.h"
 #ifdef CONFIG_IDF_TARGET_ESP32S3
+#include "signalk.h"
 #include "hardware.h"
 #include "usb_host_serial.h"
 #include "rs422_serial.h"
@@ -123,7 +123,9 @@ std::string web_info_json(const std::string &address)
     SR("version", float_to_str(VERSION, 2));
     SR("pypilot_addr", ((pypilot_service_mode || pypilot_discovered==2) ? settings.pypilot_addr : std::string("not detected")));
 
+#ifdef CONFIG_IDF_TARGET_ESP32S3
     SR("signalk_addr", (signalk_discovered==2 ? (settings.signalk_addr + ":" + int_to_str(settings.signalk_port)) : std::string("not detected")));
+#endif
     SR("ip_address", address);
 #ifdef CONFIG_IDF_TARGET_ESP32S3
     writer.Key("lcd_rgb");writer.Bool(hardware_is_rgb());
@@ -146,9 +148,9 @@ std::string web_sensors_json()
     w.StartObject();
     w.Key("transmitters");
     sensors_write_transmitters(w, true);
+#ifdef CONFIG_IDF_TARGET_ESP32S3
     w.Key("signalk_output_status");
     w.String(settings.output_signalk ? signalk_output_status().c_str() : "");
-#ifdef CONFIG_IDF_TARGET_ESP32S3
     w.Key("usb_host_status");
     w.String(usb_host_serial_status().c_str());
     w.Key("rs422_1_status"); w.String(rs422_serial_status(0).c_str());
@@ -235,6 +237,7 @@ std::string web_error_json(const std::string &message)
 WebAsset web_asset(std::string path)
 {
     path.resize(path.find('?') == std::string::npos ? path.size() : path.find('?'));
+#ifdef CONFIG_IDF_TARGET_ESP32S3
     if(path == "/") path = pypilot_service_mode ? "/dashboard.html" : "/index.html";
     if(path == "/mfd.html") path = "/display.html"; // Existing bookmarks.
     if (pypilot_service_mode) {
@@ -242,6 +245,14 @@ WebAsset web_asset(std::string path)
         else if (path=="/display.html" || path=="/alarms.html" || path=="/data.html" || path=="/update.html")
             path="/dashboard.html";
     }
+#else
+    if(path=="/" || path=="/index.html")path="/receiver.html";
+    // The receiver shares the UI helpers, but has a single configuration page.
+    bool allowed=false;
+    for(const char *asset:{"/receiver.html","/index.js","/styles.css","/theme.css","/color-schemes.css","/favicon.ico"})
+        if(path==asset){allowed=true;break;}
+    if(!allowed)return {};
+#endif
     if(path.empty() || path[0] != '/') return {};
     for(const auto &file : data_files) {
         if(path.compare(1, std::string::npos, file.path)) continue;

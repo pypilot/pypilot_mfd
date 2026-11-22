@@ -28,12 +28,16 @@ void mdns_apply_result(const MdnsDiscovery &result)
         pypilot_discovered = 2;
         printf("Found pypilot %s:%u\n", result.address, unsigned(result.port));
     } else {
+#ifdef CONFIG_IDF_TARGET_ESP32S3
         if(signalk_discovered == 2) return;
         changed = settings.signalk_addr != result.address || settings.signalk_port != result.port;
         settings.signalk_addr = result.address;
         settings.signalk_port = result.port;
         signalk_discovered = 2;
         printf("Found signalk server %s:%u\n", result.address, unsigned(result.port));
+#else
+        return;
+#endif
     }
     if(changed) settings_store();
 }
@@ -78,7 +82,9 @@ static void query_mdns_task(void *)
         unsigned mask = 0;
         if(xQueuePeek(requests, &mask, portMAX_DELAY) == pdTRUE) {
             if(mask & 1) find_service(MdnsService::pypilot);
+#ifdef CONFIG_IDF_TARGET_ESP32S3
             if(mask & 2) find_service(MdnsService::signalk);
+#endif
         }
         vTaskDelay(pdMS_TO_TICKS(10000));
     }
@@ -92,13 +98,19 @@ void mdns_poll()
         mdns_apply_result(result);
     unsigned mask = 0;
     if(wireless_network_available()) {
-        if(pypilot_discovered <= int(settings.input_pypilot || settings.input_nmea_pypilot || settings.output_nmea_pypilot)) {
+        if(pypilot_discovered <= int(
+#ifdef CONFIG_IDF_TARGET_ESP32S3
+                                    settings.input_pypilot || settings.input_nmea_pypilot ||
+#endif
+                                    settings.output_nmea_pypilot)) {
             mask |= 1;
         }
+#ifdef CONFIG_IDF_TARGET_ESP32S3
         if(signalk_discovered <= int(settings.input_nmea_signalk || settings.output_nmea_signalk ||
                                     settings.input_signalk || settings.output_signalk)) {
             mask |= 2;
         }
+#endif
     }
     xQueueOverwrite(requests, &mask);
 }

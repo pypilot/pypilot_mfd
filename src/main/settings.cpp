@@ -49,6 +49,7 @@ bool pypilot_service_mode = false;
 
 void settings_apply_service_mode()
 {
+#ifdef CONFIG_IDF_TARGET_ESP32S3
     if (!pypilot_service_mode) return;
     settings.input_usb = settings.output_usb = false;
     settings.output_nmea_pypilot = false;
@@ -56,7 +57,6 @@ void settings_apply_service_mode()
     settings.input_nmea_tcp_client = settings.output_nmea_tcp_client = false;
     settings.input_nmea_tcp_server = settings.output_nmea_tcp_server = false;
     settings.input_signalk = settings.output_signalk = false;
-#ifdef CONFIG_IDF_TARGET_ESP32S3
     settings.input_usb_host = settings.output_usb_host = false;
     settings.input_rs422_1 = settings.output_rs422_1 = false;
     settings.input_rs422_2 = settings.output_rs422_2 = false;
@@ -210,12 +210,12 @@ void settings_t::defaults() {
 #define SET_DEFAULT(type, name, def, ...) name = def;
     SETTINGS_FIELDS(SET_DEFAULT)
 #undef SET_DEFAULT
+#ifdef CONFIG_IDF_TARGET_ESP32S3
     if (this==&settings && pypilot_service_mode) {
         input_nmea_pypilot = true;
         pypilot_addr = "127.0.0.1";
         settings_apply_service_mode();
     }
-#ifdef CONFIG_IDF_TARGET_ESP32S3
     if(this==&settings) settings_select_pages(enabled_dashboard_pages);
 #endif
 }
@@ -675,8 +675,10 @@ void settings_load()
 #ifndef __linux__
     ESP_ERROR_CHECK(littlefs_mount_format_on_fail());
 #endif
+#ifdef CONFIG_IDF_TARGET_ESP32S3
     color_schemes_load();
     settings_color_schemes_refresh(false);
+#endif
     if (settings_load_suffix())
         settings_store_suffix(".bak");
     else if(!settings_load_suffix(".bak")) {
@@ -706,6 +708,7 @@ void settings_load()
 
 void settings_color_schemes_refresh(bool persist)
 {
+#ifdef CONFIG_IDF_TARGET_ESP32S3
     static uint32_t revision;
     const auto current=color_schemes_revision();
     if(current==revision && persist)return;
@@ -716,6 +719,7 @@ void settings_color_schemes_refresh(bool persist)
     const bool removed=std::find(choices.begin(),choices.end(),selected)==choices.end();
     settings.color_scheme.set(removed?"dark":selected.c_str());
     if(removed && persist)settings_store();
+#endif
 }
 
 static bool settings_parse(rapidjson::Document &doc) {

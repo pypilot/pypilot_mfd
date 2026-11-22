@@ -19,7 +19,9 @@
 #include "sensors.h"
 #include "utils.h"
 #include "nmea.h"
+#ifdef CONFIG_IDF_TARGET_ESP32S3
 #include "signalk.h"
+#endif
 #include "display.h"
 
 float lpwind_dir = NAN, wind_knots = 0;
@@ -382,11 +384,13 @@ void sensors_wind_update(uint8_t mac[6], float dir, float knots, float paccel_x,
 
 //    printf("lpwind_dir %f\n", lpwind_dir);
 
+#ifdef CONFIG_IDF_TARGET_ESP32S3
     if (settings.output_signalk) {
         if (!isnan(lpwind_dir))
             signalk_send("environment.wind.angleApparent", M_PI / 180.0f * lpwind_dir);
         signalk_send("environment.wind.speedApparent", wind_knots * .514444f);
     }
+#endif
 
     //printf("WIND DATA %f %f\n", wind_knots, lpwind_dir);
 
@@ -417,11 +421,13 @@ void sensors_water_update(uint8_t mac[6], float speed, float depth, float temper
     snprintf(buf, sizeof buf, "MTW,%.2f,C", wt.temperature);
     nmea_send(buf);
 
+#ifdef CONFIG_IDF_TARGET_ESP32S3
     if (settings.output_signalk) {
         signalk_send("navigation.speedThroughWater", wt.speed * .514444f);
         signalk_send("environment.depth.belowSurface", wt.depth);
         signalk_send("environment.water.temperature", wt.temperature + 273.15f);
     }
+#endif
 
     display_data_update(WATER_SPEED, wt.speed, ESP_DATA);
     display_data_update(WATER_TEMPERATURE, wt.temperature, ESP_DATA);
@@ -447,12 +453,14 @@ void sensors_air_update(uint8_t mac[6], float pressure, float rel_humidity, floa
     snprintf(buf, sizeof buf, "MTA,%.2f,C", wt.temperature);
     nmea_send(buf);
 
+#ifdef CONFIG_IDF_TARGET_ESP32S3
     if (settings.output_signalk) {
         signalk_send("environment.outside.pressure", wt.pressure * 100000);
         signalk_send("environment.outside.relativeHumidity", wt.rel_humidity / 100);
         signalk_send("environment.outside.temperature", wt.temperature + 273.15f);
         signalk_send("electrical.batteries.house.voltage", wt.battery_voltage);
     }
+#endif
 
     display_data_update(BAROMETRIC_PRESSURE, wt.pressure, ESP_DATA);
     display_data_update(RELATIVE_HUMIDITY, wt.rel_humidity, ESP_DATA);

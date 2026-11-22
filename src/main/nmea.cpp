@@ -353,8 +353,41 @@ struct ClientSock
 };
 
 static int server_sock = -1;
-static ClientSock nmea_tcp_client, nmea_pypilot_client, nmea_signalk_client;
+static ClientSock nmea_tcp_client, nmea_pypilot_client;
+#ifdef CONFIG_IDF_TARGET_ESP32S3
+static ClientSock nmea_signalk_client;
+#endif
 static ClientSock clients[5];
+
+// The receiver reuses the TCP transport with wireless-only output and no
+// input settings. The MFD retains its configurable inputs and source masks.
+static bool nmea_input_enabled([[maybe_unused]] OutputSource port)
+{
+#ifdef CONFIG_IDF_TARGET_ESP32S3
+    switch(port) {
+    case OutputSource::nmea_pypilot:return settings.input_nmea_pypilot;
+    case OutputSource::nmea_signalk:return settings.input_nmea_signalk;
+    case OutputSource::nmea_tcp_client:return settings.input_nmea_tcp_client;
+    case OutputSource::nmea_tcp_server:return settings.input_nmea_tcp_server;
+    default:break;
+    }
+#endif
+    return false;
+}
+static unsigned nmea_output_sources([[maybe_unused]] OutputSource port)
+{
+#ifdef CONFIG_IDF_TARGET_ESP32S3
+    switch(port) {
+    case OutputSource::nmea_pypilot:return settings.output_nmea_pypilot_sources;
+    case OutputSource::nmea_signalk:return settings.output_nmea_signalk_sources;
+    case OutputSource::nmea_tcp_client:return settings.output_nmea_tcp_client_sources;
+    case OutputSource::nmea_tcp_server:return settings.output_nmea_tcp_server_sources;
+    default:return 0;
+    }
+#else
+    return unsigned(OutputSource::wireless);
+#endif
+}
 
 static void close_server()
 {
@@ -499,7 +532,7 @@ static void poll_server()
         return;
     }
     for(auto &client : clients)
-        poll_client(client, settings.input_nmea_tcp_server, settings.output_nmea_tcp_server, settings.output_nmea_tcp_server_sources, OutputSource::nmea_tcp_server);
+        poll_client(client, nmea_input_enabled(OutputSource::nmea_tcp_server), settings.output_nmea_tcp_server, nmea_output_sources(OutputSource::nmea_tcp_server), OutputSource::nmea_tcp_server);
 }
 
 void nmea_poll()
@@ -508,7 +541,9 @@ void nmea_poll()
         close_server();
         nmea_tcp_client.close();
         nmea_pypilot_client.close();
+#ifdef CONFIG_IDF_TARGET_ESP32S3
         nmea_signalk_client.close();
+#endif
         return;
     }
     int64_t now = esp_timer_get_time();
@@ -516,21 +551,23 @@ void nmea_poll()
     if(now - last_poll_time < 1000) return;
     last_poll_time = now;
 
-    if(settings.input_nmea_pypilot || settings.output_nmea_pypilot) {
+    if(nmea_input_enabled(OutputSource::nmea_pypilot) || settings.output_nmea_pypilot) {
         connect_client(nmea_pypilot_client, settings.pypilot_addr, 20220);
-        if(!poll_client(nmea_pypilot_client, settings.input_nmea_pypilot, settings.output_nmea_pypilot, settings.output_nmea_pypilot_sources, OutputSource::nmea_pypilot))
+        if(!poll_client(nmea_pypilot_client, nmea_input_enabled(OutputSource::nmea_pypilot), settings.output_nmea_pypilot, nmea_output_sources(OutputSource::nmea_pypilot), OutputSource::nmea_pypilot))
             pypilot_discovered = 0;
     } else nmea_pypilot_client.close();
+#ifdef CONFIG_IDF_TARGET_ESP32S3
     if(settings.input_nmea_signalk || settings.output_nmea_signalk) {
         connect_client(nmea_signalk_client, settings.signalk_addr, 10110);
         if(!poll_client(nmea_signalk_client, settings.input_nmea_signalk, settings.output_nmea_signalk, settings.output_nmea_signalk_sources, OutputSource::nmea_signalk))
             signalk_discovered = 0;
     } else nmea_signalk_client.close();
-    if(settings.input_nmea_tcp_client || settings.output_nmea_tcp_client) {
+#endif
+    if(nmea_input_enabled(OutputSource::nmea_tcp_client) || settings.output_nmea_tcp_client) {
         connect_client(nmea_tcp_client, settings.nmea_tcp_client_addr, settings.nmea_tcp_client_port);
-        poll_client(nmea_tcp_client, settings.input_nmea_tcp_client, settings.output_nmea_tcp_client, settings.output_nmea_tcp_client_sources, OutputSource::nmea_tcp_client);
+        poll_client(nmea_tcp_client, nmea_input_enabled(OutputSource::nmea_tcp_client), settings.output_nmea_tcp_client, nmea_output_sources(OutputSource::nmea_tcp_client), OutputSource::nmea_tcp_client);
     } else nmea_tcp_client.close();
-    if(settings.input_nmea_tcp_server || settings.output_nmea_tcp_server) {
+    if(nmea_input_enabled(OutputSource::nmea_tcp_server) || settings.output_nmea_tcp_server) {
         connect_server();
         poll_server();
     } else close_server();
@@ -548,11 +585,13 @@ static void write_nmea_client(ClientSock &client, const char *buf, bool enabled,
 void nmea_write_wifi(const char *buf, OutputSource origin)
 {
     if(!(unsigned(origin) & local_output_sources) || !wireless_network_available()) return;
-    write_nmea_client(nmea_pypilot_client, buf, settings.output_nmea_pypilot, settings.output_nmea_pypilot_sources, origin);
+    write_nmea_client(nmea_pypilot_client, buf, settings.output_nmea_pypilot, nmea_output_sources(OutputSource::nmea_pypilot), origin);
+#ifdef CONFIG_IDF_TARGET_ESP32S3
     write_nmea_client(nmea_signalk_client, buf, settings.output_nmea_signalk, settings.output_nmea_signalk_sources, origin);
-    write_nmea_client(nmea_tcp_client, buf, settings.output_nmea_tcp_client, settings.output_nmea_tcp_client_sources, origin);
+#endif
+    write_nmea_client(nmea_tcp_client, buf, settings.output_nmea_tcp_client, nmea_output_sources(OutputSource::nmea_tcp_client), origin);
     for(auto &client : clients)
-        write_nmea_client(client, buf, settings.output_nmea_tcp_server, settings.output_nmea_tcp_server_sources, origin);
+        write_nmea_client(client, buf, settings.output_nmea_tcp_server, nmea_output_sources(OutputSource::nmea_tcp_server), origin);
 }
 
 void nmea_send(const char *buf)

@@ -12,7 +12,7 @@ CPPFLAGS += -I../main -DCONFIG_IDF_TARGET_ESP32S3
 CXXFLAGS ?= -O2 -g
 CXXFLAGS += -std=c++17 -Wall -Wextra -Wno-unused-parameter -Wno-sign-compare -MMD -MP
 
-PROGRAMS := testjson testdraw testthicklines testsubpixel testtriangle testtext testfonts testhistory testsettings testtokenizer testhardware testextio testjlx testusbserial testusbhost testpypilot testsignalk testoutputrouting testrs422 testais testroute testcurrent testdisplaypages testmenu
+PROGRAMS := testjson testdraw testthicklines testsubpixel testtriangle testtext testfonts testhistory testsettings testtokenizer testhardware testextio testjlx testusbserial testusbhost testpypilot testsignalk testoutputrouting testrs422 testais testroute testcurrent testdisplaypages testmenu testreceiver
 COMMON := ../main
 LDLIBS += -lz
 
@@ -79,6 +79,18 @@ testhistory: testhistory.o history.o
 
 testsettings: testsettings.o settings.o usb_serial_protocol.o hardware.o
 	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -o $@
+
+# Exercise the actual shared code with the classic ESP32 feature set.
+RECEIVER_CPPFLAGS = $(filter-out -DCONFIG_IDF_TARGET_ESP32S3,$(CPPFLAGS)) -UCONFIG_IDF_TARGET_ESP32S3 -I../linux/include -I../linux
+testreceiver: testreceiver.o receiver_settings.o receiver_web_app.o receiver_utils.o
+	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -o $@
+testreceiver.o: testreceiver.cpp
+	$(CCACHE) $(CXX) $(RECEIVER_CPPFLAGS) $(CXXFLAGS) -c $< -o $@
+receiver_%.o: $(COMMON)/%.cpp
+	$(CCACHE) $(CXX) $(RECEIVER_CPPFLAGS) $(CXXFLAGS) -c $< -o $@
+receiver_web_app.o: $(COMMON)/data.h
+$(COMMON)/data.h: ../filetoarray.py ../Makefile $(wildcard ../data/*.html ../data/*.js ../data/*.css ../data/*.json ../data/favicon.ico)
+	$(MAKE) -C .. main/data.h
 
 testtokenizer: testtokenizer.o
 	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -o $@
@@ -206,6 +218,7 @@ check: all check-hardware
 	./testtext --rgb --check-only
 	$(PYTHON) check_fonts.py
 	./testsettings
+	./testreceiver
 	./testtokenizer
 	./testusbserial
 	./testusbhost
