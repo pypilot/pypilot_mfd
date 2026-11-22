@@ -48,6 +48,7 @@ static void output_and_access()
     output.instrument(LATITUDE, 0, 100);
     output.instrument(LONGITUDE, 0, 100);
     output.instrument(HEEL, 90, 100);
+    output.instrument(LEEWAY_ANGLE, -5, 100);
     output.put("bad", std::numeric_limits<float>::quiet_NaN(), 100);
     rapidjson::Document delta;
     delta.Parse(output.take("pypilot_mfd", 200).c_str());
@@ -55,7 +56,8 @@ static void output_and_access()
     assert(std::string(delta["updates"][0]["$source"].GetString()) == "pypilot_mfd");
     std::map<std::string, const rapidjson::Value *> values;
     for(auto &entry : delta["updates"][0]["values"].GetArray()) values[entry["path"].GetString()] = &entry["value"];
-    assert(values.size() == 6 && !values.count("bad"));
+    assert(values.size() == 7 && !values.count("bad"));
+    assert(std::abs(values.at("navigation.leewayAngle")->GetDouble() + 5*M_PI/180) < .00001);
     assert(std::abs(values.at("environment.wind.speedApparent")->GetDouble() - 5.14444444) < .00001);
     assert(std::abs(values.at("environment.wind.angleApparent")->GetDouble() + M_PI/2) < .00001);
     assert(std::abs(values.at("environment.outside.temperature")->GetDouble() - 293.15) < .0001);
@@ -130,6 +132,20 @@ int main()
     assert(std::abs(values[AIR_TEMPERATURE] - 20) < .0001);
     delta(value("environment.outside.relativeHumidity", "0.65"));
     assert(values[RELATIVE_HUMIDITY] == 65);
+    delta(value("navigation.headingTrue", "1.9792033717615696"));
+    assert(std::abs(values[TRUE_HEADING]-113.4f)<.0001f);
+    delta(value("navigation.headingTrue", "null"), "2026-11-15T12:00:01Z", "vessels.boat", 2000000);
+    assert(std::abs(values[TRUE_HEADING]-113.4f)<.0001f);
+    delta(value("navigation.headingTrue", "0"), "2026-11-15T12:00:01Z", "vessels.boat", 2000000);
+    assert(values[TRUE_HEADING]==0);
+    delta(value("navigation.leewayAngle", "-0.1"));
+    assert(std::abs(values[LEEWAY_ANGLE] + 5.729578) < .0001);
+    delta(value("navigation.leewayAngle", "null"), "2026-11-15T12:00:01Z", "vessels.boat", 2000000);
+    assert(std::abs(values[LEEWAY_ANGLE] + 5.729578) < .0001);
+    delta(value("navigation.leewayAngle", "0"), "2026-11-15T12:00:01Z", "vessels.boat", 2000000);
+    assert(values[LEEWAY_ANGLE] == 0);
+    delta(value("navigation.leewayAngle", "0.1"), "2026-11-15T12:00:02Z", "vessels.boat", 3000000);
+    assert(std::abs(values[LEEWAY_ANGLE] - 5.729578) < .0001);
     int before = samples;
     delta(value("navigation.speedOverGround", "99")); // duplicate timestamp
     delta(value("navigation.headingMagnetic", "1"), "2026-11-15T11:59:50Z"); // stale cache
@@ -143,12 +159,14 @@ int main()
     assert(samples == before);
     delta(value("navigation.headingMagnetic", "1")); // invalid/null did not consume timestamp
     assert(samples == before + 1);
-    route_allowed = false; route_info.target_bearing = 123;
+    assert(values[TRUE_HEADING]==0); // Magnetic headings never replace true heading.
+    route_allowed = false; route_info.target_bearing = 123; route_info.brg = 160;
     delta(value("steering.autopilot.target.headingTrue", "2"));
-    assert(route_info.target_bearing == 123);
+    assert(route_info.target_bearing == 123 && route_info.brg == 160);
     route_allowed = true;
     delta(value("steering.autopilot.target.headingTrue", "2"), "2026-11-15T12:00:01Z", "vessels.boat", 2000000);
     assert(std::abs(route_info.target_bearing - 114.59156) < .0001);
+    assert(std::isnan(route_info.brg));
     delta(value("navigation.attitude", R"({"pitch":0.3})"), "2026-11-15T12:00:02Z", "vessels.boat", 3000000);
     delta(value("navigation.attitude", R"({"roll":0.4})"), "2026-11-15T12:00:02Z", "vessels.boat", 3000000);
     assert(std::abs(values[PITCH] - 17.188734) < .0001);
@@ -160,5 +178,7 @@ int main()
     assert(signalk_websocket_endpoint("{}").empty());
     assert(signalk_websocket_endpoint(R"({"endpoints":{"v1":{"signalk-ws":"ws://localhost:3000/signalk/v1/stream"}}})") == "ws://localhost:3000/signalk/v1/stream?subscribe=none");
     assert(signalk_subscription().find("navigation.position") != std::string::npos);
+    assert(signalk_subscription().find("navigation.leewayAngle") != std::string::npos);
+    assert(signalk_subscription().find("navigation.headingTrue") != std::string::npos);
     puts("Signal K parser: units, zero coordinates, malformed input, timestamps, contexts and routes passed");
 }

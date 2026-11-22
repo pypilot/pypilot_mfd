@@ -41,10 +41,12 @@ const dashboard_measurement dashboard_measurements[] = {
     {"water_temperature", "Water Temperature", "°C", WATER_TEMPERATURE, 1, 1, false, true},
     {"depth", "Depth", "m", DEPTH, 1, 1, false, true},
     {"heading", "Compass Heading", "°", COMPASS_HEADING, 0, 1, true, true},
+    {"true_heading", "True Heading", "°", TRUE_HEADING, 0, 1, true, false},
     {"pitch", "Pitch", "°", PITCH, 1, 1, false, true},
     {"heel", "Heel", "°", HEEL, 1, 1, false, true},
     {"rate_of_turn", "Rate of Turn", "°/s", RATE_OF_TURN, 1, 1, false, true},
     {"rudder", "Rudder Angle", "°", RUDDER_ANGLE, 1, 1, false, true},
+    {"leeway", "Leeway", "°", LEEWAY_ANGLE, 1, 1, false, false},
     {"ais", "AIS targets", "", AIS_DATA, 0, 1, false, false},
     {"time", "Time", "", TIME, 3, 1, false, false},
     {"route_course", "Route Course", "°", ROUTE_INFO, 1, 1, true, false},
@@ -80,7 +82,7 @@ bool dashboard_widget_allowed(const std::string &type, const dashboard_measureme
     if (m.item == PYPILOT) return type == "pypilot";
     if (m.item == TIME) return type == "numeric";
     if (m.item == ROUTE_INFO) return type == "numeric" || (type == "route" && std::string(m.id) == "route_course");
-    if (type == "gps_wind") return m.item == GPS_HEADING;
+    if (type == "gps_wind") return m.item == GPS_HEADING || m.item == TRUE_HEADING;
     if (type == "wind") return m.item == WIND_ANGLE || m.item == TRUE_WIND_ANGLE;
     if (type == "heel") return m.item == HEEL;
     if (type == "history" || type == "stats") return m.history;

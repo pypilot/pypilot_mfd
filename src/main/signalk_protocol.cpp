@@ -30,9 +30,11 @@ const Mapping mappings[] = {
     {"navigation.speedOverGround", GPS_SPEED, knots, 0},
     {"navigation.courseOverGroundTrue", GPS_HEADING, degrees, 0},
     {"navigation.headingMagnetic", COMPASS_HEADING, degrees, 0},
+    {"navigation.headingTrue", TRUE_HEADING, degrees, 0},
     // The MFD and pypilot currently use degrees/second for rate of turn.
     {"navigation.rateOfTurn", RATE_OF_TURN, degrees, 0},
     {"navigation.speedThroughWater", WATER_SPEED, knots, 0},
+    {"navigation.leewayAngle", LEEWAY_ANGLE, degrees, 0},
     {"steering.rudderAngle", RUDDER_ANGLE, degrees, 0},
     {"environment.outside.temperature", AIR_TEMPERATURE, 1, -273.15},
     {"environment.outside.pressure", BAROMETRIC_PRESSURE, 1e-5, 0},
@@ -167,6 +169,9 @@ bool SignalKDecoder::parse(const std::string &message, int64_t now_us)
 #ifdef CONFIG_IDF_TARGET_ESP32S3
                         if(display_data_accepts(ROUTE_INFO, SIGNALK_DATA)) {
                             route_info.target_bearing = value;
+                            // This path supplies heading-to-steer, not bearing
+                            // to a waypoint. Do not revive an old NMEA bearing.
+                            route_info.brg = NAN;
                             emit(ROUTE_INFO, 0);
                         }
 #endif

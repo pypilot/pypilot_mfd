@@ -12,7 +12,7 @@ CPPFLAGS += -I../main -DCONFIG_IDF_TARGET_ESP32S3
 CXXFLAGS ?= -O2 -g
 CXXFLAGS += -std=c++17 -Wall -Wextra -Wno-unused-parameter -Wno-sign-compare -MMD -MP
 
-PROGRAMS := testjson testdraw testthicklines testsubpixel testtriangle testtext testfonts testhistory testsettings testtokenizer testhardware testextio testjlx testusbserial testusbhost testpypilot testsignalk testoutputrouting testrs422 testais testroute testdisplaypages testmenu
+PROGRAMS := testjson testdraw testthicklines testsubpixel testtriangle testtext testfonts testhistory testsettings testtokenizer testhardware testextio testjlx testusbserial testusbhost testpypilot testsignalk testoutputrouting testrs422 testais testroute testcurrent testdisplaypages testmenu
 COMMON := ../main
 LDLIBS += -lz
 
@@ -116,6 +116,9 @@ signalk_protocol.o: $(COMMON)/signalk_protocol.cpp
 testroute: testroute.o
 	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -o $@
 
+testcurrent: testcurrent.o
+	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -o $@
+
 testroute.o: testroute.cpp
 	$(CXX) $(CPPFLAGS) -I../linux/include -I../linux $(CXXFLAGS) -c $< -o $@
 
@@ -203,6 +206,7 @@ check: all check-hardware
 	./testpypilot
 	./testais
 	./testroute
+	./testcurrent
 	./testsignalk
 	./testoutputrouting
 	./testrs422

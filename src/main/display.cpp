@@ -53,11 +53,13 @@ std::string display_get_item_label(display_item_e item) {
     case WATER_SPEED: return "Water Speed";
     case WATER_TEMPERATURE: return "Water Temp";
     case COMPASS_HEADING: return "Compass Heading";
+    case TRUE_HEADING: return "True Heading";
     case PITCH: return "Pitch";
     case HEEL: return "Heel";
     case DEPTH: return "Depth";
     case RATE_OF_TURN: return "Rate of Turn";
     case RUDDER_ANGLE: return "Rudder Angle";
+    case LEEWAY_ANGLE: return "Leeway";
     case TIME: return "Time";
     case ROUTE_INFO: return "Route Info";
     case PYPILOT: return "pypilot";
@@ -1287,9 +1289,10 @@ std::unique_ptr<display> display_make_widget(const std::string &type, display_it
         text = new dir_angle_text_display(item, true); break;
     case HEEL: case RUDDER_ANGLE: case RATE_OF_TURN:
         text = new dir_angle_text_display(item); break;
-    case GPS_HEADING: case COMPASS_HEADING:
+    case GPS_HEADING: case COMPASS_HEADING: case TRUE_HEADING:
         text = new angle_text_display(item); break;
     case PITCH: text = new angle_text_display(item, 1); break;
+    case LEEWAY_ANGLE: text = new generic_text_display(item, "°", 1); break;
     case AIR_TEMPERATURE: case WATER_TEMPERATURE:
         text = new temperature_text_display(item); break;
     case BAROMETRIC_PRESSURE: text = new pressure_text_display(); break;
@@ -1313,7 +1316,7 @@ std::unique_ptr<display> display_make_widget(const std::string &type, display_it
         switch (item) {
         case WIND_SPEED: case TRUE_WIND_SPEED: case GPS_SPEED: case WATER_SPEED:
             return std::make_unique<speed_gauge>(text);
-        case GPS_HEADING: case COMPASS_HEADING: return std::make_unique<heading_gauge>(text);
+        case GPS_HEADING: case COMPASS_HEADING: case TRUE_HEADING: return std::make_unique<heading_gauge>(text);
         case RUDDER_ANGLE: return std::make_unique<rudder_angle_gauge>(text);
         case RATE_OF_TURN: return std::make_unique<rate_of_turn_gauge>(text);
         case HEEL: case PITCH: return std::make_unique<gauge>(text, -40, 40, -135, 135, 10);

@@ -102,6 +102,17 @@ bool nmea_parse_line(const char *line, data_source_e source, OutputSource origin
     };
 
     const char *c1 = line+6;
+    if(prefix(line, "LWY")) {
+        // $--LWY,A,x.x*hh: signed degrees, positive slippage to starboard.
+        char status;
+        float angle;
+        int end=0;
+        if(sscanf(c1, ",%c,%f%n", &status, &angle, &end)!=2 || status!='A' ||
+           c1[end]!='*' || !std::isfinite(angle) || fabsf(angle)>180)
+            return false;
+        nmea_data_update(LEEWAY_ANGLE, angle, source);
+        return true;
+    }
     if(prefix(line, "MWV")) {
         float dir, spd;
         char ref, unit, status;
@@ -262,6 +273,16 @@ bool nmea_parse_line(const char *line, data_source_e source, OutputSource origin
         if(sscanf(c5, ",%f,%c", &speed, &unit) != 2 || unit != 'N')
             return false;
         nmea_data_update(WATER_SPEED, speed, source);
+    } else
+
+    if(prefix(line, "HDT")) {
+        float heading;
+        int end=0;
+        char unit;
+        if(sscanf(c1, ",%f,%c%n", &heading, &unit, &end)!=2 || unit!='T' ||
+           c1[end]!='*' || !std::isfinite(heading) || heading<0 || heading>360)
+            return false;
+        nmea_data_update(TRUE_HEADING, heading==360?0:heading, source);
     } else
 
     if(prefix(line, "HDM")) {

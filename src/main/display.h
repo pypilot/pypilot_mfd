@@ -40,6 +40,8 @@ enum display_item_e { WIND_SPEED,
                       ROUTE_INFO,
                       AIS_DATA,
                       PYPILOT,
+                      LEEWAY_ANGLE, // Append to preserve existing measurement IDs.
+                      TRUE_HEADING,
                       DISPLAY_COUNT };
 
 void display_setup();

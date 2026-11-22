@@ -15,13 +15,17 @@ settings_t settings;
 route_info_t route_info;
 int pypilot_discovered, signalk_discovered;
 static int displayed;
+static display_item_e last_item;
+static float last_value;
 static std::vector<OutputSource> signalk_origins;
 extern "C" int64_t esp_timer_get_time() { return 10000000; }
 void linux_log(int, const char *, const char *, ...) {}
 bool wireless_network_available() { return true; }
 bool ais_parse_line(const char *, data_source_e) { return false; }
 bool display_data_accepts(display_item_e, data_source_e) { return true; }
-void display_data_update(display_item_e, float, data_source_e) { ++displayed; }
+void display_data_update(display_item_e item, float value, data_source_e) {
+    ++displayed;last_item=item;last_value=value;
+}
 void history_set_time(uint32_t, int, int, float) {}
 static std::vector<std::pair<SerialNmeaPort, std::string>> wired;
 bool serial_port_write(const char *s, SerialNmeaPort p) { wired.emplace_back(p, s); return true; }
@@ -48,6 +52,33 @@ static std::string drain(int fd)
 
 int main()
 {
+    for(const auto &body: {"IILWY,A,3.5", "IILWY,A,-3.5", "IILWY,A,0"}) {
+        assert(nmea_parse_line(sentence(body).c_str(),USB_NMEA_DATA));
+        assert(last_item==LEEWAY_ANGLE);
+        assert(last_value==strtof(body+8,nullptr));
+    }
+    const int before_leeway=displayed;
+    for(const auto &body: {"IILWY,V,3.5", "IILWY,A,", "IILWY,A,nan", "IILWY,A,inf",
+                          "IILWY,A,181", "IILWY,A,-181", "IILWY,A,3.5junk", "IILWY,A,3.5,extra"})
+        assert(!nmea_parse_line(sentence(body).c_str(),USB_NMEA_DATA));
+    assert(!nmea_parse_line("$IILWY,A,3.5*00",USB_NMEA_DATA));
+    assert(displayed==before_leeway);
+    puts("PASS NMEA LWY: signed degrees, zero, status, checksum and malformed values");
+
+    assert(nmea_parse_line(sentence("IIHDT,113.4,T").c_str(),USB_NMEA_DATA));
+    assert(last_item==TRUE_HEADING && std::abs(last_value-113.4f)<.001f);
+    assert(nmea_parse_line(sentence("IIHDT,360,T").c_str(),USB_NMEA_DATA));
+    assert(last_item==TRUE_HEADING && last_value==0);
+    const int before_heading=displayed;
+    for(const auto &body: {"IIHDT,113.4,M", "IIHDT,,T", "IIHDT,nan,T", "IIHDT,inf,T",
+                          "IIHDT,-1,T", "IIHDT,361,T", "IIHDT,113.4,Tjunk"})
+        assert(!nmea_parse_line(sentence(body).c_str(),USB_NMEA_DATA));
+    assert(!nmea_parse_line("$IIHDT,113.4,T*00",USB_NMEA_DATA));
+    assert(displayed==before_heading);
+    assert(nmea_parse_line(sentence("IIHDM,100.4,M").c_str(),USB_NMEA_DATA));
+    assert(last_item==COMPASS_HEADING && std::abs(last_value-100.4f)<.001f);
+    puts("PASS NMEA HDT: true/magnetic separation, north wrap, checksum and invalid values");
+
     struct Route { ClientSock *client; bool *enabled; OutputSources *sources; int peer = -1; };
     Route routes[] = {
         {&nmea_pypilot_client, &settings.output_nmea_pypilot, &settings.output_nmea_pypilot_sources},
