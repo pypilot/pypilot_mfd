@@ -428,6 +428,9 @@ ESP binaries. The Linux Makefile generates build/web_data.h directly from
 Editing an asset and running make regenerates the header and relinks the
 binary. No asset files are opened at runtime: the server sends the stored
 gzip bytes and Content-Encoding: gzip for the browser to decompress.
+No separate data/*.gz or data/min files are needed. The compatibility
+make -C ../data command generates main/data.h for the receiver, using the
+same in-memory gzip converter; it is not needed for Linux or S3 builds.
 
 / serves the original instrument/network page. /display.html configures display
 settings, /alarms.html configures alarms, and /data.html shows the

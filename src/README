@@ -13,6 +13,12 @@ The output is build/pypilot_mfd.bin. The idf and idfs3 helper scripts remain as
 compatibility wrappers; both now forward all arguments to the normal idf.py
 command. The receiver has its own build in ../receiver.
 
+Web assets are gzipped in memory by filetoarray.py and embedded directly in
+each build's web_data.h. Neither idf.py build nor the Linux Makefile uses
+separate data/*.gz files or a data/min directory. The compatibility command
+make -C data generates main/data.h for the separate receiver using the same
+converter; it does not run minifiers or leave compressed intermediates.
+
 To enable compiler caching for plain idf.py commands, set:
 
     export IDF_CCACHE_ENABLE=1
