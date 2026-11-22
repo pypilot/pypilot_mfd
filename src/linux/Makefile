@@ -33,7 +33,7 @@ CPPFLAGS += -DLINUX_MDNS_AVAHI $(shell $(PKG_CONFIG) --cflags avahi-client)
 LDLIBS += $(shell $(PKG_CONFIG) --libs avahi-client)
 endif
 
-SHARED := main draw font_storage hardware display display_fields menu keys settings history alarm ais utils sensors nmea route_nmea serial serial_nmea rs422_serial usb_serial_protocol usb_host_serial pypilot_client signalk_protocol zeroconf web_app web_dashboard web_dashboard_ais dashboard_layout dashboard_display
+SHARED := main draw font_storage hardware display display_fields menu keys settings history alarm ais ais_track utils sensors nmea route_nmea serial serial_nmea rs422_serial usb_serial_protocol usb_host_serial pypilot_client signalk_protocol zeroconf web_app web_dashboard web_dashboard_ais dashboard_layout dashboard_display
 HOST := main platform storage console audio extio services zeroconf signalk web
 OBJECTS := $(addprefix build/shared/,$(addsuffix .o,$(SHARED))) \
            $(addprefix build/linux/,$(addsuffix .o,$(HOST))) build/linenoise.o

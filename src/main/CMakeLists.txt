@@ -36,7 +36,7 @@ add_custom_command(OUTPUT "${FONT_HEADER}"
     VERBATIM)
 add_custom_target(mfd_fonts DEPENDS "${FONT_HEADER}")
 add_dependencies(${COMPONENT_LIB} mfd_fonts)
-target_sources(${COMPONENT_LIB} PRIVATE "font_storage.cpp")
+target_sources(${COMPONENT_LIB} PRIVATE "font_storage.cpp" "ais_track.cpp")
 
 # Opt-in test firmware; leave the normal build and its renderer defaults alone.
 # The timing/workload sources are also linked by the Linux graphics tests.

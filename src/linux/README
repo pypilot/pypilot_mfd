@@ -157,8 +157,8 @@ EOF stops input but leaves the application running. --demo generates readings
 continually; omit it when testing an incoming data stream.
 It also supplies four moving AIS targets for page V: DEMO 1 and DEMO 2
 stay within 0.5 nmi, DEMO 3 travels around 1-2 nmi, and DEMO 4 stays
-around 4-7 nmi. Their closed tracks run at eight times real time so movement
-is visible while testing. Short Menu/Enter presses cycle the AIS plot through
+around 4-7 nmi. Their closed tracks run in real time.
+Short Menu/Enter presses cycle the AIS plot through
 0.5, 1, 2, 5 and 10 nmi. Enable Display V with the dashboard’s Enabled checkbox, then use Up/Down
 to select it on the LCD.
 

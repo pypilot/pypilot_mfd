@@ -41,6 +41,7 @@ dashboard_ais_snapshot dashboard_ais_collect(uint64_t now)
     targets.reserve(64);
     ship *approaching = nullptr;
     for (auto &[id, target] : ships) {
+        target.track.expire(now);
         if (!target.fresh(now)) continue;
         target.compute(own.lat, own.lon, own.sog, own.cog, now);
         if (!std::isfinite(target.dist) || target.dist > 10) continue;
@@ -74,6 +75,7 @@ dashboard_ais_snapshot dashboard_ais_collect(uint64_t now)
         target.Key("tcpa"); number(target, s->tcpa);
         target.EndObject();
         result.targets.emplace(s->mmsi, b.GetString());
+        result.tracks.emplace(s->mmsi, &s->track);
     }
     return result;
 }
@@ -82,6 +84,7 @@ std::string dashboard_ais_update(dashboard_ais_client &client, const dashboard_a
 {
     rapidjson::StringBuffer b;
     Writer w(b);
+    w.SetMaxDecimalPlaces(6);
     bool changed = client.reset || client.total != snapshot.total;
     w.StartObject();
     if (client.reset) { w.Key("reset"); w.Bool(true); }
@@ -100,7 +103,34 @@ std::string dashboard_ais_update(dashboard_ais_client &client, const dashboard_a
     w.EndArray(); w.Key("removed"); w.StartArray();
     for (auto it = client.seen.begin(); it != client.seen.end();) {
         if (snapshot.targets.count(it->first)) { ++it; continue; }
-        w.Int(it->first); it = client.seen.erase(it); changed = true;
+        w.Int(it->first); client.tracks.erase(it->first);
+        it = client.seen.erase(it); changed = true;
+    }
+    w.EndArray();
+    // Histories are separate from target metadata: send the retained points
+    // once, then just new fixes and the retention boundary (including expiry
+    // without a new fix). Updating a ship's heading must not resend its track.
+    w.Key("tracks"); w.StartArray();
+    for (const auto &[id, view] : snapshot.tracks) {
+        const auto &track=*view;
+        const auto previous=client.tracks.find(id);
+        const bool unseen=previous==client.tracks.end();
+        const uint64_t last=track.size()?track[track.size()-1].time:0;
+        const bool reset=client.reset || unseen || last<previous->second.time;
+        if(!reset && previous->second.revision==track.revision())continue;
+        w.StartObject(); w.Key("mmsi"); w.Int(id);
+        if(reset){w.Key("reset");w.Bool(true);}
+        w.Key("first");
+        if(track.size())w.Uint64(track[0].time/1000);else w.Null();
+        w.Key("points");w.StartArray();
+        for(size_t i=0;i<track.size();++i) {
+            const auto &point=track[i];
+            if(!reset && point.time<=previous->second.time)continue;
+            w.StartArray();w.Uint64(point.time/1000);
+            w.Double(point.lat);w.Double(point.lon);w.EndArray();
+        }
+        w.EndArray();w.EndObject();
+        client.tracks[id]={track.revision(),last};changed=true;
     }
     w.EndArray();
     w.Key("total"); w.Uint64(snapshot.total);

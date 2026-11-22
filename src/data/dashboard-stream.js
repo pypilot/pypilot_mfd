@@ -126,10 +126,20 @@ export class DashboardStream {
             for (const update of m.histories)
                 this.apply(update);
         if (m.ais && this.valueIds.includes('ais')) {
-            if (m.ais.reset || !this.ais) this.ais = {targets:new Map()};
+            if (m.ais.reset || !this.ais) this.ais = {targets:new Map(), tracks:new Map()};
             if (m.ais.own) this.ais.own = m.ais.own;
-            for (const id of m.ais.removed || []) this.ais.targets.delete(id);
+            for (const id of m.ais.removed || []) {
+                this.ais.targets.delete(id);
+                this.ais.tracks.delete(id);
+            }
             for (const target of m.ais.targets || []) this.ais.targets.set(target.mmsi, target);
+            for (const update of m.ais.tracks || []) {
+                let points = update.reset ? [] : this.ais.tracks.get(update.mmsi) || [];
+                points = update.first === null ? [] : points.filter(point => point[0] >= update.first);
+                for (const point of update.points || [])
+                    if (!points.length || point[0] > points[points.length-1][0]) points.push(point);
+                this.ais.tracks.set(update.mmsi, points);
+            }
             this.ais.total = m.ais.total;
             this.ais.truncated = m.ais.truncated;
         }

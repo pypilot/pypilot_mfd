@@ -81,6 +81,8 @@ with tempfile.TemporaryDirectory(prefix='mfd-dashboard-ais-') as directory:
             first=receive(w,lambda m:len(m.get('ais',{}).get('targets',[]))==(4 if demo else 2))['ais']
             assert first.get('reset') or not demo,first
             assert all(t['distance']<=10 for t in first['targets'])
+            assert len(first['tracks'])==(4 if demo else 2)
+            assert all(len(t['points'])==1 for t in first['tracks'])
             if not demo:
                 targets={t['mmsi']:t for t in first['targets']}
                 assert 350<targets[123456789]['tcpa']<=360.1
@@ -93,11 +95,25 @@ with tempfile.TemporaryDirectory(prefix='mfd-dashboard-ais-') as directory:
             assert not changed.get('reset') and changed['targets']
             old={t['mmsi']:(t['lat'],t['lon']) for t in first['targets']}
             assert any(old[t['mmsi']]!=(t['lat'],t['lon']) for t in changed['targets'])
+            assert not changed['tracks'], 'Metadata updates must not resend history'
+            if mode=='rgb':
+                # Real wall-clock sampling: leave demo at its normal speed.
+                deadline=time.monotonic()+20
+                while time.monotonic()<deadline:
+                    delta=receive(w,lambda m:'ais' in m)['ais']
+                    if delta.get('tracks'):break
+                assert len(delta['tracks'])==4
+                initial={t['mmsi']:t['points'][0][0] for t in first['tracks']}
+                for t in delta['tracks']:
+                    assert not t.get('reset') and len(t['points'])==1
+                    assert 15000<=t['points'][0][0]-initial[t['mmsi']]<16000
+                print('PASS demo AIS history: real-time 15-second sampling and incremental WebSocket tracks',flush=True)
             subscribe(w,['wind_speed'])
             end=time.monotonic()+1.2
             while time.monotonic()<end:assert 'ais' not in json.loads(w.recv())
             w.close();w=connect();subscribe(w,['ais'])
             reset=receive(w,lambda m:m.get('ais',{}).get('reset'))['ais'];assert len(reset['targets'])==4
+            if mode=='rgb':assert all(len(t['points'])>=2 for t in reset['tracks'])
             state=get()
             for invalid in [dict(range_nm=3),dict(range_nm='1'),dict(item='wind_speed')]:
                 bad=copy.deepcopy(config);next(w for w in bad['pages'][0]['widgets'].values() if w['type']=='ais').update(invalid)

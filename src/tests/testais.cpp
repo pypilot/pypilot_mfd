@@ -28,7 +28,74 @@ static ship target(int id, float x, float y, float speed, float course) {
 static void near(float actual, float expected, float tolerance=.02f) {
     assert(std::isfinite(actual) && std::abs(actual-expected)<tolerance);
 }
+static void check_tracks() {
+    ais_track track;
+    const uint64_t start=1000000, step=ais_track::interval_us;
+    track.record(NAN,0,start);track.record(0,181,start);assert(track.size()==0);
+    track.record(0,0,start);
+    const auto revision=track.revision();
+    track.record(1,1,start+step-1);assert(track.size()==1 && track.revision()==revision);
+    for(size_t i=1;i<=60;++i)track.record(i*.01f,0,start+i*step);
+    assert(track.size()==61 && track[0].time==start && track[60].time==start+900000000);
+    ais_track copy=track;
+    track.record(1,0,start+61*step);
+    assert(track.size()==61 && track[0].time==start+step && copy[0].time==start);
+    track.expire(start+61*step+1);
+    assert(track.size()==60 && track[0].time==start+2*step);
+    copy=std::move(track);assert(track.size()==0 && copy.size()==60);
+    copy.expire(start+61*step+ais_track::window_us+1);assert(copy.size()==0);
+    track.record(1,1,start+100*step);track.record(2,2,start);
+    assert(track.size()==1 && track[0].time==start && track[0].lat==2);
+
+    float x0=-2,y0=0,x1=2,y1=0;
+    assert(ais_clip_track(x0,y0,x1,y1,1));near(x0,-1);near(x1,1);
+    x0=0;y0=0;x1=0;y1=2;
+    assert(ais_clip_track(x0,y0,x1,y1,1));near(y0,0);near(y1,1);
+    x0=2;y0=2;x1=3;y1=2;assert(!ais_clip_track(x0,y0,x1,y1,1));
+    x0=-2;y0=1;x1=2;y1=1;assert(ais_clip_track(x0,y0,x1,y1,1));near(x0,0);near(x1,0);
+    std::cout << "PASS AIS tracks: 15s sampling, 61-point retention, expiry, copy/move, clock reset and circular clipping\n";
+}
+
+static void check_track_stream() {
+    own_values={{LATITUDE,0},{LONGITUDE,0},{GPS_SPEED,0}};
+    ships.clear();ships[1]=target(1,0,.1f,0,NAN);
+    auto &s=ships[1];
+    s.position_updated(clock_us);
+    dashboard_ais_client client;
+    rapidjson::Document d;
+    auto poll=[&] {
+        const auto snapshot=dashboard_ais_collect(clock_us);
+        return dashboard_ais_update(client,snapshot);
+    };
+    d.Parse(poll().c_str());assert(d["tracks"].Size()==1 && d["tracks"][0]["points"].Size()==1);
+    assert(poll().empty());
+    clock_us+=1000000;s.lat+=.0001f;s.position_updated(clock_us);
+    d.Parse(poll().c_str());assert(d["targets"].Size()==1 && d["tracks"].Empty());
+    clock_us+=14000000;s.position_updated(clock_us);
+    d.Parse(poll().c_str());assert(d["targets"].Empty() && d["tracks"].Size()==1);
+    assert(!d["tracks"][0].HasMember("reset") && d["tracks"][0]["points"].Size()==1);
+    client.reset=true;d.Parse(poll().c_str());
+    assert(d["tracks"][0]["reset"].GetBool() && d["tracks"][0]["points"].Size()==2);
+    for(int i=0;i<59;++i) { clock_us+=15000000;s.position_updated(clock_us);poll(); }
+    assert(s.track.size()==61);
+    ++clock_us;ais_poll();
+    assert(s.track.size()==60);
+    d.Parse(poll().c_str());assert(d["tracks"].Size()==1 && d["tracks"][0]["points"].Empty());
+    assert(d["tracks"][0]["first"].GetUint64()==s.track[0].time/1000);
+    // Ownship motion must only change projection, never the recorded fixes.
+    own_values[LONGITUDE]=.001f;
+    d.Parse(poll().c_str());assert(d.HasMember("own") && d["tracks"].Empty());
+    assert(s.track[0].lon==0);
+    dashboard_ais_client newcomer;
+    const auto snapshot=dashboard_ais_collect(clock_us);
+    d.Parse(dashboard_ais_update(newcomer,snapshot).c_str());
+    assert(d["tracks"][0]["points"].Size()==60);
+    ships.clear();d.Parse(poll().c_str());
+    assert(d["removed"].Size()==1 && client.tracks.empty());
+    std::cout << "PASS AIS track streaming: initial history, incremental fixes, pruning-only updates, ownship movement and reconnect\n";
+}
 int main() {
+    check_tracks();
     ship s=target(1,0,1,10,180);
     s.compute(0,0,0,NAN,clock_us); near(s.tcpa,360); near(s.cpa,0); near(s.dist,1);
     assert(s.approaching(2) && !s.approaching(.5));
@@ -73,4 +140,5 @@ int main() {
     message=dashboard_ais_update(client,snapshot); d.Parse(message.c_str());
     assert(d["own"]["lat"].IsNull() && d["targets"].Empty() && d["removed"].Size()==64);
     std::cout << "PASS AIS stream: snapshot, unchanged suppression, removals, stale expiry, bounded targets preserving future CPA and missing position\n";
+    check_track_stream();
 }

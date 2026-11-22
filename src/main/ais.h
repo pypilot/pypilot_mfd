@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <map>
 #include <string>
+#include "ais_track.h"
 
 inline constexpr float ais_ranges[] = {.5f, 1, 2, 5, 10};
 inline constexpr int ais_range_count = sizeof ais_ranges / sizeof *ais_ranges;
@@ -41,6 +42,8 @@ struct ship
 
     float cpa = NAN, tcpa = NAN, dist = NAN;
     float east = NAN, north = NAN; // Predicted position relative to own ship, in nmi.
+    ais_track track;
+    void position_updated(uint64_t now);
     bool fresh(uint64_t now) const;
     bool approaching(float range) const;
 
@@ -50,4 +53,5 @@ struct ship
 };
 
 extern std::map<int, ship> ships;
+void ais_poll();
 bool ais_parse_line(const char *line, data_source_e source);

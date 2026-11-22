@@ -119,11 +119,14 @@ testroute: testroute.o
 testroute.o: testroute.cpp
 	$(CXX) $(CPPFLAGS) -I../linux/include -I../linux $(CXXFLAGS) -c $< -o $@
 
-testais: testais.o
+testais: testais.o ais_track.o
 	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -o $@
 
 testais.o: testais.cpp
 	$(CXX) $(CPPFLAGS) -I../linux/include -I../linux $(CXXFLAGS) -c $< -o $@
+
+ais_track.o: $(COMMON)/ais_track.cpp
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -c $< -o $@
 
 testpypilot: testpypilot.o
 	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -o $@

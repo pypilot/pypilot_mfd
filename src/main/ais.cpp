@@ -18,6 +18,22 @@
 // decode nmea AIS packets as well as compute cpa and tcpa
 std::map<int, ship> ships;
 
+void ship::position_updated(uint64_t now)
+{
+    timestamp=now;
+    track.record(lat,lon,now);
+}
+
+void ais_poll()
+{
+    static uint64_t last;
+    if(ships.empty())return;
+    const uint64_t now=esp_timer_get_time();
+    if(last && now>=last && now-last<1000000)return;
+    last=now;
+    for(auto &[id,target]:ships)target.track.expire(now);
+}
+
 int ais_range_index(float range)
 {
     for (int i = 0; i < ais_range_count; ++i) if (ais_ranges[i] == range) return i;
@@ -251,7 +267,7 @@ static bool decode_ais_data(std::vector<bool> &data)
         s.lat = ais_ll(ais_n(data, 89, 27, true));
         s.cog = ais_cog(ais_n(data, 116, 12));
         //'hdg' = ais_hdg(data[128:137)),
-        s.timestamp = esp_timer_get_time();
+        s.position_updated(esp_timer_get_time());
         //printf("ais 1 %s %f %f %f %f %f\n", s.status.c_str(), s.rot, s.sog, s.lon, s.lat, s.cog);
     } else if(message_type == 5) {
         s.callsign = ais_t(data, 70, 42);
@@ -269,7 +285,7 @@ static bool decode_ais_data(std::vector<bool> &data)
         s.lat = ais_ll(ais_n(data, 85, 27, true));
         s.cog = ais_cog(ais_n(data, 112, 12));
         s.hdg = ais_hdg(ais_n(data, 124, 9));
-        s.timestamp = esp_timer_get_time();
+        s.position_updated(esp_timer_get_time());
     } else if(message_type == 19) {
         s.sog = ais_sog(ais_n(data, 46, 10));
         s.lon = ais_ll(ais_n(data, 57, 28, true));
@@ -282,7 +298,7 @@ static bool decode_ais_data(std::vector<bool> &data)
         s.to_stern = ais_n(data, 80, 9);
         s.to_port = ais_n(data, 289, 6);
         s.to_starboard = ais_n(data, 295, 6);
-        s.timestamp = esp_timer_get_time();
+        s.position_updated(esp_timer_get_time());
     } else if(message_type == 24) {
         int part_num = ais_n(data, 38, 2);
         if(part_num == 0)

@@ -466,7 +466,7 @@ static void demo_ais(double seconds, uint64_t now, float latitude, float longitu
         {"DEMO 4", "Cargo",         5.50, 1.50, 18, 5.4, -1}
     };
     const double radians = std::acos(-1.0) / 180;
-    const double simulated_seconds = seconds * 8; // Visible motion at the 10 nmi scale too.
+    const double simulated_seconds = seconds; // Demo tracks now advance in real time.
     for (size_t i = 0; i < std::size(targets); ++i) {
         const auto &target = targets[i];
         const int mmsi = 990000001 + i;
@@ -492,7 +492,7 @@ static void demo_ais(double seconds, uint64_t now, float latitude, float longitu
         s.sog = std::hypot(vx, vy) * 3600;
         s.cog = std::fmod(std::atan2(vx, vy) / radians + 360, 360);
         s.hdg = s.cog;
-        s.timestamp = now;
+        s.position_updated(now);
     }
     display_data_update(AIS_DATA, 0, USB_NMEA_DATA);
 }

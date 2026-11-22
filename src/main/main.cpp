@@ -34,6 +34,7 @@
 #include "display.h"
 #include "draw.h"
 #include "nmea.h"
+#include "ais.h"
 #include "signalk.h"
 #include "pypilot_client.h"
 #include "serial.h"
@@ -187,6 +188,7 @@ extern "C" void app_main(void)
         keys_poll();
         serial_poll();
         nmea_poll();
+        ais_poll();
 
 #ifdef __linux__
         signalk_poll(); // ESP transport is still deferred; share decoding and data arbitration.
