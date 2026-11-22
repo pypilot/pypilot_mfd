@@ -1871,9 +1871,18 @@ struct pageH : public page {
         add(GPS_SPEED_G);
         grid_display *d = new grid_display(this);
         d->expanding = false;
-        d->add(GPS_HEADING_T);
-        d->add(GPS_SPEED_S);
-        d->add(TIME_T);
+        if(landscape) {
+            d->add(GPS_HEADING_T);
+            d->add(GPS_SPEED_S);
+            d->add(TIME_T);
+        } else {
+            d->cols = 2;
+            d->add(GPS_SPEED_S);
+            grid_display *text = new grid_display(d, 1);
+            text->expanding = false;
+            text->add(GPS_HEADING_T);
+            text->add(TIME_T);
+        }
     }
 };
 
@@ -2132,13 +2141,13 @@ struct pageY : public page {
         : page("GPS Wind Display") {
         add(new gps_wind_display);
         cols = 1;
-        if(landscape && !native_square_layout()) {
-            cols=2;
-            grid_display *data=new grid_display(this,1);
+        if(!native_square_layout()) {
+            if(landscape)cols=2;
+            grid_display *data=new grid_display(this,landscape?1:2);
             data->expanding=false;
             auto *awa=WIND_DIR_T;awa->label_override="AWA";data->add(awa);
             auto *aws=WIND_SPEED_T;aws->label_override="AWS";data->add(aws);
-            data->add(DEPTH_T);
+            if(landscape)data->add(DEPTH_T);
             data->add(new route_field_display("route_bearing","BRG"));
             data->add(new route_field_display("route_range","RNG"));
         }

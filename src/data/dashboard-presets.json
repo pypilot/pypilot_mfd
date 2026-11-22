@@ -808,18 +808,18 @@
             },
             {
               "cells": [
+                "w2",
                 {
-                  "widget": "w1"
-                },
-                {
-                  "widget": "w2"
-                },
-                {
-                  "widget": "w3"
+                  "rows": 2,
+                  "cols": 1,
+                  "cells": [
+                    "w1",
+                    "w3"
+                  ]
                 }
               ],
-              "rows": 3,
-              "cols": 1
+              "rows": 1,
+              "cols": 2
             }
           ]
         },
@@ -2665,6 +2665,24 @@
         "w5": {
           "type": "numeric",
           "item": "route_range"
+        },
+        "w6": {
+          "type": "numeric",
+          "item": "wind_angle",
+          "label": "AWA"
+        },
+        "w7": {
+          "type": "numeric",
+          "item": "wind_speed",
+          "label": "AWS"
+        },
+        "w8": {
+          "type": "numeric",
+          "item": "route_bearing"
+        },
+        "w9": {
+          "type": "numeric",
+          "item": "route_range"
         }
       },
       "layouts": {
@@ -2692,12 +2710,22 @@
         },
         "portrait": {
           "fill": true,
-          "rows": 1,
+          "rows": 2,
           "cols": 1,
           "cells": [
             {
               "fill": true,
               "widget": "w0"
+            },
+            {
+              "rows": 2,
+              "cols": 2,
+              "cells": [
+                "w6",
+                "w7",
+                "w8",
+                "w9"
+              ]
             }
           ]
         },
@@ -2743,23 +2771,20 @@
       },
       "layouts": {
         "portrait": {
-          "rows": 3,
+          "rows": 2,
           "cols": 1,
           "cells": [
             {
               "widget": "w0",
-              "fill": true
+              "fill": true,
+              "height": 0.6
             },
             {
               "rows": 1,
-              "cols": 3,
+              "cols": 2,
               "cells": [
                 {
                   "widget": "w1",
-                  "fill": true
-                },
-                {
-                  "widget": "w2",
                   "fill": true
                 },
                 {
@@ -2767,10 +2792,6 @@
                   "fill": true
                 }
               ],
-              "fill": true
-            },
-            {
-              "widget": "w4",
               "fill": true
             }
           ],
@@ -2819,14 +2840,15 @@
         },
         "landscape": {
           "rows": 1,
-          "cols": 3,
+          "cols": 2,
           "cells": [
             {
               "widget": "w0",
-              "fill": true
+              "fill": true,
+              "width": 0.6
             },
             {
-              "rows": 3,
+              "rows": 2,
               "cols": 1,
               "cells": [
                 {
@@ -2834,18 +2856,10 @@
                   "fill": true
                 },
                 {
-                  "widget": "w2",
-                  "fill": true
-                },
-                {
                   "widget": "w3",
                   "fill": true
                 }
               ],
-              "fill": true
-            },
-            {
-              "widget": "w4",
               "fill": true
             }
           ],
