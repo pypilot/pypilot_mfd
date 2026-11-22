@@ -31,6 +31,7 @@
 
 using PrettyWriter = rapidjson::PrettyWriter<rapidjson::StringBuffer>;
 void settings_read(rapidjson::Document &s);
+const char *settings_obsolete_alarm(const rapidjson::Value &s);
 rapidjson::StringBuffer settings_json(bool include_inactive=false);
 void sensors_write_transmitters(PrettyWriter &writer, bool info);
 
@@ -190,6 +191,10 @@ bool web_apply_message(const std::string &message, std::string &error)
         return false;
     }
     if (doc.ObjectEmpty()) return true; // Reading current settings must not rewrite flash.
+    if(settings_obsolete_alarm(doc)) {
+        error="Obsolete alarm settings format; reload the page";
+        return false;
+    }
     if(doc.HasMember("command") && !doc["command"].IsString()) {
         error = "command must be a string";
         return false;

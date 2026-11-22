@@ -373,6 +373,15 @@ static bool read_field(SettingsChoice& x, const rapidjson::Value& v) {
     return false;
 }
  
+const char *settings_obsolete_alarm(const rapidjson::Value &s)
+{
+    for(const char *key : {"anchor_alarm", "course_alarm", "weather_alarm_pressure",
+                          "weather_alarm_pressure_rate", "weather_alarm_lightning",
+                          "depth_alarm", "depth_alarm_rate"})
+        if(s.HasMember(key))return key;
+    return nullptr;
+}
+
 void settings_read(rapidjson::Document &s)
 {
 #ifdef CONFIG_IDF_TARGET_ESP32S3
@@ -385,23 +394,6 @@ void settings_read(rapidjson::Document &s)
         read_field(settings.name, s[#name]  __VA_OPT__(,) __VA_ARGS__);
     SETTINGS_FIELDS(VISIT_FIELD)
 #undef VISIT_FIELD
-
-    // Older files (and cached web pages) have an enable flag as well as a
-    // threshold. New settings store just the threshold, with zero meaning off.
-    auto migrate_alarm = [&](const char *name, int &threshold, int default_value) {
-        auto flag = s.FindMember(name);
-        bool enabled;
-        if (flag == s.MemberEnd() || !read_field(enabled, flag->value)) return;
-        if (!enabled) threshold = 0;
-        else if (!threshold) threshold = default_value;
-    };
-    migrate_alarm("anchor_alarm", settings.anchor_alarm_distance, 10);
-    migrate_alarm("course_alarm", settings.course_alarm_error, 5);
-    migrate_alarm("weather_alarm_pressure", settings.weather_alarm_min_pressure, 980);
-    migrate_alarm("weather_alarm_pressure_rate", settings.weather_alarm_pressure_rate_value, 10);
-    migrate_alarm("weather_alarm_lightning", settings.weather_alarm_lightning_distance, 10);
-    migrate_alarm("depth_alarm", settings.depth_alarm_min, 5);
-    migrate_alarm("depth_alarm_rate", settings.depth_alarm_rate_value, 1);
 
 #ifdef CONFIG_IDF_TARGET_ESP32S3
     if (s.HasMember("enabled_dashboard_pages") && s["enabled_dashboard_pages"].IsString()) {
@@ -599,6 +591,13 @@ static bool settings_load_suffix(std::string suffix="")
     } else
         ESP_LOGW(TAG, "failed to open '%s' for reading", filename.c_str());
 
+    if(ret) {
+        const char *key=settings_obsolete_alarm(s);
+        if(key) {
+            ESP_LOGW(TAG, "settings file '%s' uses obsolete alarm field '%s'; ignoring file", filename.c_str(), key);
+            ret=false;
+        }
+    }
     if(!ret) {
         if(suffix.empty())
             return false;
@@ -681,7 +680,7 @@ void settings_load()
     if (settings_load_suffix())
         settings_store_suffix(".bak");
     else if(!settings_load_suffix(".bak")) {
-        ESP_LOGE(TAG, "Unable to parse JSON!");
+        ESP_LOGE(TAG, "Unable to load compatible settings; using defaults");
         settings_reset();
     }
 

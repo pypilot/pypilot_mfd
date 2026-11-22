@@ -105,6 +105,18 @@ with tempfile.TemporaryDirectory(prefix='mfd-web-check.') as directory, contextl
         saved = json.loads((state/'settings.json').read_text())
         assert saved['backlight'] == 11 and saved['enabled_dashboard_pages'] == 'A,G'
         assert saved['output_signalk_sources'] == ['wireless', 'usb_host']
+        before_obsolete=(state/'settings.json').read_bytes()
+        for name in ('anchor_alarm','course_alarm','weather_alarm_pressure',
+                     'weather_alarm_pressure_rate','weather_alarm_lightning','depth_alarm','depth_alarm_rate'):
+            control.send(json.dumps({name:False,'weather_alarm_min_pressure':980,
+                                     'backlight':19,'command':'set backlight 20'}))
+            error=receive(control,lambda msg:'error' in msg)
+            assert 'Obsolete alarm settings format' in error['error']
+        assert (state/'settings.json').read_bytes()==before_obsolete
+        control.send('{}')
+        unchanged=receive(control,lambda msg:'backlight' in msg)
+        assert unchanged['backlight']==11 and unchanged['weather_alarm_min_pressure']==0
+        print('PASS obsolete alarm web messages rejected before thresholds, commands or settings writes',flush=True)
         pages = request('/display_pages')[2].decode()
         assert "id='page1' checked" in pages and "id='page7' checked" in pages and "id='pageB' checked" not in pages
         for invalid in ('{broken','[]','null','{"command":7}','{"transmitters":false}',

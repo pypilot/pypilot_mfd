@@ -26,6 +26,50 @@ void sensors_write_transmitters(rapidjson::PrettyWriter<rapidjson::StringBuffer>
 }
 void sensors_read_transmitters(const rapidjson::Value &) {}
 
+static void obsolete_alarm_files_check()
+{
+    const auto contents=[](const char *path) {
+        std::ifstream file(path);return std::string(std::istreambuf_iterator<char>(file),{});
+    };
+    const auto write=[](const char *path,const rapidjson::Document &doc) {
+        rapidjson::StringBuffer json;rapidjson::PrettyWriter<rapidjson::StringBuffer> writer(json);
+        doc.Accept(writer);std::ofstream file(path);file<<json.GetString();assert(file.good());
+    };
+    settings.wifi_channel=6;settings_store();settings_load();
+    const auto current=contents("settings.json"),backup=contents("settings.json.bak");
+    struct obsolete { const char *flag,*threshold; int value; };
+    for(const auto &entry : {obsolete{"anchor_alarm","anchor_alarm_distance",30},
+         {"course_alarm","course_alarm_error",15},
+         {"weather_alarm_pressure","weather_alarm_min_pressure",980},
+         {"weather_alarm_pressure_rate","weather_alarm_pressure_rate_value",4},
+         {"weather_alarm_lightning","weather_alarm_lightning_distance",10},
+         {"depth_alarm","depth_alarm_min",6},{"depth_alarm_rate","depth_alarm_rate_value",3}}) {
+        for(bool enabled:{false,true}) {
+            rapidjson::Document old;old.Parse(current.c_str());
+            rapidjson::Value flag(entry.flag,old.GetAllocator());
+            old.AddMember(flag,enabled,old.GetAllocator());
+            old[entry.threshold].SetInt(entry.value);old["wifi_channel"].SetInt(11);
+            write("settings.json",old);settings.wifi_channel=1;settings_load();
+            assert(settings.wifi_channel==6); // Entire obsolete file rejected; valid backup used.
+            assert(settings.anchor_alarm_distance==0 && settings.course_alarm_error==0 &&
+                   settings.weather_alarm_min_pressure==0 && settings.weather_alarm_pressure_rate_value==0 &&
+                   settings.weather_alarm_lightning_distance==0 && settings.depth_alarm_min==0 && settings.depth_alarm_rate_value==0);
+            assert(contents("settings.json.bak")==backup);
+        }
+    }
+    // Neither an obsolete primary nor an obsolete backup is migrated/applied.
+    const auto old=contents("settings.json");
+    {std::ofstream file("settings.json.bak");file<<old;}
+    settings.wifi_channel=1;settings_load();
+    assert(settings.wifi_channel==DEF_WIFI_CHANNEL && settings.depth_alarm_rate_value==0);
+    rapidjson::Document reset;reset.Parse(contents("settings.json").c_str());
+    assert(!reset.HasParseError() && !reset.HasMember("depth_alarm_rate"));
+    // Current files still load normally, with no format-marker change.
+    {std::ofstream file("settings.json");file<<current;}
+    settings_load();assert(settings.wifi_channel==6);
+    puts("PASS obsolete alarm files rejected; valid backup/default fallback; current settings preserved");
+}
+
 int main()
 {
     char directory[] = "/tmp/pypilot-settings-test.XXXXXX";
@@ -68,13 +112,12 @@ int main()
     assert(!settings_set_value("output_usb_sources", "wireless\vnone"));
     assert(settings_set_value("output_usb_sources", " \tnone\r\n"));
     assert(settings.output_usb_sources==0);
-    // Old numeric masks and the previous USB bridge load, then save as arrays.
+    obsolete_alarm_files_check();
+    // Current alarm settings use the threshold itself as the enable switch.
     extern void settings_read(rapidjson::Document &);
     rapidjson::Document legacy;
-    legacy.Parse(R"({"weather_alarm_pressure":false,"weather_alarm_min_pressure":980,
-        "weather_alarm_pressure_rate":true,"weather_alarm_pressure_rate_value":4,
-        "weather_alarm_lightning":false,"weather_alarm_lightning_distance":10,
-        "depth_alarm":true,"depth_alarm_min":6,"depth_alarm_rate":false,"depth_alarm_rate_value":3})");
+    legacy.Parse(R"({"weather_alarm_min_pressure":0,"weather_alarm_pressure_rate_value":4,
+        "weather_alarm_lightning_distance":0,"depth_alarm_min":6,"depth_alarm_rate_value":0})");
     settings_read(legacy);
     assert(settings.weather_alarm_min_pressure==0 && settings.weather_alarm_pressure_rate_value==4);
     assert(settings.weather_alarm_lightning_distance==0 && settings.depth_alarm_min==6 && settings.depth_alarm_rate_value==0);
@@ -92,6 +135,7 @@ int main()
     auto keys=settings_keys();
     for (auto name:{"weather_alarm_pressure","weather_alarm_pressure_rate","weather_alarm_lightning","depth_alarm","depth_alarm_rate"})
         assert(!keys.count(name));
+    // Old numeric masks and the previous USB bridge load, then save as arrays.
     legacy.Parse(R"({"output_signalk_sources":7,"forward_nmea_serial_to_serial":true})");
     settings_read(legacy);
     assert(settings.output_signalk_sources == 7 && settings.output_usb_sources == 4);

@@ -286,6 +286,11 @@ file. On ESP32, LittleFS commits on close and provides atomic rename. Failed
 pre-rename writes leave the previous file intact; leftover temporary files are
 ignored on load. The settings backup is the last successfully loaded snapshot.
 
+Anchor, course, weather and depth alarms use a zero threshold to mean off.
+Files containing their obsolete separate enable flags are rejected rather
+than migrated. Loading tries a compatible settings.json.bak, otherwise resets
+to defaults. Cached web forms submitting those flags are also rejected.
+
 ESP-NOW and real serial-port access are not implemented in this build. Signal K's NMEA TCP
 stream can use the shared NMEA settings. There is no accelerometer; automatic
 rotation defaults to zero.
