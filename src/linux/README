@@ -569,7 +569,21 @@ Field numbering follows the GPSD NMEA reference (https://gpsd.io/NMEA.html).
 pypilot status is read-only and requires pypilot Input; disconnected fields show
 placeholders. It does not send autopilot control commands.
 
-To regenerate the preset library from the original constructors, from src/:
+To promote edits saved by the dashboard editor into the built-in defaults,
+from src/:
+
+    python3 linux/export_dashboard_presets.py --saved
+    make -C linux
+
+--saved defaults to ~/.pypilot_mfd/dashboard.json; supply another path to use
+a different profile. It exports edited A-Z pages, restores their canonical
+built-in IDs, preserves the preset ordering/copyright, and writes indented
+JSON. Custom pages stay in the profile. Existing defaults remain for any
+built-in pages absent from the saved file. Use --output /tmp/presets.json to
+review the result first. Existing installations keep their saved layouts;
+Restore/Restore All applies the newly built defaults.
+
+To regenerate the preset library from the original C++ constructors, from src/:
 
     make -C linux
     python3 linux/export_dashboard_presets.py

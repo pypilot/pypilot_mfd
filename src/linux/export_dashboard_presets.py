@@ -5,11 +5,13 @@
 # License as published by the Free Software Foundation; either
 # version 3 of the License, or (at your option) any later version.
 
-"""Export A-Y constructor layouts before native fitting changes their sizes."""
+"""Export edited built-in pages, or the original A-Y constructor layouts."""
 import argparse
 import copy
 import json
+import os
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 
@@ -18,7 +20,64 @@ parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--binary',type=Path,default=here/'pypilot_mfd')
 parser.add_argument('--output',type=Path,default=here/'../data/dashboard-presets.json')
 parser.add_argument('--check',action='store_true',help='Compare with the saved presets instead of writing')
+parser.add_argument('--saved',type=Path,nargs='?',const=Path.home()/'.pypilot_mfd/dashboard.json',
+                    help='Promote edited built-in pages from dashboard.json (default: ~/.pypilot_mfd/dashboard.json)')
 args=parser.parse_args()
+
+def write_json(path,value):
+    """Keep the source readable and replace it atomically."""
+    path=path.expanduser()
+    mode=path.stat().st_mode & 0o777 if path.exists() else 0o644
+    temporary=None
+    try:
+        with tempfile.NamedTemporaryFile(mode='w',encoding='utf-8',dir=path.parent,
+                                         prefix=path.name+'.',suffix='.tmp',delete=False) as file:
+            temporary=Path(file.name)
+            file.write(json.dumps(value,indent=2,ensure_ascii=False)+'\n')
+        temporary.chmod(mode)
+        os.replace(temporary,path)
+    finally:
+        if temporary is not None:temporary.unlink(missing_ok=True)
+
+def builtin_page(page):
+    # Same saved-page identity rules as dashboard_builtin_page() in C++.
+    if page.get('id')=='sailing' and page.get('name')=='Sailing' and not page.get('builtin'):
+        return 'display_z'
+    if 'builtin' in page:return page['builtin']
+    identity=page.get('id','')
+    if re.fullmatch(r'display_[a-z]',identity):return identity
+    match=re.fullmatch(r'(?:Dashboard|Display) ?([A-Z])',page.get('name',''))
+    return 'display_'+match[1].lower() if match else ''
+
+if args.saved is not None:
+    saved=json.loads(args.saved.expanduser().read_text())
+    result=json.loads((here/'../data/dashboard-presets.json').read_text())
+    if saved.get('version')!=result['version'] or not isinstance(saved.get('pages'),list):
+        parser.error('Save the layout in the current dashboard editor before exporting it')
+    known={page['id'] for page in result['pages']}
+    replacements={};custom=0
+    for page in saved['pages']:
+        if not isinstance(page,dict):parser.error('Each saved page must be an object')
+        identity=builtin_page(page)
+        if not identity:custom+=1;continue
+        if identity not in known:parser.error(f'Unknown built-in page: {identity}')
+        if identity in replacements:parser.error(f'Duplicate saved built-in page: {identity}')
+        if not isinstance(page.get('widgets'),dict) or not isinstance(page.get('layouts'),dict):
+            parser.error(f'Missing widgets/layouts for {identity}')
+        replacements[identity]={'id':identity,**{k:v for k,v in page.items() if k not in ('id','builtin')}}
+    if not replacements:parser.error('No saved built-in pages were found')
+    # Preserve the catalog's A-Z order, copyright and any absent defaults.
+    result['pages']=[replacements.get(page['id'],page) for page in result['pages']]
+    if args.check:
+        if not args.output.exists() or json.loads(args.output.read_text())!=result:
+            parser.error('Saved built-in pages differ from the output presets')
+        print('PASS saved built-in pages match',args.output)
+    else:
+        write_json(args.output,result)
+        print('Wrote',args.output)
+    print(f'Exported {len(replacements)} built-in pages; skipped {custom} custom pages')
+    raise SystemExit(0)
+
 reference=None
 with tempfile.TemporaryDirectory(prefix='mfd-native-presets-') as directory:
     for mode in ['rgb','mono']:
@@ -70,6 +129,6 @@ result=dict(_copyright=license_text,version=2,pages=reference+extras)
 if args.check:
     assert json.loads(args.output.read_text())==result,'Native page definitions differ; regenerate dashboard-presets.json'
 else:
-    args.output.write_text(json.dumps(result,indent=2,ensure_ascii=False)+'\n')
+    write_json(args.output,result)
     print('Wrote',args.output)
 print('Compact JSON:',len(json.dumps(result,separators=(',',':'),ensure_ascii=False).encode()),'bytes')
