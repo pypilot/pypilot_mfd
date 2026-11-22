@@ -88,6 +88,9 @@ GLUT window. Up/Down move to the previous/next menu item; when editing a
 number they increase/decrease it. These logical directions do not change
 with the display rotation. Power toggles the screen with the default settings.
 Configured power-down/deep-sleep and reboot requests exit the Linux process.
+Holding Space/1 saves settings, including the selected LCD page, before exiting.
+Power-button powerdown/powersave also saves before sleep; ordinary page changes
+and screen-only toggles keep their state in memory until settings are saved.
 Use `quit` to exit from the console. The ESP-only console commands `scan_wifi`,
 `cpu`, `mem`, `net`, `reboot`, `rs422` and `usb_host` are omitted on Linux,
 including from help and tab completion.

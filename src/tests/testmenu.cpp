@@ -10,8 +10,11 @@
 #include <cassert>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
+#include <iterator>
 #include <rapidjson/document.h>
+#include "keys.h"
 // Exercise the real private menu classes, linking the other application objects.
 #include "../main/menu.cpp"
 
@@ -25,6 +28,44 @@ extern uint8_t *framebuffer;
 
 static std::vector<uint8_t> frame() {
     return {framebuffer, framebuffer + hardware.width*hardware.height/(hardware_is_rgb()?1:4)};
+}
+
+static void power_persistence_check() {
+    const auto saved_page=[] {
+        std::ifstream file("settings.json");
+        const std::string json((std::istreambuf_iterator<char>(file)),{});
+        rapidjson::Document data;data.Parse(json.c_str());
+        assert(!data.HasParseError() && data.HasMember("cur_page"));
+        return data["cur_page"].GetInt();
+    };
+    const auto tap=[](int button) {
+        linux_set_button(button,true);keys_poll();
+        test_time+=50*1024;
+        linux_set_button(button,false);keys_poll();
+    };
+    menu_reset();settings_select_pages("*");display_refresh_dashboard_pages();
+    settings.cur_page=0;settings.power_button=ChoicePowerButton("screenoff");
+    display_toggle(true);settings_store();
+    tap(0); // Same path as GLUT Up/4; normal navigation stays in RAM.
+    assert(settings.cur_page==1 && saved_page()==0);
+    tap(3); // A short screen-only toggle should not write flash.
+    assert(saved_page()==0);
+    display_toggle(true);
+    linux_set_button(3,true);keys_poll(); // Space/1 is the PWR input.
+    test_time+=600*1024;keys_poll();
+    assert(saved_page()==1 && "Holding power must save the selected page before restart");
+    linux_set_button(3,false);keys_poll();
+
+    for(const char *mode:{"powerdown","powersave"}) {
+        display_toggle(true);settings.power_button=ChoicePowerButton(mode);
+        settings.cur_page=0;settings_store();
+        tap(0);tap(0);assert(settings.cur_page==2 && saved_page()==0);
+        tap(3);assert(saved_page()==2 && "Power-button sleep must save settings");
+    }
+    settings.cur_page=0;
+    settings_load();display_setup();display_change_page(0);
+    assert(settings.cur_page==2 && display_get_pages()[2].letter=="C");
+    std::cout<<"PASS power key: held restart and sleep save the page; navigation/screenoff avoid writes; startup restores it\n";
 }
 
 static void course_plot_check() {
@@ -224,6 +265,7 @@ int main(int argc, char **argv)
 
     course_plot_check();
     alarm_controls_check();
+    power_persistence_check();
 
     linux_shutdown();
     std::filesystem::current_path("/");

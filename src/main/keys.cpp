@@ -143,6 +143,7 @@ void keys_poll()
             //printf("Settings power button is %s\n", settings.power_button.c_str());
             draw_clear(false);
             if(settings.power_button != "screenoff") {
+                settings_store(); // Include navigation changes before sleeping.
                 while(!digitalRead(hardware.keys[KEY_PWR])); // wait for button to release
                 esp_sleep_enable_ext0_wakeup(static_cast<gpio_num_t>(hardware.keys[KEY_PWR]), LOW);
                 // wake up in 60 seconds                
@@ -157,6 +158,8 @@ void keys_poll()
                 esp_deep_sleep_start();
             }
         }
-    } else if (held(KEY_PWR))
+    } else if (held(KEY_PWR)) {
+        settings_store(); // Linux exits here; the ESP restarts.
         ESP.restart();
+    }
 }
