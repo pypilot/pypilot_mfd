@@ -30,7 +30,39 @@ All display modes share ~/.pypilot_mfd unless --data-dir is supplied.
 
 For a browser dashboard on a pypilot system without an LCD, run:
 
+    make -C linux GLUT=0
     linux/pypilot_mfd --pypilot-service
+
+Plain make detects freeglut and OpenGL through pkg-config (glut and gl).
+GLUT=0 explicitly builds without window support. Service mode and offscreen
+rendering with --rgb/--mono --headless work in that build. Use GLUT=1 to
+force a window build if the libraries are installed without pkg-config files.
+Switching GLUT settings does not require a clean build. On Debian/Ubuntu,
+sudo make -C linux GLUT=0 install-deps skips the OpenGL development packages.
+
+For deployment to a Pi Zero, build the standalone service with GCC:
+
+    make -C linux static-service
+    linux/pypilot_mfd-static --pypilot-service
+
+This target uses Boost.Asio and Beast headers at build time and statically
+links zlib, libc and the C++ runtime. Deploy the single pypilot_mfd-static
+executable. Service mode is its default. It uses the local pypilot server or
+a fixed --pypilot address. Localhost (the default) or a numeric IPv4 address
+avoids any dependency on the target system's hostname resolver modules.
+The graphical, audio, Avahi and Signal K transports
+belong to the ordinary build. No distcc or Clang setup is required.
+
+On TinyPilot, run ./pypilot_mfd.build in this directory to build the static
+service and package it as /usr/local/bin/pypilot_mfd. The script uses strip,
+readelf, md5sum and mksquashfs. It writes pypilot_mfd.tcz, its .list and
+.md5.txt to /etc/sysconfig/tcedir/optional (or pass another output directory).
+Boost headers and the zlib development archive are build dependencies. The
+extension has no runtime .tcz dependencies. To load it for this boot and
+start the existing runit service:
+
+    tce-load -i /etc/sysconfig/tcedir/optional/pypilot_mfd.tcz
+    sudo sv up /service/pypilot_mfd
 
 This runs in the foreground for a service manager, without an LCD framebuffer,
 window, sound or interactive console. It leaves terminal settings unchanged and
@@ -43,6 +75,13 @@ Config page containing only pypilot input (23322) and pypilot NMEA0183 input
 including saved settings and subsequent console/web attempts to enable them.
 The supported input switches remain editable and persist across restarts.
 
+With no web clients or enabled alarms, the dashboard service disconnects its
+inputs and sleeps between one-second housekeeping checks. The next web connection
+wakes it immediately. While a client is connected, it polls inputs every 100 ms.
+Instrument history has a gap while the feeds are disconnected. Enabled alarms
+keep collection running with the browser closed. An explicit --no-web run also
+continues collecting in the background.
+
 The default source is pypilot on 127.0.0.1. Use --pypilot HOST for another
 machine or --pypilot auto for mDNS discovery; service discovery searches only
 for pypilot. A fixed host does not require Avahi to run. A fresh service profile
@@ -52,7 +91,7 @@ service. --rgb/--mono and --signalk/--nmea are incompatible with this profile.
 The service profile is selected by the command-line flag, not stored as a mode
 in settings.json; its disabled transport values are saved on settings updates.
 
-Dependencies: a C++20 compiler, make, freeglut/OpenGL development libraries,
+Dependencies: a C++20 compiler, make,
 Boost development headers, Python 3, Pillow and libcurl 7.86 or newer built with WebSocket support
 (libcurl4-openssl-dev on Debian/Ubuntu). The existing src/font.ttf must be available; fonts.h is
 generated automatically. SDL2 development libraries enable optional audio.
@@ -393,8 +432,12 @@ Queued measurements expire after five seconds, so reconnecting or approving
 access does not replay an old backlog.
 
 For each measurement the existing priority order is retained for ESP, USB NMEA,
-RS422 NMEA and computed values. Network inputs then rank as NMEA, direct pypilot,
-Signal K. Rejected lower-priority samples do not enter history or refresh the
+RS422 NMEA and computed values. Network inputs then rank as native pypilot,
+Signal K, and finally Wi-Fi NMEA. Native heading, heading rate, pitch and roll
+are watched every 0.2 seconds; other native watches use 0.5 seconds.
+The rate-of-turn gauge uses degrees per second. NMEA ROT is converted from
+degrees per minute and Signal K rateOfTurn from radians per second.
+Rejected lower-priority samples do not enter history or refresh the
 selected source. A source silent for five seconds yields; disabling an input
 lets the next enabled source take over immediately. These are per-measurement
 choices, so a source missing one instrument does not suppress that instrument

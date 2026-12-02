@@ -74,22 +74,20 @@ std::string display_get_item_label(display_item_e item) {
    NMEA, PY and SK distinguish network NMEA, direct pypilot and Signal K
    C is computed from other data, eg: true wind
 */
-const char *source_name[] = { "ESP", "USB", "RS422", "C", "NMEA", "PY", "SK" };
+const char *source_name[] = { "ESP", "USB", "RS422", "C", "PY", "SK", "NMEA" };
 
 struct display_data_t {
-    display_data_t()
-        : value(NAN), time(0), source(ESP_DATA) {}
-
-    float value;
-    uint64_t time;
-    data_source_e source;
+    float value = NAN;
+    uint64_t time = 0;
+    data_source_e source = ESP_DATA;
+    bool valid = false;
 };
 
 static display_data_t display_data[DISPLAY_COUNT];
 static uint64_t data_source_time[DATA_SOURCE_COUNT];
 
 static void compute_true_wind(float wind_angle) {
-    if (display_data[TRUE_WIND_ANGLE].source != COMPUTED_DATA && !isnan(display_data[TRUE_WIND_ANGLE].value))
+    if (display_data[TRUE_WIND_ANGLE].source != COMPUTED_DATA && display_data[TRUE_WIND_ANGLE].valid)
         return;  // already have true wind from a better source
 
     // first try to compute from water speed
@@ -132,7 +130,7 @@ bool display_data_accepts(display_item_e item, data_source_e source)
     const auto &current = display_data[item];
     // Lower enum values have priority. A disabled or stale source yields to
     // the next input for this measurement; rejected inputs do not reach history.
-    return isnan(current.value) || !source_enabled(current.source) || source <= current.source ||
+    return !current.valid || !source_enabled(current.source) || source <= current.source ||
            esp_timer_get_time() - current.time >= 5000000ULL;
 }
 
@@ -146,6 +144,7 @@ void display_data_update(display_item_e item, float value, data_source_e source)
     display_data[item].value = value;
     display_data[item].time = time;
     display_data[item].source = source;
+    display_data[item].valid = true;
     data_source_time[source] = time;
 
     if (item == WIND_ANGLE)  // possibly compute true wind
@@ -153,14 +152,14 @@ void display_data_update(display_item_e item, float value, data_source_e source)
 }
 
 bool display_data_get(display_item_e item, float &value) {
-    if (isnan(display_data[item].value))
+    if (!display_data[item].valid)
         return false;
     value = display_data[item].value;
     return true;
 }
 
 bool display_data_get(display_item_e item, float &value, std::string &source, uint64_t &time) {
-    if (isnan(display_data[item].value))
+    if (!display_data[item].valid)
         return false;
     value = display_data[item].value;
     source = source_name[display_data[item].source];
@@ -347,6 +346,7 @@ struct angle_text_display : public generic_text_display {
 struct dir_angle_text_display : public angle_text_display {
     dir_angle_text_display(display_item_e _i, bool _has360 = false)
         : angle_text_display(_i, _has360 ? 0 : 1), has360(_has360) {
+        if (_i == RATE_OF_TURN) units = "°/s";
     }
 
     std::string getTextItem() {
@@ -2323,7 +2323,7 @@ void display_auto() {
         pages[i]->getAllItems(items);
         bool enabled = !items.empty();
         for (std::list<display_item_e>::iterator jt = items.begin(); jt != items.end(); jt++)
-            if (isnan(display_data[*jt].value) || !source_enabled(display_data[*jt].source)) {
+            if (!display_data[*jt].valid || !source_enabled(display_data[*jt].source)) {
                 enabled = false;
                 break;
             }
@@ -2451,7 +2451,7 @@ void display_setup() {
 #endif
     for(int i=0; i<DISPLAY_COUNT; i++) {
         display_data_timeout[i] = 5e6;
-        display_data[i].value = NAN; // no data
+        display_data[i] = {};
     }
 
     display_data_timeout[BAROMETRIC_PRESSURE] = 30e6;
@@ -2554,6 +2554,7 @@ void display_change_page(int dir) {
     }
 
     if (dir == 0) {
+        if (settings.cur_page == -1 && settings.enabled_dashboard_pages.empty()) return;
         if (settings.cur_page >= 0 && settings.cur_page < int(display_pages.size()) &&
             display_pages[settings.cur_page].enabled)
             return;
@@ -2686,16 +2687,15 @@ void display_render_page_for_test(size_t index, bool mask_status)
 
 void data_timeout() {
     uint64_t t = esp_timer_get_time();
-    for (int i = 0; i < DISPLAY_COUNT; i++)
-        if (!source_enabled(display_data[i].source) ||
-            t + 100000ULL - display_data[i].time > display_data_timeout[i]) {
-            //if(!isnan(display_data[i].value))
-            //  printf("timeout %ld %ld %d\n", t0, display_data[i].time, i);
-            if(!isnan(display_data[i].value)) {
-                history_put((display_item_e)i, NAN); // ensure history shows lack of data
-                display_data[i].value = NAN;  // timeout if no data
-            }
+    for (int i = 0; i < DISPLAY_COUNT; ++i) {
+        auto &reading = display_data[i];
+        if (reading.valid && (!source_enabled(reading.source) ||
+            t + 100000ULL - reading.time > display_data_timeout[i])) {
+            history_put((display_item_e)i, NAN);
+            reading.value = NAN;
+            reading.valid = false;
         }
+    }
 }
 
 void display_poll() {

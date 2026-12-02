@@ -14,6 +14,7 @@ import os
 from pathlib import Path
 import re
 import pty
+import select
 import signal
 import socket
 import subprocess
@@ -105,9 +106,17 @@ with tempfile.TemporaryDirectory(prefix='mfd-service-') as directory:
             pypilot_addr='192.0.2.1',**{k:True for k in blocked})))
         process,port=start(data,'--pypilot','127.0.0.23')
         try:
+            assert not select.select(listeners,[],[],1.1)[0], 'Idle service opened input sockets'
+            with contextlib.closing(connect(port,'/ws_dashboard')) as dashboard:
+                receive(dashboard,lambda m:m.get('hello')==1)
+                first_native=stack.enter_context(listeners[0].accept()[0])
+                first_nmea=stack.enter_context(listeners[1].accept()[0])
+                first_native.settimeout(3);first_nmea.settimeout(3)
+            while first_native.recv(8192):pass
+            assert first_nmea.recv(8192)==b''
+            control=stack.enter_context(contextlib.closing(connect(port,'/ws')))
             native=stack.enter_context(listeners[0].accept()[0]);nmea=stack.enter_context(listeners[1].accept()[0])
             native.settimeout(5);nmea.settimeout(5)
-            control=stack.enter_context(contextlib.closing(connect(port,'/ws')))
             settings=receive(control,lambda m:'input_pypilot' in m)
             assert settings['pypilot_addr']=='127.0.0.23' and all(settings[k] is False for k in blocked)
             live=stack.enter_context(contextlib.closing(connect(port,'/ws_data')))
@@ -126,6 +135,16 @@ with tempfile.TemporaryDirectory(prefix='mfd-service-') as directory:
             stop(process)
         finally:
             if process.poll() is None:process.terminate();process.wait(timeout=5)
+        alarms=root/'alarms';alarms.mkdir()
+        (alarms/'settings.json').write_text(json.dumps(dict(magic='3A61CF00',input_pypilot=True,
+            input_nmea_pypilot=True,pypilot_alarm_fault=True)))
+        process,_=start(alarms,'--pypilot','127.0.0.23')
+        try:
+            for listener in listeners:
+                with contextlib.closing(listener.accept()[0]):pass
+        finally:
+            stop(process)
+    print('PASS idle service: inputs wake for a browser, disconnect on close, reconnect on reopen, and stay active for alarms',flush=True)
     print('PASS service data: shared native/NMEA clients receive values; unsupported saved/API transports remain off; disabling inputs disconnects',flush=True)
 
     for extra in (['--rgb'],['--mono'],['--signalk','localhost'],['--nmea','localhost:20220']):

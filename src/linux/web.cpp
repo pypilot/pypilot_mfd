@@ -16,6 +16,7 @@
 #include <boost/beast.hpp>
 #include <atomic>
 #include <chrono>
+#include <condition_variable>
 #include <deque>
 #include <map>
 #include <memory>
@@ -39,11 +40,14 @@ public:
     net::io_context io;
     tcp::acceptor acceptor{io};
     std::thread thread;
-    std::map<uint64_t, std::shared_ptr<Session>> sessions; // I/O thread only
+    // Only the I/O thread uses the sessions. Lock insert/erase so the main
+    // thread can sleep while the set is empty.
+    std::map<uint64_t, std::shared_ptr<Session>> sessions;
     std::atomic<unsigned> controls{0}, data_clients{0}, pending_posts{0};
     uint64_t next_id = 0;
     bool stopping = false;
     std::mutex mutex;
+    std::condition_variable activity;
     std::deque<Event> events;
     size_t event_bytes = 0;
 
@@ -54,6 +58,7 @@ public:
         std::lock_guard<std::mutex> lock(mutex);
         if(events.size() >= max_events || event_bytes + event.text.size() > max_queue) return false;
         event_bytes += event.text.size(); events.push_back(std::move(event));
+        activity.notify_one();
         return true;
     }
     bool next(Event &event) {
@@ -98,6 +103,7 @@ public:
             if(dashboard) web_dashboard_close(id);
             else --(data ? server.data_clients : server.controls);
         }
+        std::lock_guard<std::mutex> lock(server.mutex);
         server.sessions.erase(id);
         // Keep output buffers alive until cancelled async writes complete.
     }
@@ -234,7 +240,11 @@ void Server::accept()
         if(stopping) return;
         if(!error && sessions.size() < 32) {
             auto session = std::make_shared<Session>(*this, std::move(socket), ++next_id);
-            sessions[session->id] = session;
+            {
+                std::lock_guard<std::mutex> lock(mutex);
+                sessions[session->id] = session;
+            }
+            activity.notify_one();
             session->read_http();
         }
         accept();
@@ -338,6 +348,21 @@ void web_poll()
     }
 }
 void web_update_wifi_networks() {} // Linux has no simulated AP scan results.
+bool linux_web_idle()
+{
+    if (!server) return false;
+    std::lock_guard<std::mutex> lock(server->mutex);
+    return server->sessions.empty();
+}
+
+void linux_web_wait_for_client(unsigned milliseconds)
+{
+    std::unique_lock<std::mutex> lock(server->mutex);
+    server->activity.wait_for(lock, std::chrono::milliseconds(milliseconds), [] {
+        return !server->sessions.empty() || !server->events.empty();
+    });
+}
+
 void web_clear_websockets() { if(server) server->clear(); }
 void linux_web_shutdown()
 {

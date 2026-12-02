@@ -541,6 +541,7 @@ void nmea_poll()
         close_server();
         nmea_tcp_client.close();
         nmea_pypilot_client.close();
+        nmea_pypilot_client.time = -10000000;
 #ifdef CONFIG_IDF_TARGET_ESP32S3
         nmea_signalk_client.close();
 #endif

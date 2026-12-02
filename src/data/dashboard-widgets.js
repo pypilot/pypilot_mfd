@@ -84,7 +84,7 @@ export function nativeText(widget, meta, reading, width, options = {}) {
     let v = Math.fround(reading.value / (meta.native_scale || 1)), units = meta.units || '', digits = meta.decimals;
     if (speedItems.includes(widget.item)) { digits = v < 10 ? 1 : 0; units = 'kt'; }
     else if (directionalItems.includes(widget.item)) {
-        units = '°';
+        units = widget.item === 'rate_of_turn' ? '°/s' : '°';
         digits = windItems.includes(widget.item) ? 0 : 1;
         v = options.use_360 && windItems.includes(widget.item) ? ((v % 360) + 360) % 360 : Math.abs(v);
     } else if (widget.item.includes('temperature')) {

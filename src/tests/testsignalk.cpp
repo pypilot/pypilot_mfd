@@ -122,6 +122,8 @@ int main()
     delta(value("navigation.attitude", R"({"pitch":0.1,"roll":-0.2,"yaw":null})"));
     assert(std::abs(values[PITCH] - 5.729578) < .0001);
     assert(std::abs(values[HEEL] + 11.459156) < .0001);
+    delta(value("navigation.rateOfTurn", "-0.05235987756"));
+    assert(std::abs(values.at(RATE_OF_TURN) + 3) < .0001);
     delta(value("navigation.speedOverGround", "0.5144444444444444"));
     assert(std::abs(values[GPS_SPEED] - 1) < .0001);
     delta(value("environment.wind.speedTrue", "5.144444444444444"));

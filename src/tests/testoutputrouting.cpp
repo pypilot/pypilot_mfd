@@ -79,6 +79,11 @@ int main()
     assert(last_item==COMPASS_HEADING && std::abs(last_value-100.4f)<.001f);
     puts("PASS NMEA HDT: true/magnetic separation, north wrap, checksum and invalid values");
 
+    assert(nmea_parse_line(sentence("APROT,-180,A").c_str(), WIFI_NMEA_DATA));
+    assert(last_item == RATE_OF_TURN && last_value == -3);
+    assert(nmea_parse_line(sentence("TIROT,90,A").c_str(), USB_NMEA_DATA));
+    assert(last_item == RATE_OF_TURN && last_value == 1.5f);
+
     struct Route { ClientSock *client; bool *enabled; OutputSources *sources; int peer = -1; };
     Route routes[] = {
         {&nmea_pypilot_client, &settings.output_nmea_pypilot, &settings.output_nmea_pypilot_sources},

@@ -220,7 +220,8 @@ void connection(const Config &cfg, Session &session, AccessState &access)
                 if(!delta.empty() && !send(curl, session, delta)) break;
             }
             char buf[4096]; size_t received = 0;
-            const curl_ws_frame *meta = nullptr;
+            // Older WebSocket-capable curl headers use a mutable frame pointer.
+            decltype(curl_ws_meta(curl)) meta = nullptr;
             result = curl_ws_recv(curl, buf, sizeof buf, &received, &meta);
             if(result == CURLE_AGAIN) {
                 pollfd p{fd, POLLIN, 0}; ::poll(&p, 1, 50);

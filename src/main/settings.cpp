@@ -31,6 +31,7 @@
 #ifdef CONFIG_IDF_TARGET_ESP32S3
 #include "usb_serial_protocol.h"
 #include "dashboard_layout.h"
+#include <atomic>
 #include <mutex>
 #include <set>
 #endif
@@ -77,6 +78,7 @@ std::mutex dashboard_pages_mutex;
 std::vector<std::string> dashboard_page_ids, dashboard_letters;
 std::set<std::string> enabled_dashboard_ids;
 bool dashboard_pages_ready;
+std::atomic<uint32_t> selection_generation{1};
 enum class page_selection_kind { none, letters, legacy_numbers, legacy_disabled, legacy_letters };
 page_selection_kind pending_selection = page_selection_kind::letters;
 std::string pending_page_selection = "*";
@@ -149,6 +151,7 @@ void sync_page_selection()
         if(!settings.enabled_dashboard_pages.empty()) settings.enabled_dashboard_pages+=',';
         settings.enabled_dashboard_pages+=letter;
     }
+    ++selection_generation;
 }
 }
 
@@ -158,6 +161,11 @@ bool settings_page_enabled(const std::string &letter)
     for(size_t i=0;i<dashboard_letters.size();++i)
         if(dashboard_letters[i]==letter) return enabled_dashboard_ids.count(dashboard_page_ids[i]);
     return false;
+}
+
+uint32_t settings_dashboard_selection_generation()
+{
+    return selection_generation.load();
 }
 
 // Web clients use IDs to refer to pages while editing. This is derived state,

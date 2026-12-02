@@ -452,7 +452,7 @@ class History {
 public:
     history_statistics statistics;
     bool available = false, dated = false;
-    int64_t offset = 0, now = 0;
+    int64_t offset = 0, now = 0, last_expiry = UNKNOWN;
     uint32_t session = 0, state_seq = 0, next_sequence = 1, protected_seq = 0;
     uint32_t cursor = 0;
     uint64_t serial = 0;
@@ -485,7 +485,7 @@ public:
     uint32_t save_metadata(Metadata value, uint32_t replacing = 0);
     bool reclaim_unused_metadata();
     uint32_t ensure_generation(int bin);
-    void prune(Series &, int bin);
+    void expire();
     uint16_t encode_value(unsigned item, float value);
     void add_ram(unsigned item, int bin, int kind, int64_t time, float value,
                  uint32_t slot = NO_SLOT, int64_t absolute = UNKNOWN);
@@ -650,6 +650,7 @@ void History::classify(uint32_t s, bool restore)
 void History::add_ram(unsigned item, int bin, int kind, int64_t time, float value,
                       uint32_t slot, int64_t absolute)
 {
+    if (now - time >= durations[bin]) return; // A backdated turning point can already be expired.
     // A gap at the same second as a sample belongs just before that sample.
     // This ordering must be independent of the physical EEPROM scan order.
     Key key(time, std::isnan(value) ? 0 : ++serial);
@@ -673,11 +674,16 @@ void History::import(uint32_t s)
             s, v.use == SlotUse::Absolute ? v.time : UNKNOWN);
 }
 
-void History::prune(Series &s, int bin)
+void History::expire()
 {
-    for (auto &points : s.points)
-        while (!points.empty() && now - points.begin()->first.first >= durations[bin])
-            points.erase(points.begin());
+    read_clock();
+    if (last_expiry == now) return;
+    last_expiry = now;
+    for (auto &by_bin : series)
+        for (int bin = MINUTE_5; bin <= YEAR; ++bin)
+            for (auto &points : by_bin[bin].points)
+                while (!points.empty() && now - points.begin()->first.first >= durations[bin])
+                    points.erase(points.begin());
 }
 
 // Rebuild only on boot or a clock mapping change, never for ordinary writes.
@@ -1165,7 +1171,7 @@ void History::emit(unsigned item, int bin, int kind, int64_t time, float value)
 
 void History::put(unsigned item, float value)
 {
-    read_clock();
+    expire();
     if (!std::isfinite(value)) value = NAN;
     const bool circular = items[item] == WIND_ANGLE || items[item] == TRUE_WIND_ANGLE ||
                           items[item] == GPS_HEADING || items[item] == COMPASS_HEADING;
@@ -1175,7 +1181,6 @@ void History::put(unsigned item, float value)
     for (int bin = MINUTE_5; bin <= YEAR; ++bin) {
         Series &s = series[item][bin];
         Accumulator &a = s.input;
-        prune(s, bin);
         int64_t interval = durations[bin] / 80;
         if (a.last_input != UNKNOWN && now - a.last_input > 2 * interval) {
             a.clear_bucket();
@@ -1295,9 +1300,8 @@ bool History::set_time(int64_t utc)
 
 std::list<history_element> *History::find(unsigned item, int bin, float &high, float &low)
 {
-    read_clock();
+    expire();
     Series &s = series[item][bin];
-    prune(s, bin);
     s.view.clear();
     high = low = NAN;
     auto bound = [&](float value) {
@@ -1377,11 +1381,7 @@ void history_setup()
 void history_poll()
 {
     std::lock_guard<std::mutex> guard(history_mutex);
-    if (!history) return;
-    history->read_clock();
-    for (auto &by_bin : history->series)
-        for (int bin = MINUTE_5; bin <= YEAR; ++bin)
-            history->prune(by_bin[bin], bin);
+    if (history) history->expire();
 }
 
 void history_put(display_item_e item, float value)
@@ -1436,10 +1436,9 @@ history_snapshot history_get_snapshot(display_item_e item, history_range_e range
     out.supported = true;
     out.duration = durations[range];
     if (!history) return out;
-    history->read_clock();
+    history->expire();
     out.now = history->now;
     Series &s = history->series[index][range];
-    history->prune(s, range);
     auto bound = [&](float v) {
         if (!std::isfinite(v)) return;
         if (std::isnan(out.high) || v > out.high) out.high = v;

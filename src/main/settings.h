@@ -21,7 +21,7 @@
 
 
 #define VERSION 0.30
-enum data_source_e {ESP_DATA, USB_NMEA_DATA, RS422_NMEA_DATA, COMPUTED_DATA, WIFI_NMEA_DATA, PYPILOT_DATA, SIGNALK_DATA, DATA_SOURCE_COUNT};
+enum data_source_e {ESP_DATA, USB_NMEA_DATA, RS422_NMEA_DATA, COMPUTED_DATA, PYPILOT_DATA, SIGNALK_DATA, WIFI_NMEA_DATA, DATA_SOURCE_COUNT};
 
 struct SettingsChoice {
     SettingsChoice(std::vector<std::string> c, const char *s)
@@ -222,6 +222,7 @@ std::vector<std::string> settings_source_options(const std::string &key);
 // Refresh page letters while retaining runtime selections by ID across edits.
 void settings_dashboard_pages(const std::vector<std::string> &ids, const std::vector<std::string> &letters);
 bool settings_page_enabled(const std::string &name);
+uint32_t settings_dashboard_selection_generation();
 std::string settings_dashboard_disabled();
 void settings_dashboard_enable(const std::string &id, bool enabled);
 void settings_select_pages(const std::string &names);

@@ -212,10 +212,16 @@ void pypilotClient::poll()
 
 // These are native pypilot units (degrees, knots); rudder is port-positive
 // in pypilot and starboard-positive in NMEA/Signal K.
-static const struct { const char *key; display_item_e item; float scale; } instruments[] = {
-    {"imu.heading_lowpass", COMPASS_HEADING, 1},
-    {"imu.pitch", PITCH, 1}, {"imu.roll", HEEL, 1},
-    {"imu.headingrate_lowpass", RATE_OF_TURN, 1},
+static constexpr float default_watch_period = 0.5f;
+static const struct {
+    const char *key;
+    display_item_e item;
+    float scale;
+    float period = default_watch_period;
+} instruments[] = {
+    {"imu.heading_lowpass", COMPASS_HEADING, 1, 0.2f},
+    {"imu.pitch", PITCH, 1, 0.2f}, {"imu.roll", HEEL, 1, 0.2f},
+    {"imu.headingrate_lowpass", RATE_OF_TURN, 1, 0.2f},
     {"wind.speed", WIND_SPEED, 1}, {"wind.direction", WIND_ANGLE, 1},
     {"truewind.speed", TRUE_WIND_SPEED, 1}, {"truewind.direction", TRUE_WIND_ANGLE, 1},
     {"water.speed", WATER_SPEED, 1}, {"rudder.angle", RUDDER_ANGLE, -1},
@@ -265,7 +271,8 @@ void pypilot_client_strobe() {
 void pypilot_client_poll() {
     static bool instruments_watched = false;
     if(!instruments_watched) {
-        for(auto &instrument : instruments) pypilot_watch(instrument.key);
+        for(const auto &instrument : instruments)
+            pypilot_client.watchlist[instrument.key] = instrument.period;
         for(auto key : {"gps.fix", "gps.source", "wind.source", "truewind.source", "water.source", "rudder.source"}) pypilot_watch(key);
         instruments_watched = true;
     }
@@ -276,6 +283,7 @@ void pypilot_client_poll() {
     }
     if(!wireless_network_available() || !settings.input_pypilot) {
         if(pypilot_client.sock >= 0) pypilot_client.disconnect();
+        pypilot_client.connect_time = -3000000;
         return;
     }
     if(pypilot_client.sock < 0)
@@ -291,7 +299,7 @@ void pypilot_client_poll() {
 
 void pypilot_watch(std::string key)
 {
-    pypilot_client.watchlist[key] = 1.f; // 1 second
+    pypilot_client.watchlist.emplace(key, default_watch_period);
 }
 
 std::string pypilot_client_value(std::string key, int digits) {

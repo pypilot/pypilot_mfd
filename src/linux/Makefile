@@ -15,22 +15,40 @@ PKG_CONFIG ?= pkg-config
 CPPFLAGS += -Iinclude -I. -Ibuild -I../main -I../../linenoise -DCONFIG_IDF_TARGET_ESP32S3
 CXXFLAGS ?= -O0 -g
 CXXFLAGS += -std=c++20 -Wall -Wextra -Wno-unused-parameter -Wno-sign-compare -MMD -MP
-CFLAGS ?= -O2 -g
+CFLAGS ?= -O0 -g
 CFLAGS += -MMD -MP
-CPPFLAGS += $(shell $(PKG_CONFIG) --cflags libcurl)
-LDLIBS += -lglut -lGL -pthread -lz $(shell $(PKG_CONFIG) --libs libcurl)
+build/linux/signalk.o: private CPPFLAGS += $(shell $(PKG_CONFIG) --cflags libcurl)
+LDLIBS += -pthread -lz $(shell $(PKG_CONFIG) --libs libcurl)
+
+# Only the on-screen LCD window needs freeglut and OpenGL.
+GLUT ?= auto
+ifeq ($(GLUT),auto)
+HAVE_GLUT := $(shell $(PKG_CONFIG) --exists glut gl && echo 1 || echo 0)
+else
+HAVE_GLUT := $(GLUT)
+endif
+ifeq ($(HAVE_GLUT),1)
+build/linux/platform.o: private CPPFLAGS += -DLINUX_GLUT $(shell $(PKG_CONFIG) --cflags glut gl 2>/dev/null)
+LDLIBS += $(shell $(PKG_CONFIG) --libs glut gl 2>/dev/null || echo -lglut -lGL)
+endif
+# Switching GLUT on or off also invalidates an existing platform.o.
+build/linux/platform.o: build/linux/.glut-$(HAVE_GLUT)
+build/linux/.glut-%:
+	@mkdir -p $(@D)
+	@rm -f build/linux/.glut-0 build/linux/.glut-1
+	@touch $@
 
 # Sound is optional at build time as well as at runtime.
 AUDIO ?= $(shell $(PKG_CONFIG) --exists sdl2 && echo 1 || echo 0)
 ifeq ($(AUDIO),1)
-CPPFLAGS += -DLINUX_AUDIO_SDL2 $(shell $(PKG_CONFIG) --cflags sdl2)
+build/linux/audio.o: private CPPFLAGS += -DLINUX_AUDIO_SDL2 $(shell $(PKG_CONFIG) --cflags sdl2)
 LDLIBS += $(shell $(PKG_CONFIG) --libs sdl2)
 endif
 
 # Discovery is optional; explicit IP/hostname connections also work without it.
 MDNS ?= $(shell $(PKG_CONFIG) --exists avahi-client && echo 1 || echo 0)
 ifeq ($(MDNS),1)
-CPPFLAGS += -DLINUX_MDNS_AVAHI $(shell $(PKG_CONFIG) --cflags avahi-client)
+build/linux/zeroconf.o: private CPPFLAGS += -DLINUX_MDNS_AVAHI $(shell $(PKG_CONFIG) --cflags avahi-client)
 LDLIBS += $(shell $(PKG_CONFIG) --libs avahi-client)
 endif
 
@@ -50,6 +68,21 @@ all: pypilot_mfd
 
 pypilot_mfd: $(OBJECTS)
 	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -o $@
+
+# Reuse the application, socket and HTTP server objects. Compile just these
+# platform files for service mode so either binary can be built incrementally.
+SERVICE_VARIANTS := main platform audio zeroconf services
+SERVICE_OBJECTS := $(filter-out $(addprefix build/linux/,$(addsuffix .o,$(SERVICE_VARIANTS) signalk)),$(OBJECTS)) \
+                   $(addprefix build/static-service/,$(addsuffix .o,$(SERVICE_VARIANTS)))
+.PHONY: static-service
+static-service: pypilot_mfd-static
+
+pypilot_mfd-static: $(SERVICE_OBJECTS)
+	$(CXX) $(LDFLAGS) -static $^ -pthread -lz -o $@
+
+build/static-service/%.o: %.cpp | $(COLOR_HEADER)
+	@mkdir -p $(@D)
+	$(CCACHE) $(CXX) $(CPPFLAGS) $(CXXFLAGS) -DLINUX_STATIC_SERVICE -c $< -o $@
 
 build/check_storage: check_storage.cpp storage.cpp storage.h
 	@mkdir -p $(@D)
@@ -99,7 +132,12 @@ build/shared/dashboard_layout.o: build/dashboard_builtin_data.h
 # Debian/Ubuntu. Run as: sudo make install-deps (or sudo make -C linux install-deps).
 install-deps:
 	apt-get update
-	apt-get install -y build-essential pkg-config ccache freeglut3-dev libgl1-mesa-dev libglu1-mesa-dev libboost-dev libcurl4-openssl-dev libsdl2-dev libavahi-client-dev avahi-daemon zlib1g-dev python3 python3-pil python3-fonttools python3-numpy python3-shapely python3-websocket nodejs
+	apt-get install -y build-essential pkg-config ccache $(GLUT_DEV_PACKAGES) libboost-dev libcurl4-openssl-dev libsdl2-dev libavahi-client-dev avahi-daemon zlib1g-dev python3 python3-pil python3-fonttools python3-numpy python3-shapely python3-websocket nodejs
+
+# A normal install includes the packages for the desktop and graphics tests.
+ifneq ($(GLUT),0)
+GLUT_DEV_PACKAGES := freeglut3-dev libgl1-mesa-dev libglu1-mesa-dev
+endif
 
 check: pypilot_mfd ../tests/testdisplaypages ../tests/testmenu build/check_storage build/check_atomic_file
 	$(PYTHON) ../generate_color_schemes.py --check
@@ -131,10 +169,10 @@ check: pypilot_mfd ../tests/testdisplaypages ../tests/testmenu build/check_stora
 	$(PYTHON) check_display_pages.py
 
 clean:
-	$(RM) pypilot_mfd
+	$(RM) pypilot_mfd pypilot_mfd-static
 	$(RM) -r build
 
--include $(OBJECTS:.o=.d)
+-include $(sort $(OBJECTS:.o=.d) $(SERVICE_OBJECTS:.o=.d))
 
 check-dashboard: pypilot_mfd ../tests/testdisplaypages
 	node check_gps_wind.mjs

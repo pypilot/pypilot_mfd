@@ -47,11 +47,14 @@ struct linux_options {
     int nmea_port = 10110;
 };
 extern linux_options host_options;
+extern bool linux_service_idle;
 
 void linux_initialize(int argc, char **argv);
 void linux_shutdown();
 void linux_signalk_shutdown();
 void linux_web_shutdown();
+bool linux_web_idle();
+void linux_web_wait_for_client(unsigned milliseconds);
 void linux_request_quit();
 bool linux_running();
 bool linux_poll();

@@ -6,8 +6,10 @@
  * version 3 of the License, or (at your option) any later version.
  */
 
+#ifdef LINUX_GLUT
 #include <GL/freeglut.h>
 #include <GL/glx.h>
+#endif
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -36,21 +38,26 @@
 #include "zeroconf.h"
 
 linux_options host_options;
+bool linux_service_idle = false;
 extern uint8_t *framebuffer;
 
 namespace {
 const auto started = std::chrono::steady_clock::now();
 volatile sig_atomic_t quitting;
-int window, eeprom_fd = -1, log_level = ESP_LOG_WARN;
+int eeprom_fd = -1, log_level = ESP_LOG_WARN;
 bool screen_on = true, first_run, app_ready, ui_ready;
-bool frame_pending, texture_dirty = true;
+bool frame_pending;
+#ifdef LINUX_GLUT
+int window;
+bool texture_dirty = true;
 bool window_portrait;
-std::vector<uint8_t> pixels;
 std::vector<uint8_t> presented_frame;
+std::array<bool, 512> held_keys{};
+#endif
+std::vector<uint8_t> pixels;
 std::array<int, 64> gpio{};
 std::array<void (*)(void *), 64> interrupts{};
 std::array<void *, 64> interrupt_args{};
-std::array<bool, 512> held_keys{};
 }
 
 extern "C" int64_t esp_timer_get_time()
@@ -103,16 +110,30 @@ static void stop_signal(int) { quitting = 1; }
 
 void vTaskDelay(unsigned milliseconds)
 {
+    if (linux_service_idle) {
+        // Web activity wakes the main thread immediately. A one-second timeout
+        // also services data expiry and signals delivered to another thread.
+        double wait_ms = 1000;
+        if (host_options.run_for > 0)
+            wait_ms = std::clamp(host_options.run_for * 1000 - esp_timer_get_time() / 1000., 0., wait_ms);
+        if (linux_running()) linux_web_wait_for_client(unsigned(std::ceil(wait_ms)));
+        return;
+    }
     const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(milliseconds);
     do {
+#ifdef LINUX_GLUT
         if (window) glutMainLoopEvent();
+#endif
         if (!linux_running()) return;
         auto left = until - std::chrono::steady_clock::now();
         if (left <= decltype(left)::zero()) break;
         // Keep the frame cadence, but service console input as soon as it
         // arrives. Dispatch on this thread, after setup and between frames.
-        auto wait = window ? std::min(left,
-            std::chrono::duration_cast<decltype(left)>(std::chrono::milliseconds(10))) : left;
+        auto wait = left;
+#ifdef LINUX_GLUT
+        if (window)
+            wait = std::min(left, std::chrono::duration_cast<decltype(left)>(std::chrono::milliseconds(10)));
+#endif
         if (app_ready)
             linux_console_wait(std::chrono::ceil<std::chrono::milliseconds>(wait).count());
         else
@@ -162,6 +183,7 @@ void linux_set_button(int index, bool down)
     if (previous != gpio[pin] && down && interrupts[pin]) interrupts[pin](interrupt_args[pin]);
 }
 
+#ifdef LINUX_GLUT
 static void update_buttons()
 {
     linux_set_button(0, held_keys['4'] || held_keys[256 + GLUT_KEY_UP]);
@@ -195,6 +217,7 @@ static void entry(int state)
     if (state == GLUT_LEFT) { held_keys.fill(false); update_buttons(); }
 }
 static void close_window() { window = 0; linux_request_quit(); }
+#endif
 
 static void convert_frame(const uint8_t *source)
 {
@@ -219,6 +242,7 @@ static void convert_frame(const uint8_t *source)
     }
 }
 
+#ifdef LINUX_GLUT
 static void repaint()
 {
     glClear(GL_COLOR_BUFFER_BIT);
@@ -310,6 +334,8 @@ static void configure_swap_interval()
     }
 }
 
+#endif
+
 static bool storage_read(void *, uint32_t address, uint8_t *buffer, size_t count)
 {
     return pread(eeprom_fd, buffer, count, address) == ssize_t(count);
@@ -323,6 +349,10 @@ static bool storage_retained(void *) { return false; }
 
 void linux_initialize(int, char **argv)
 {
+#ifndef LINUX_GLUT
+    if (host_options.render_display && !host_options.headless)
+        throw std::runtime_error("Window support was disabled at build time. Use --headless with --rgb or --mono, or rebuild with freeglut and OpenGL.");
+#endif
     setvbuf(stdout, nullptr, _IOLBF, 0);
     std::signal(SIGINT, stop_signal);
     std::signal(SIGTERM, stop_signal);
@@ -358,6 +388,7 @@ void linux_initialize(int, char **argv)
     if (!history_configure(history_storage_config{}, &backend))
         throw std::runtime_error("Cannot configure history storage");
 
+#ifdef LINUX_GLUT
     if (host_options.render_display && !host_options.headless) {
         int argc = 1;
         char *glut_argv[] = {argv[0], nullptr};
@@ -386,6 +417,7 @@ void linux_initialize(int, char **argv)
         glutCloseFunc(close_window);
         glutIgnoreKeyRepeat(1);
     }
+#endif
 }
 
 static std::string resolve_ipv4(const std::string &host)
@@ -441,7 +473,9 @@ void linux_ui_ready()
     app_ready = true;
     if (!host_options.render_display) return;
     ui_ready = true;
+#ifdef LINUX_GLUT
     update_window_orientation(); // Saved rotation is known after app_main loads settings.
+#endif
     in_menu = host_options.start_menu;
     if (!host_options.dashboard_page.empty() && !display_select_dashboard(host_options.dashboard_page))
         throw std::runtime_error("Unknown or disabled dashboard page: " + host_options.dashboard_page);
@@ -535,15 +569,28 @@ static void demo_data()
 
 bool linux_poll()
 {
+#ifdef LINUX_GLUT
     if (window) glutMainLoopEvent();
+#endif
     if (host_options.run_for > 0 && esp_timer_get_time() >= host_options.run_for * 1000000)
         linux_request_quit();
+    if (pypilot_service_mode && !host_options.demo) {
+        const bool monitoring = settings.anchor_alarm_distance || settings.course_alarm_error ||
+            settings.gps_speed_alarm || settings.wind_speed_alarm || settings.water_speed_alarm ||
+            settings.weather_alarm_min_pressure || settings.weather_alarm_pressure_rate_value ||
+            settings.weather_alarm_lightning_distance || settings.depth_alarm_min ||
+            settings.depth_alarm_rate_value || settings.ais_alarm || settings.pypilot_alarm_noconnection ||
+            settings.pypilot_alarm_fault || settings.pypilot_alarm_no_imu ||
+            settings.pypilot_alarm_no_motor_controller || settings.pypilot_alarm_lost_mode;
+        linux_service_idle = !monitoring && linux_web_idle();
+    }
     if (linux_running() && host_options.demo) demo_data();
     return linux_running();
 }
 
 void linux_present()
 {
+#ifdef LINUX_GLUT
     if (!window || !frame_pending) return;
     frame_pending = false;
     static bool previous_power, previous_invert;
@@ -563,6 +610,7 @@ void linux_present()
     if (!changed) return;
     texture_dirty = true;
     glutPostRedisplay();
+#endif
 }
 
 void linux_frame_complete()
@@ -592,11 +640,13 @@ void linux_shutdown()
     mdns_shutdown();
     linux_console_shutdown();
     linux_audio_shutdown();
+#ifdef LINUX_GLUT
     if (window) {
         int id = window;
         window = 0;
         glutDestroyWindow(id);
     }
+#endif
     if (eeprom_fd >= 0) { close(eeprom_fd); eeprom_fd = -1; }
 }
 

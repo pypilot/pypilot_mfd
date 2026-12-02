@@ -70,6 +70,9 @@ static double number(const char *text)
 int main(int argc, char **argv)
 {
     try {
+#ifdef LINUX_STATIC_SERVICE
+        pypilot_service_mode = true;
+#endif
         for (int i = 1; i < argc; ++i) {
             std::string arg = argv[i];
             auto next = [&]() {
@@ -151,6 +154,11 @@ int main(int argc, char **argv)
             if (!host_options.signalk_host.empty() || !host_options.nmea_host.empty())
                 throw std::runtime_error("--pypilot-service supports pypilot inputs only; use --pypilot HOST|auto");
             host_options.sound = false;
+#ifdef LINUX_STATIC_SERVICE
+            if (host_options.pypilot_host == "auto")
+                throw std::runtime_error("The static service uses a fixed pypilot address. Omit --pypilot for localhost, or specify the address.");
+            host_options.mdns = false;
+#endif
         }
         if (!host_options.render_display &&
             (host_options.frames || !host_options.screenshot.empty() ||

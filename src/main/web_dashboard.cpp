@@ -61,7 +61,11 @@ void refresh_layout()
 
 void refresh_selection()
 {
+    static uint32_t previous_generation;
+    const auto generation = settings_dashboard_selection_generation();
+    if (generation == previous_generation) return;
     const auto disabled=settings_dashboard_disabled();
+    previous_generation = generation;
     if (selection_revision && disabled==selection_source) return;
     selection_source=disabled; ++selection_revision;
     rapidjson::StringBuffer b; Writer w(b);
@@ -300,15 +304,14 @@ void web_dashboard_setup()
     rapidjson::Document config;
     config.Parse<rapidjson::kParseIterativeFlag>(layout.c_str());
     cache_pages(config);
-    refresh_selection();
     epoch = std::to_string(std::time(nullptr)) + "-" + std::to_string(esp_timer_get_time());
 }
 dashboard_response web_dashboard_get(const std::string &uri)
 {
     std::lock_guard<std::mutex> guard(mutex);
-    refresh_layout();
-    refresh_selection();
     if (uri == "/api/dashboard" || uri.rfind("/api/dashboard?", 0) == 0) {
+        refresh_layout();
+        refresh_selection();
         rapidjson::StringBuffer b;
         Writer w(b);
         w.StartObject();
@@ -501,16 +504,15 @@ std::string web_dashboard_receive(uint64_t client, const std::string &message)
 std::vector<dashboard_message> web_dashboard_poll()
 {
     std::lock_guard<std::mutex> guard(mutex);
-    refresh_layout();
-    refresh_selection();
     std::vector<dashboard_message> output;
+    if (clients.empty()) return output;
     static int64_t last = 0;
     int64_t now = esp_timer_get_time();
     if (now - last < 200000)
         return output;
     last = now;
-    if (clients.empty())
-        return output;
+    refresh_layout();
+    refresh_selection();
     for (auto &s : series)
         refresh(s.first);
     std::map<std::string, std::string> values;

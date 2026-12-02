@@ -45,9 +45,11 @@ static void instruments_and_settings()
     settings.input_pypilot = true;
     receive("imu.pitch", "12.5");
     receive("imu.roll", "-7.5");
+    receive("imu.headingrate_lowpass", "-3");
     receive("rudder.angle", "15");
     receive("gps.fix", R"({"timestamp":100,"lat":0,"lon":0,"speed":4,"track":90})");
     assert(instruments_received[PITCH] == 12.5 && instruments_received[HEEL] == -7.5);
+    assert(instruments_received.at(RATE_OF_TURN) == -3);
     assert(instruments_received[RUDDER_ANGLE] == -15);
     assert(instruments_received[LATITUDE] == 0 && instruments_received[LONGITUDE] == 0);
     assert(instruments_received[GPS_SPEED] == 4 && instruments_received[GPS_HEADING] == 90);
@@ -104,8 +106,11 @@ static void connect_and_reconnect()
     socklen_t length = sizeof address;
     assert(getsockname(listener, (sockaddr *)&address, &length) == 0);
     int port = ntohs(address.sin_port);
-    pypilotClient client;
-    client.watchlist["ap.heading"] = 1;
+    auto &client = pypilot_client;
+    settings.input_pypilot = false;
+    pypilot_client_poll(); // Register the normal instrument watches without connecting.
+    pypilot_watch("ap.heading");
+    pypilot_watch("imu.roll"); // Additional consumers must preserve its faster watch.
     for(int attempt = 0; attempt < 2; attempt++) {
         clock_us += 3000000;
         assert(client.connect("127.0.0.1", port));
@@ -120,7 +125,14 @@ static void connect_and_reconnect()
             if(count > 0) watch.append(data, count);
             return watch.find('\n') != std::string::npos;
         });
-        assert(watch == "watch={\"ap.heading\":1.0}\n");
+        assert(watch.compare(0,6,"watch=")==0);
+        rapidjson::Document request;
+        request.Parse(watch.c_str()+6);
+        assert(!request.HasParseError() && request.IsObject());
+        for(const char *key : {"imu.heading_lowpass","imu.headingrate_lowpass","imu.pitch","imu.roll"})
+            assert(request[key].GetDouble()==0.2);
+        for(const char *key : {"ap.heading","wind.direction","rudder.angle","gps.fix"})
+            assert(request[key].GetDouble()==0.5);
         assert(send(peer, "ap.heading=123\n", 15, 0) == 15);
         until([&] { client.poll(); return client.map.count("ap.heading") != 0; });
         assert(client.map.at("ap.heading").GetInt() == 123);

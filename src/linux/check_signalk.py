@@ -25,10 +25,10 @@ from datetime import datetime, timezone
 
 binary = os.environ.get("PYPILOT_MFD", str(Path(__file__).resolve().parent / "pypilot_mfd"))
 stop = threading.Event()
-nmea_active = threading.Event()
 pypilot_active = threading.Event()
-nmea_active.set()
+signalk_active = threading.Event()
 pypilot_active.set()
+signalk_active.set()
 connections = [0, 0, 0]
 disconnect_next = threading.Event()
 
@@ -73,6 +73,7 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     if not self.connection.recv(16384): break
                 except BlockingIOError: pass
+                if not signalk_active.is_set(): continue
                 message = json.dumps({'context': 'vessels.test', 'updates': [{'timestamp': timestamp(), 'values': [
                     {'path': 'navigation.headingMagnetic', 'value': 300 * 3.141592653589793 / 180},
                     {'path': 'navigation.position', 'value': {'latitude': 0, 'longitude': 0}},
@@ -106,7 +107,7 @@ def tcp_peer(server, pypilot=False):
                     try:
                         if not peer.recv(16384): break
                     except BlockingIOError: pass
-                    if pypilot_active.is_set() if pypilot else nmea_active.is_set():
+                    if not pypilot or pypilot_active.is_set():
                         peer.sendall(b'imu.heading_lowpass=200\n' if pypilot else sentence('APHDM,100.0,M'))
                 except (BrokenPipeError, ConnectionResetError, OSError): break
     while not stop.is_set():
@@ -141,7 +142,7 @@ with tempfile.TemporaryDirectory(prefix='mfd-signalk-check.') as directory, cont
         settings = dict(magic='3A61CF00',input_usb=True,input_pypilot=bool(p),input_signalk=bool(s),
             input_nmea_tcp_client=bool(n),nmea_tcp_client_addr='127.0.0.1',nmea_tcp_client_port=nmea.getsockname()[1],
             pypilot_addr='127.0.0.1',signalk_addr='127.0.0.1',signalk_port=server.server_port)
-        if plot: settings.update(enabled_pages='K',cur_page=10)
+        if plot: settings.update(enabled_dashboard_pages='K',cur_page=10)
         (state/'settings.json').write_text(json.dumps(settings))
         log = state/'run.log'
         with log.open('w') as output:
@@ -155,7 +156,7 @@ with tempfile.TemporaryDirectory(prefix='mfd-signalk-check.') as directory, cont
             process.wait(timeout=8)
             assert process.returncode == 0, log.read_text()
             if n or p or s:
-                source,value = ('NMEA',100) if n else ('PY',200) if p else ('SK',300)
+                source,value = ('PY',200) if p else ('SK',300) if s else ('NMEA',100)
                 selected(log,.8,2,source,value)
             else: assert not events(log)
             process.stdin.close()
@@ -175,8 +176,12 @@ with tempfile.TemporaryDirectory(prefix='mfd-signalk-check.') as directory, cont
                 pixels = f.read()
             # Only the history curve uses orange in the right-hand plot. This
             # catches samples stored on the uptime clock but drawn against UTC.
+            palette=json.loads((Path(__file__).resolve().parent/'../data/color-schemes.json').read_text())
+            code=palette['schemes']['dark']['colors']['gauge_text']
+            rg=(0,73,182,255)  # RGB222 -> RGB332 -> screenshot RGB888
+            trace=(rg[code>>4],rg[(code>>2)&3],(code&3)*85)
             orange = sum(1 for y in range(60,height-80) for x in range(width//2+50,width)
-                if tuple(pixels[3*(y*width+x):3*(y*width+x)+3]) == (255,109,0))
+                if tuple(pixels[3*(y*width+x):3*(y*width+x)+3]) == trace)
             assert orange > 5, ('history curve missing',orange)
             print('Signal K reconnect, subscription restore and history curve passed',flush=True)
         finally:
@@ -187,32 +192,32 @@ with tempfile.TemporaryDirectory(prefix='mfd-signalk-check.') as directory, cont
         process,log = launch('fallback',1,1,1,25)
         try:
             time.sleep(1.5)
-            nmea_active.clear()
-            time.sleep(6)
             pypilot_active.clear()
             time.sleep(6)
-            pypilot_active.set()
+            signalk_active.clear()
+            time.sleep(6)
+            signalk_active.set()
             time.sleep(1)
-            nmea_active.set()
+            pypilot_active.set()
             time.sleep(1)
             # Runtime setting changes must yield immediately, without waiting
             # for timeout. USB serial NMEA must still outrank all three feeds.
-            process.stdin.write(b'set input_nmea_tcp_client false\n'); process.stdin.flush()
-            time.sleep(1)
             process.stdin.write(b'set input_pypilot false\n'); process.stdin.flush()
+            time.sleep(1)
+            process.stdin.write(b'set input_signalk false\n'); process.stdin.flush()
             time.sleep(1)
             for _ in range(10):
                 process.stdin.write(sentence('APHDM,40.0,M')); process.stdin.flush(); time.sleep(.1)
             process.stdin.write(b'quit\n');process.stdin.flush()
             process.wait(timeout=5)
             assert process.returncode == 0
-            selected(log,.8,1.4,'NMEA',100)
-            selected(log,6.8,7.3,'PY',200)
-            selected(log,12.8,13.3,'SK',300)
-            selected(log,13.8,14.3,'PY',200)
-            selected(log,14.8,15.3,'NMEA',100)
-            selected(log,15.8,16.3,'PY',200)
-            selected(log,16.8,17.3,'SK',300)
+            selected(log,.8,1.4,'PY',200)
+            selected(log,6.8,7.3,'SK',300)
+            selected(log,12.8,13.3,'NMEA',100)
+            selected(log,13.8,14.3,'SK',300)
+            selected(log,14.8,15.3,'PY',200)
+            selected(log,15.8,16.3,'SK',300)
+            selected(log,16.8,17.3,'NMEA',100)
             selected(log,17.8,18.3,'USB',40)
             assert all(connections), connections
             print('stale fallback, recovery, runtime disable and USB precedence passed',flush=True)

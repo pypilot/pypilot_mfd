@@ -177,7 +177,11 @@ extern "C" void app_main(void)
 
     extio_set(EXTIO_LED, false);
 
-    uint64_t dt=1;
+#ifdef __linux__
+    const uint64_t period_us = pypilot_service_mode ? 100000 : 50000;
+#else
+    const uint64_t period_us = 50000;
+#endif
     for(;;) {
 #ifdef __linux__
         if (!linux_poll()) break;
@@ -205,16 +209,8 @@ extern "C" void app_main(void)
 #endif
         history_poll();
 
-        // sleep remainder of second
-
-//        vTaskDelay(1);
-        dt = esp_timer_get_time() - t1;
-//        printf("dt %d\n", dt);
-        const int period = 50e3;
-        if (dt < period) {
-            //printf("delay %d\n", dt);
-            //delay(period - dt);
-            vTaskDelay(pdMS_TO_TICKS((period - dt) / 1000));
-        }
+        const uint64_t elapsed = esp_timer_get_time() - t1;
+        if (elapsed < period_us)
+            vTaskDelay(pdMS_TO_TICKS((period_us - elapsed) / 1000));
     }
 }
