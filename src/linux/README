@@ -53,8 +53,13 @@ avoids any dependency on the target system's hostname resolver modules.
 The graphical, audio, Avahi and Signal K transports
 belong to the ordinary build. No distcc or Clang setup is required.
 
-On TinyPilot, run ./pypilot_mfd.build in this directory to build the static
-service and package it as /usr/local/bin/pypilot_mfd. The script uses strip,
+On TinyPilot, source the build script from this directory.
+
+    . ./pypilot_mfd.build
+
+It builds the static service and packages it as /usr/local/bin/pypilot_mfd.
+On failure it prints the failing step and returns a nonzero status to the
+prompt. Direct execution with ./pypilot_mfd.build also works. The script uses strip,
 readelf, md5sum and mksquashfs. It writes pypilot_mfd.tcz, its .list and
 .md5.txt to /etc/sysconfig/tcedir/optional (or pass another output directory).
 Boost headers and the zlib development archive are build dependencies. The

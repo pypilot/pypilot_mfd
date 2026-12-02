@@ -6,39 +6,48 @@
 # License as published by the Free Software Foundation; either
 # version 3 of the License, or (at your option) any later version.
 
-set -eu
-export LC_ALL=C
-srcdir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-outdir=${1:-/etc/sysconfig/tcedir/optional}
-package=pypilot_mfd.tcz
-
-make -C "$srcdir" static-service
-
-# Stage beside the destination. Renaming a new squashfs image is safe even
-# when the currently loaded extension still has its old inode loop-mounted.
-stage=$(mktemp -d "$outdir/.pypilot_mfd.XXXXXX")
-trap 'rm -rf "$stage"' EXIT
-trap 'exit 1' HUP INT TERM
-payload=$stage/root
-mkdir -p "$payload/usr/local/bin"
-install -m 755 "$srcdir/pypilot_mfd-static" "$payload/usr/local/bin/pypilot_mfd"
-strip --strip-unneeded "$payload/usr/local/bin/pypilot_mfd"
-readelf -lW "$payload/usr/local/bin/pypilot_mfd" > "$stage/elf"
-readelf -dW "$payload/usr/local/bin/pypilot_mfd" >> "$stage/elf"
-if grep -Eq 'INTERP|\(NEEDED\)' "$stage/elf"; then
-    echo "The service executable requires shared libraries." >&2
-    exit 1
-fi
-
-mksquashfs "$payload" "$stage/$package" -noappend -all-root -comp gzip -processors 1 -no-progress
+# TinyPilot build scripts are normally sourced from their source directory.
+# Keep variables and exits in a subshell so the interactive shell stays usable.
 (
-    cd "$stage"
-    md5sum "$package" > "$package.md5.txt"
-    md5sum -c "$package.md5.txt"
-    cd root
-    find usr -type f > "../$package.list"
+    export LC_ALL=C
+    case $0 in
+        */pypilot_mfd.build) srcdir=${0%/*} ;;
+        *) srcdir=. ;;
+    esac
+    outdir=${1:-/etc/sysconfig/tcedir/optional}
+    package=pypilot_mfd.tcz
+    stage=
+    fail() {
+        printf 'pypilot_mfd.build: %s (exit %s)\n' "$2" "$1" >&2
+        if [ -n "$stage" ]; then rm -rf -- "$stage"; fi
+        exit "$1"
+    }
+
+    make -C "$srcdir" static-service || fail "$?" "make static-service failed in $srcdir"
+
+    # Stage beside the destination so a loaded extension can keep its old inode.
+    stage=$(mktemp -d "$outdir/.pypilot_mfd.XXXXXX") || fail "$?" "cannot create staging directory in $outdir"
+    payload=$stage/root
+    binary=$payload/usr/local/bin/pypilot_mfd
+    mkdir -p "$payload/usr/local/bin" || fail "$?" "cannot create package directories"
+    install -m 755 "$srcdir/pypilot_mfd-static" "$binary" || fail "$?" "cannot stage pypilot_mfd-static"
+    strip --strip-unneeded "$binary" || fail "$?" "strip failed"
+    readelf -lW "$binary" > "$stage/elf" && readelf -dW "$binary" >> "$stage/elf" ||
+        fail "$?" "readelf failed"
+    awk '/INTERP|\(NEEDED\)/ { exit 1 }' "$stage/elf" ||
+        fail "$?" "static ELF check failed (interpreter or shared library dependency)"
+
+    mksquashfs "$payload" "$stage/$package" -noappend -all-root -comp gzip -processors 1 -no-progress ||
+        fail "$?" "mksquashfs failed"
+    (
+        CDPATH= cd -- "$stage" &&
+        md5sum "$package" > "$package.md5.txt" &&
+        md5sum -c "$package.md5.txt" &&
+        cd ./root && find usr -type f > "../$package.list"
+    ) || fail "$?" "package checksum or file list failed"
+    for file in "$package" "$package.list" "$package.md5.txt"; do
+        mv -f "$stage/$file" "$outdir/$file" || fail "$?" "cannot publish $file to $outdir"
+    done
+    rm -rf -- "$stage" || exit "$?"
+    ls -lh "$outdir/$package"
 )
-for file in "$package" "$package.list" "$package.md5.txt"; do
-    mv -f "$stage/$file" "$outdir/$file"
-done
-ls -lh "$outdir/$package"
