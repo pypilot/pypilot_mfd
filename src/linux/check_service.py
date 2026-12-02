@@ -64,6 +64,60 @@ def sentence(body):
     for c in body:checksum^=ord(c)
     return f'${body}*{checksum:02X}\r\n'.encode()
 
+def check_precision(port, native, nmea):
+    with contextlib.ExitStack() as clients:
+        sockets = []
+        for digits in [0, 1, 2, None]:
+            ws = clients.enter_context(contextlib.closing(connect(port, '/ws_dashboard')))
+            sub = dict(op='subscribe', values=['heading'], histories=[])
+            if digits is not None:
+                sub['precision'] = {'heading': digits}
+            ws.send(json.dumps(sub))
+            receive(ws, lambda m: m.get('subscribed'))
+            sockets.append(ws)
+
+        def next_heading(ws):
+            return receive(ws, lambda m: 'heading' in m.get('values', {}))['values']['heading']
+
+        # Use the full-precision subscriber as a barrier for each sampling pass.
+        # A spurious update to a coarse client remains queued and fails its next check.
+        native.sendall(b'imu.heading_lowpass=100\n')
+        for ws in sockets:
+            receive(ws, lambda m: m.get('values', {}).get('heading', {}).get('value') == 100)
+        for value, changed in [(100.004, [3]), (100.016, [2, 3]), (100.16, [1, 2, 3]),
+                               (100.8, [0, 1, 2, 3])]:
+            native.sendall(f'imu.heading_lowpass={value}\n'.encode())
+            for index in changed:
+                assert abs(next_heading(sockets[index])['value'] - value) < .00001
+        # Invalid precision must leave the working subscription intact.
+        for bad in [{'heading': -1}, {'heading': 9}, {'unused': 0}, {'heading': 'speed'}]:
+            sockets[0].send(json.dumps(dict(op='subscribe', values=['heading'], histories=[], precision=bad)))
+            receive(sockets[0], lambda m: 'error' in m)
+        for ws in sockets:
+            assert next_heading(ws) == {'source': ''}  # upstream heading expired
+        nmea.sendall(sentence('IIHDM,100.8,M'))
+        for ws in sockets:
+            assert next_heading(ws)['source'] == 'NMEA'
+        native.sendall(b'imu.heading_lowpass=100.8\n')
+        for ws in sockets:
+            assert next_heading(ws)['source'] == 'PY'  # same value, different source
+        sockets[0].send('{"op":"ping"}')
+        receive(sockets[0], lambda m: m.get('pong') is True)
+        coarse, raw = sockets[0], sockets[-1]
+        for ws, precision in [(coarse, {'wind_speed': 'speed'}), (raw, {})]:
+            ws.send(json.dumps(dict(op='subscribe', values=['wind_speed'], histories=[], precision=precision)))
+            receive(ws, lambda m: m.get('subscribed'))
+        speed = lambda m: m.get('values', {}).get('wind_speed', {}).get('value')
+        native.sendall(b'wind.speed=9.94\n')
+        for ws in (coarse, raw):
+            receive(ws, lambda m: speed(m) is not None and abs(speed(m) - 9.94) < .00001)
+        for value, changed in [(9.96, True), (9.97, False), (10.01, True), (10.4, False), (10.6, True)]:
+            native.sendall(f'wind.speed={value}\n'.encode())
+            for ws in ([raw, coarse] if changed else [raw]):
+                msg = receive(ws, lambda m: speed(m) is not None)
+                assert abs(speed(msg) - value) < .00001
+    print('PASS dashboard precision: independent whole/tenth/hundredth/raw clients, expiry, recovery, source change and heartbeat',flush=True)
+
 with tempfile.TemporaryDirectory(prefix='mfd-service-') as directory:
     root=Path(directory);fresh=root/'fresh';fresh.mkdir()
     # Fresh mode needs no X server, defaults to localhost, and enables both inputs.
@@ -125,6 +179,7 @@ with tempfile.TemporaryDirectory(prefix='mfd-service-') as directory:
             values=receive(live,lambda m:m.get('Wind Speed',{}).get('value')==12.5 and m.get('Compass Heading',{}).get('value')==123)
             assert values['Compass Heading']['source']=='PY' and values['Wind Speed']['source']=='NMEA',values
             assert 'watch=' in native.recv(8192).decode()
+            check_precision(port, native, nmea)
             control.send(json.dumps({k:True for k in blocked}))
             settings=receive(control,lambda m:'input_usb' in m)
             assert all(settings[k] is False for k in blocked)

@@ -87,9 +87,39 @@ struct Series {
     uint64_t revision = 0;
     std::string delta;
 };
+struct Reading {
+    double value = 0;
+    bool numeric = false, field = false;
+    std::string source, text, units;
+};
+constexpr int full_precision = -1, speed_precision = -2;
+constexpr double decimal_scales[] = {1,10,100,1000,10000,100000,1000000,10000000,100000000};
+struct ValueSubscription {
+    const dashboard_measurement *measurement = nullptr;
+    int digits = full_precision;
+    bool sent = false;
+    Reading last;
+
+    bool changed(const Reading &next) const {
+        if (!sent || last.source != next.source || last.numeric != next.numeric ||
+            last.text != next.text || last.units != next.units) return true;
+        if (!next.numeric) return false;
+        const double a = last.value, b = next.value;
+        // Direction arrows and signed zero can change even when the text rounds to zero.
+        if (std::signbit(a) != std::signbit(b) || (a == 0) != (b == 0)) return true;
+        if (a == b) return false;
+        int places = digits;
+        if (places == full_precision) return true;
+        if (places == speed_precision) {
+            if ((a < 10) != (b < 10)) return true;
+            places = b < 10 ? 1 : 0;
+        }
+        const double scale = decimal_scales[places];
+        return std::nearbyint(a * scale) != std::nearbyint(b * scale);
+    }
+};
 struct Client {
-    std::set<std::string> values;
-    std::map<std::string, std::string> last_values;
+    std::map<std::string, ValueSubscription> values;
     std::map<std::string, uint64_t> histories;
     uint64_t config = 0;
     uint64_t selection = 0;
@@ -259,8 +289,9 @@ std::string snapshot_json(const std::string &key, Series &s)
     w.EndObject();
     return b.GetString();
 }
-std::string value_json(const dashboard_measurement &m)
+Reading read_value(const dashboard_measurement &m, int64_t now)
 {
+    Reading reading;
     float value = 0;
     std::string source;
     uint64_t time = 0;
@@ -270,29 +301,32 @@ std::string value_json(const dashboard_measurement &m)
                        m.item == RELATIVE_HUMIDITY || m.item == AIR_QUALITY || m.item == BATTERY_VOLTAGE)
                           ? 30000000
                           : (m.item == ROUTE_INFO || m.item == PYPILOT) ? 10000000 : 5000000;
-    valid = valid && esp_timer_get_time() - time < timeout;
-    std::string formatted, units;
-    const bool field = m.item == ROUTE_INFO || m.item == PYPILOT || m.item == TIME ||
+    valid = valid && now - static_cast<int64_t>(time) < timeout;
+    reading.field = m.item == ROUTE_INFO || m.item == PYPILOT || m.item == TIME ||
                        m.item == LATITUDE || m.item == LONGITUDE;
-    if (field) {
-        if (valid) valid = display_field_value(m.id,value,formatted,&units);
-        else formatted = "---";
+    if (reading.field) {
+        if (valid) valid = display_field_value(m.id, value, reading.text, &reading.units);
+        else reading.text = "---";
     }
-    rapidjson::StringBuffer b;
-    Writer w(b);
-    // Keep enough precision to recover the native float before formatting
-    // coordinates, time and values close to a display rounding boundary.
-    w.SetMaxDecimalPlaces(8);
+    if (valid) {
+        reading.source = std::move(source);
+        reading.numeric = std::isfinite(value);
+        if (reading.numeric) reading.value = double(value) * m.scale;
+    }
+    return reading;
+}
+
+void write_value(Writer &w, const Reading &reading)
+{
     w.StartObject();
     // Each update replaces the whole reading. An omitted numeric value also
     // clears an old reading and avoids value:null on textual pypilot fields.
-    if (valid && std::isfinite(value)) { w.Key("value"); w.Double(double(value)*m.scale); }
+    if (reading.numeric) { w.Key("value"); w.Double(reading.value); }
     w.Key("source");
-    w.String(valid ? source.c_str() : "");
-    if (field) { w.Key("text"); w.String(formatted.c_str()); }
-    if (!units.empty()) { w.Key("units"); w.String(units.c_str()); }
+    w.String(reading.source.c_str());
+    if (reading.field) { w.Key("text"); w.String(reading.text.c_str()); }
+    if (!reading.units.empty()) { w.Key("units"); w.String(reading.units.c_str()); }
     w.EndObject();
-    return b.GetString();
 }
 } // namespace
 void web_dashboard_setup()
@@ -418,7 +452,6 @@ void web_dashboard_close(uint64_t client)
 std::string web_dashboard_receive(uint64_t client, const std::string &message)
 {
     std::lock_guard<std::mutex> guard(mutex);
-    refresh_layout();
     auto it = clients.find(client);
     if (it == clients.end())
         return error_json("Dashboard connection unavailable");
@@ -430,6 +463,8 @@ std::string web_dashboard_receive(uint64_t client, const std::string &message)
         !d.IsObject() || !d.HasMember("op") || !d["op"].IsString())
         return error_json("Invalid dashboard message");
     std::string op = d["op"].GetString();
+    if (op == "ping") return "{\"pong\":true}";
+    refresh_layout();
     if(op=="color_schemes")return web_color_schemes_receive(message);
     if (op == "set_enabled" || op == "auto_enable") {
         if (!d.HasMember("epoch") || !d["epoch"].IsString() || d["epoch"].GetString()!=epoch)
@@ -451,11 +486,27 @@ std::string web_dashboard_receive(uint64_t client, const std::string &message)
         if (!d.HasMember("values") || !d["values"].IsArray() || d["values"].Size() > 32 ||
             !d.HasMember("histories") || !d["histories"].IsArray() || d["histories"].Size() > 24)
             return error_json("Invalid subscription");
-        std::set<std::string> values, histories;
+        std::map<std::string, ValueSubscription> values;
+        std::set<std::string> histories;
         for (const auto &v : d["values"].GetArray()) {
-            if (!v.IsString() || !dashboard_measurement_find(v.GetString()))
-                return error_json("Unknown measurement");
-            values.insert(v.GetString());
+            const auto *m = v.IsString() ? dashboard_measurement_find(v.GetString()) : nullptr;
+            if (!m) return error_json("Unknown measurement");
+            values[m->id].measurement = m;
+        }
+        if (d.HasMember("precision")) {
+            if (!d["precision"].IsObject() || d["precision"].MemberCount() > values.size())
+                return error_json("Invalid subscription precision");
+            for (const auto &p : d["precision"].GetObject()) {
+                auto v = values.find(p.name.GetString());
+                if (v == values.end()) return error_json("Precision requires a subscribed value");
+                if (p.value.IsUint() && p.value.GetUint() < sizeof(decimal_scales)/sizeof(*decimal_scales))
+                    v->second.digits = p.value.GetUint();
+                else if (p.value.IsString() && std::string(p.value.GetString()) == "speed" &&
+                         (v->second.measurement->item == GPS_SPEED || v->second.measurement->item == WIND_SPEED ||
+                          v->second.measurement->item == TRUE_WIND_SPEED || v->second.measurement->item == WATER_SPEED))
+                    v->second.digits = speed_precision;
+                else return error_json("Invalid subscription precision");
+            }
         }
         for (const auto &h : d["histories"].GetArray()) {
             const dashboard_measurement *m = nullptr;
@@ -474,7 +525,6 @@ std::string web_dashboard_receive(uint64_t client, const std::string &message)
         auto &c = it->second;
         c.values = std::move(values);
         c.ais = dashboard_ais_client{};
-        c.last_values.clear();
         c.histories.clear();
         collect_unused();
         for (const auto &key : histories)
@@ -515,27 +565,28 @@ std::vector<dashboard_message> web_dashboard_poll()
     refresh_selection();
     for (auto &s : series)
         refresh(s.first);
-    std::map<std::string, std::string> values;
+    std::map<const dashboard_measurement *, Reading> readings;
     dashboard_ais_snapshot ais;
     bool have_ais = false;
     for (auto &entry : clients) {
         auto &c = entry.second;
         rapidjson::StringBuffer b;
         Writer w(b);
+        w.SetMaxDecimalPlaces(8);
         bool changed = false;
         w.StartObject();
         w.Key("values");
         w.StartObject();
-        for (const auto &id : c.values) {
+        for (auto &[id, sub] : c.values) {
             if (id == "ais") continue;
-            if (!values.count(id))
-                values[id] = value_json(*dashboard_measurement_find(id));
-            if (c.last_values[id] == values[id])
-                continue;
-            c.last_values[id] = values[id];
+            auto [it, inserted] = readings.try_emplace(sub.measurement);
+            if (inserted) it->second = read_value(*sub.measurement, now);
+            if (!sub.changed(it->second)) continue;
+            sub.sent = true;
+            sub.last = it->second;
             changed = true;
             w.Key(id.c_str());
-            w.RawValue(values[id].c_str(), values[id].size(), rapidjson::kObjectType);
+            write_value(w, sub.last);
         }
         w.EndObject();
         w.Key("histories");

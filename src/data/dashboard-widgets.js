@@ -78,6 +78,42 @@ export function niceNumber(v, dir = 1) {
 const speedItems = ['wind_speed', 'true_wind_speed', 'gps_speed', 'water_speed'];
 const windItems = ['wind_angle', 'true_wind_angle'];
 const directionalItems = [...windItems, 'heel', 'rudder', 'rate_of_turn'];
+// Precision is expressed in wire units. Text fields, width-dependent pressure
+// formatting and converted units keep the original stream and rounding boundaries.
+function numericPrecision(id, meta, options) {
+    if (!meta || ['latitude','longitude','time','pressure'].includes(id) ||
+        id.startsWith('route_') || id.startsWith('pypilot_') ||
+        (id.includes('temperature') && options.use_fahrenheit) ||
+        (id === 'depth' && options.use_depth_ft) || (windItems.includes(id) && options.use_360))
+        return null;
+    if (speedItems.includes(id)) return 'speed';
+    if (id === 'humidity' || id === 'battery_voltage') return 2;
+    return meta.decimals;
+}
+
+export function widgetSubscriptions(widgets, metas, options) {
+    const requests = new Map(), histories = new Set();
+    function need(id, digits = null) {
+        if (!requests.has(id)) requests.set(id, digits);
+        else if (requests.get(id) !== digits) {
+            const old = requests.get(id);
+            requests.set(id, Number.isInteger(old) && Number.isInteger(digits) ? Math.max(old, digits) : null);
+        }
+    }
+    for (const w of widgets) {
+        if (w.type === 'history' || w.type === 'stats') histories.add(w.item+'/'+w.range);
+        if (w.type === 'stats') continue;
+        need(w.item, w.type === 'numeric' ? numericPrecision(w.item, metas.get(w.item), options) : null);
+        if (w.type === 'route') need('gps_heading');
+        if (w.type === 'gps_wind')
+            for (const id of ['gps_speed','gps_heading','true_heading','water_speed','leeway','wind_angle',
+                              'true_wind_angle','true_wind_speed','route_bearing']) need(id);
+        if (w.type === 'wind' || (w.type === 'gauge' && windItems.includes(w.item))) need('true_wind_angle');
+    }
+    return {values:[...requests.keys()], histories:[...histories],
+            precision:Object.fromEntries([...requests].filter(([,digits]) => digits != null))};
+}
+
 export function nativeText(widget, meta, reading, width, options = {}) {
     if (typeof reading?.text === 'string') return {value:reading.text, units:reading.units || ''};
     if (!Number.isFinite(reading?.value)) return {value:'---', units:''};

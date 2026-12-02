@@ -17,6 +17,7 @@ export class DashboardStream {
         this.maxConfigBytes = 32768;
         this.valueIds = [];
         this.historyIds = [];
+        this.precision = {};
         this.generation = 0;
         this.attempt = 0;
         this.connect();
@@ -25,20 +26,16 @@ export class DashboardStream {
         this.status('Connecting…');
         const ws = this.ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') +
                                            location.host + '/ws_dashboard');
-        ws.onmessage = e => {
-            try {
-                this.message(JSON.parse(e.data));
-            } catch (error) {
-                this.status('Invalid server response');
-                console.error(error);
-            }
-        };
-        ws.onclose = () => {
-            if (this.ws !== ws)
-                return;
+        let lastMessage = performance.now(), lastWall = Date.now(), timer, pingSent = false;
+        // Some platforms pause the monotonic clock during device sleep.
+        const silence = () => Math.max(performance.now() - lastMessage, Date.now() - lastWall);
+        const disconnect = status => {
+            if (this.ws !== ws) return;
+            clearTimeout(timer);
+            this.ws = null;
             this.ready = false;
             this.generation++;
-            this.status('Disconnected');
+            this.status(status);
             if (this.pendingSave) {
                 this.pendingSave.reject(new Error('Connection lost before save confirmation'));
                 this.pendingSave = null;
@@ -48,18 +45,54 @@ export class DashboardStream {
                 this.pendingSelection = null;
             }
             this.values.clear();
+            this.histories.clear();
             this.ais = null;
             this.changed();
+            ws.close();
             setTimeout(() => this.connect(), Math.min(10000, 500 * 2 ** this.attempt++));
         };
-        ws.onerror = () => ws.close();
+        const check = () => {
+            if (this.ws !== ws) return;
+            clearTimeout(timer);
+            const quiet = silence();
+            if (quiet >= 5000) return disconnect('Connection timed out');
+            if (quiet >= 2000 && this.ready && !pingSent) {
+                ws.send(JSON.stringify({op:'ping'}));
+                pingSent = true;
+            }
+            timer = setTimeout(check, (quiet < 2000 ? 2000 : 5000) - quiet);
+        };
+        this.checkConnection = check;
+        timer = setTimeout(check, 2000);
+        ws.onmessage = e => {
+            if (this.ws !== ws) return;
+            if (silence() >= 5000) return disconnect('Connection timed out');
+            try {
+                const message = JSON.parse(e.data);
+                if (!message || typeof message !== 'object' || Array.isArray(message))
+                    throw new Error('Expected a dashboard message');
+                lastMessage = performance.now();
+                lastWall = Date.now();
+                if (pingSent) {
+                    pingSent = false;
+                    check();
+                }
+                if (!message.pong) this.message(message);
+            } catch (error) {
+                this.status('Invalid server response');
+                console.error(error);
+            }
+        };
+        ws.onclose = ws.onerror = () => disconnect('Disconnected');
     }
-    subscribe(values, histories, force = false) {
+    subscribe(values, histories, precision = {}, force = false) {
         const v = [...new Set(values) ].sort(), h = [...new Set(histories) ].sort();
-        if (!force && JSON.stringify([ v, h ]) === JSON.stringify([ this.valueIds, this.historyIds ]))
+        const digits = Object.fromEntries(v.filter(id => Object.hasOwn(precision,id)).map(id => [id,precision[id]]));
+        if (!force && JSON.stringify([v,h,digits]) === JSON.stringify([this.valueIds,this.historyIds,this.precision]))
             return;
         this.valueIds = v;
         this.historyIds = h;
+        this.precision = digits;
         if (!v.includes('ais') || force) this.ais = null;
         if (!this.ready)
             return;
@@ -69,7 +102,7 @@ export class DashboardStream {
                 this.histories.delete(key);
         for (const key of h)
             this.histories.set(key, {loading : true, pending : [], data : [], error : 'Loading…'});
-        this.ws.send(JSON.stringify({op : 'subscribe', values : v, histories : h}));
+        this.ws.send(JSON.stringify({op : 'subscribe', values : v, histories : h, precision : digits}));
     }
     message(m) {
         if (m.hello) {
@@ -78,7 +111,7 @@ export class DashboardStream {
             this.epoch = m.epoch;
             this.attempt = 0;
             this.status('Connected');
-            this.subscribe(this.valueIds, this.historyIds, true);
+            this.subscribe(this.valueIds, this.historyIds, this.precision, true);
             this.selectionChanged(null);
             if (restarted)
                 this.configChanged();

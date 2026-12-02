@@ -540,6 +540,20 @@ Limits: 32 pages, 32 widget definitions per page, 6 levels of nested grids,
 64 cells per grid (up to 12 rows/columns), 128 KiB configuration messages,
 4 dashboard clients and 24 distinct history subscriptions across clients.
 
+Each /ws_dashboard connection can include a precision map in its subscribe
+message, e.g. {"op":"subscribe","values":["heading"],"histories":[],"precision":{"heading":0}}.
+Values 0 through 8 select decimal places in wire units. Omit an item for full
+precision. The numeric speed widgets use "speed" for tenths below 10 knots and
+whole knots at and above 10. Filtering controls when an update is sent. Each
+update carries the original reading. Source changes, unavailable readings and
+recovery are sent even if the displayed number stays the same.
+
+The browser combines the needs of the visible widgets per connection. A numeric
+heading alone requests whole degrees. A needle or graph sharing that heading
+requests full precision. Stored history is independent of live-value filtering.
+Each browser sends a ping after two quiet seconds. After five seconds without a
+server message it clears live data and reconnects.
+
 Each history widget has its own 5m/1h/1d/1m/1y range and horizontal or vertical
 time axis. Tap the range button in a plot to choose its range directly. Viewing
 changes save immediately; in Edit they are part of Save/Cancel. Widget settings

@@ -156,6 +156,7 @@ check: pypilot_mfd ../tests/testdisplaypages ../tests/testmenu build/check_stora
 	$(PYTHON) check_web.py
 	$(PYTHON) check_color_schemes.py
 	$(PYTHON) check_service.py
+	node check_dashboard_stream.mjs
 	$(PYTHON) check_dashboard.py
 	$(PYTHON) check_dashboard_ais.py
 	$(PYTHON) check_dashboard_catalog.py
@@ -175,6 +176,7 @@ clean:
 -include $(sort $(OBJECTS:.o=.d) $(SERVICE_OBJECTS:.o=.d))
 
 check-dashboard: pypilot_mfd ../tests/testdisplaypages
+	node check_dashboard_stream.mjs
 	node check_gps_wind.mjs
 	$(PYTHON) check_dashboard.py
 	$(PYTHON) check_dashboard_ais.py

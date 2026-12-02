@@ -7,7 +7,7 @@
  */
 import {aspects, aspectFor, clone, rootFor, usedWidgets, mountGrid} from './dashboard-layout.js';
 import {DashboardStream} from './dashboard-stream.js';
-import {palette, numeric, instrument, statistics, dashboardFontSize, minimumTextSize} from './dashboard-widgets.js';
+import {palette, numeric, instrument, statistics, dashboardFontSize, minimumTextSize, widgetSubscriptions} from './dashboard-widgets.js';
 const $ = id => document.getElementById(id);
 const prefs = {
     get(key, fallback) {
@@ -151,7 +151,6 @@ function render() {
     updatePageControls();
     $('stage').replaceChildren();
     app.records = [];
-    const values = [], histories = [];
     app.layout = mountGrid(root(), page().widgets, $('stage'), (cell, id, widget) => {
         const canvas = document.createElement('canvas');
         canvas.className = 'widget';
@@ -160,10 +159,6 @@ function render() {
                             widget.label || app.metas.get(widget.item)?.label || widget.type);
         cell.append(canvas);
         app.records.push({canvas, id, widget});
-        values.push(widget.item);
-        if (widget.type === 'route') values.push('gps_heading');
-        if (widget.type === 'gps_wind') values.push('gps_speed','gps_heading','true_heading','water_speed','leeway',
-                                                 'wind_angle','true_wind_angle','true_wind_speed','route_bearing');
         if (widget.type === 'ais') {
             const select = document.createElement('select');
             select.className = 'ais-range'; select.setAttribute('aria-label', 'AIS range');
@@ -174,12 +169,8 @@ function render() {
             select.onchange = () => setRange(pageId,id,'range_nm',Number(select.value));
             cell.append(select);
         }
-        if (widget.type === 'wind' || (widget.type === 'gauge' &&
-            ['wind_angle', 'true_wind_angle'].includes(widget.item)))
-            values.push('true_wind_angle');
         if (widget.type === 'history' || widget.type === 'stats') {
             if (widget.type === 'stats') cell.classList.add('stats');
-            histories.push(widget.item + '/' + widget.range);
             const button = document.createElement('button');
             button.className = 'history-range';
             button.textContent = widget.range;
@@ -194,6 +185,7 @@ function render() {
         const padding = app.editing ? 8 : 0;
         return {w:minimum.w && minimum.w + padding, h:minimum.h && minimum.h + padding};
     });
+    const {values, histories, precision} = widgetSubscriptions(app.records.map(r => r.widget), app.metas, app.display);
     if (histories.length && !historyImport)
         historyImport = import('./dashboard-history.js')
                             .then(m => {
@@ -210,7 +202,7 @@ function render() {
     if (app.records.some(r=>['route','gps_wind'].includes(r.widget.type)) && !navigationImport)
         navigationImport=import('./dashboard-navigation.js').then(m=>{navigation=m;requestDraw();})
             .catch(e=>{navigationImport=null;toast('Could not load navigation renderer: '+e.message);});
-    stream.subscribe(values, histories);
+    stream.subscribe(values, histories, precision);
     app.editor?.properties();
     size();
 }
@@ -437,7 +429,10 @@ setInterval(() => {
     if (!document.hidden && app.records.some(r => r.widget.type === 'history' || r.widget.type === 'stats'))
         requestDraw();
 }, 1000);
-document.addEventListener('visibilitychange', requestDraw);
+document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) stream.checkConnection();
+    requestDraw();
+});
 window.addEventListener('beforeunload', e => {
     if (app.editing) {
         e.preventDefault();
