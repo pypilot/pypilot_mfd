@@ -6,6 +6,7 @@
  * version 3 of the License, or (at your option) any later version.
  */
 
+#include <errno.h>
 #include <math.h>
 #include <string.h>
 
@@ -602,12 +603,17 @@ static ssize_t linenoise_read(int fd, void* inb, size_t len) {
     static UsbNmeaFramer framer;
 #endif
     static bool receiving_nmea;
+    static bool previous_cr;
     size_t received = 0;
     // Consume NMEA before the line editor: its character echo would send an
     // incoming sentence straight back to a chained MFD. CLI editing is unchanged.
     for (unsigned work = 0; work < 256 && received < len; ++work) {
         uint8_t byte;
         if (uart_read_bytes(UART_NUM_0, &byte, 1, 0) != 1) break;
+        bool crlf = previous_cr && byte == '\n';
+        previous_cr = byte == '\r';
+        if (crlf) continue;
+        if (byte == '\n') byte = '\r'; // linenoise uses CR for Enter
         if (receiving_nmea || (active_console && !active_console->len &&
                               (byte == '$' || byte == '!'))) {
             receiving_nmea = true;
@@ -616,9 +622,13 @@ static ssize_t linenoise_read(int fd, void* inb, size_t len) {
                 serial_receive_nmea(framer.line(), SerialNmeaPort::usb_device);
 #endif
             // Receiver input sentences are discarded before console echo.
-            if (byte == '\r' || byte == '\n') receiving_nmea = false;
-        } else if (byte != '\n' || !active_console || active_console->len)
+            if (byte == '\r') receiving_nmea = false;
+        } else
             static_cast<uint8_t *>(inb)[received++] = byte;
+    }
+    if (!received) {
+        errno = EAGAIN; // UART is idle, the editing session is still open.
+        return -1;
     }
     return received;
 }
@@ -664,12 +674,21 @@ struct SerialLinebuffer {
 
     std::string linenoiseread() {
         active_console = &LineNoiseState;
-        char *line = linenoiseEditMore;
-        while(line == linenoiseEditMore)
+        char *line;
+        do {
+            errno = 0;
             line = linenoiseEditFeed(&LineNoiseState);
-        if (!line) return "";
+            if (line == linenoiseEditMore && (errno == EAGAIN || errno == EWOULDBLOCK))
+                return "";
+        } while (line == linenoiseEditMore);
+
+        // Both a submitted line and a cancellation finish this editor session.
         linenoiseEditStop(&LineNoiseState);
         linenoiserestart = true;
+        if (!line) {
+            lastcli_t0 = esp_timer_get_time();
+            return "";
+        }
 
         std::string ret = line;
         linenoiseFree(line);
@@ -690,7 +709,8 @@ struct SerialLinebuffer {
             }
 
             if(linenoiserestart) {
-                linenoiseEditStart(&LineNoiseState,-1,-1,LineNoiseBuffer,sizeof(LineNoiseBuffer),"> ");
+                if (linenoiseEditStart(&LineNoiseState, -1, -1, LineNoiseBuffer, sizeof(LineNoiseBuffer), "> ") < 0)
+                    return;
                 linenoiserestart = false;
             }        
             

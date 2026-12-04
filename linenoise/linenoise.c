@@ -477,7 +477,7 @@ enum KEY_ACTION{
 };
 
 static void linenoiseAtExit(void);
-int linenoiseHistoryAdd(const char *line);
+static int appendHistory(const char *line);
 #define REFRESH_CLEAN (1<<0)    // Clean the old prompt from the screen
 #define REFRESH_WRITE (1<<1)    // Rewrite the prompt on the screen.
 #define REFRESH_ALL (REFRESH_CLEAN|REFRESH_WRITE) // Do both.
@@ -534,6 +534,13 @@ static int isUnsupportedTerm(void) {
     return 0;
 }
 
+/* Keep pending UART bytes across prompts (e.g. an entire pasted command). */
+#ifdef ESP_PLATFORM
+#define LINENOISE_TERMIOS_ACTION TCSANOW
+#else
+#define LINENOISE_TERMIOS_ACTION TCSAFLUSH
+#endif
+
 /* Raw mode: 1960 magic shit. */
 static int enableRawMode(int fd) {
     struct termios raw;
@@ -545,7 +552,7 @@ static int enableRawMode(int fd) {
         return 0;
     }
 
-    if (!isatty(STDIN_FILENO)) goto fatal;
+    if (!isatty(fd)) goto fatal;
     if (!atexit_registered) {
         atexit(linenoiseAtExit);
         atexit_registered = 1;
@@ -567,8 +574,7 @@ static int enableRawMode(int fd) {
      * We want read to return every single byte, without timeout. */
     raw.c_cc[VMIN] = 1; raw.c_cc[VTIME] = 0; /* 1 byte, no timer */
 
-    /* put terminal in raw mode after flushing */
-    if (tcsetattr(fd,TCSAFLUSH,&raw) < 0) goto fatal;
+    if (tcsetattr(fd,LINENOISE_TERMIOS_ACTION,&raw) < 0) goto fatal;
     rawmode = 1;
     return 0;
 
@@ -584,7 +590,7 @@ static void disableRawMode(int fd) {
         return;
     }
     /* Don't even check the return value as it's too late. */
-    if (rawmode && tcsetattr(fd,TCSAFLUSH,&orig_termios) != -1)
+    if (rawmode && tcsetattr(fd,LINENOISE_TERMIOS_ACTION,&orig_termios) != -1)
         rawmode = 0;
 }
 
@@ -656,7 +662,7 @@ failed:
 
 /* Clear the screen. Used to handle ctrl+l */
 void linenoiseClearScreen(void) {
-    if (write(STDOUT_FILENO,"\x1b[H\x1b[2J",7) <= 0) {
+    if (write(fileno(stdout),"\x1b[H\x1b[2J",7) <= 0) {
         /* nothing to do, just to avoid warning. */
     }
 }
@@ -1264,14 +1270,15 @@ void linenoiseEditDeletePrevWord(struct linenoiseState *l) {
  *
  * The function returns 0 on success, or -1 if writing to standard output
  * fails. If stdin_fd or stdout_fd are set to -1, the default is to use
- * STDIN_FILENO and STDOUT_FILENO.
+ * the descriptors of the current stdin and stdout streams.
  */
 int linenoiseEditStart(struct linenoiseState *l, int stdin_fd, int stdout_fd, char *buf, size_t buflen, const char *prompt) {
     /* Populate the linenoise state that we pass to functions implementing
      * specific editing functionalities. */
+    l->has_history_entry = 0;
     l->in_completion = 0;
-    l->ifd = stdin_fd != -1 ? stdin_fd : STDIN_FILENO;
-    l->ofd = stdout_fd != -1 ? stdout_fd : STDOUT_FILENO;
+    l->ifd = stdin_fd != -1 ? stdin_fd : fileno(stdin);
+    l->ofd = stdout_fd != -1 ? stdout_fd : fileno(stdout);
     l->buf = buf;
     l->buflen = buflen;
     l->prompt = prompt;
@@ -1298,10 +1305,19 @@ int linenoiseEditStart(struct linenoiseState *l, int stdin_fd, int stdout_fd, ch
 
     /* The latest history entry is always our current buffer, that
      * initially is just an empty string. */
-    linenoiseHistoryAdd("");
-
-    if (write(l->ofd,prompt,l->plen) == -1) return -1;
+    if (write(l->ofd,prompt,l->plen) == -1 || !appendHistory("")) {
+        disableRawMode(l->ifd);
+        return -1;
+    }
+    l->has_history_entry = 1;
     return 0;
+}
+
+static void releaseEditHistory(struct linenoiseState *l) {
+    if (l->has_history_entry) {
+        free(history[--history_len]);
+        l->has_history_entry = 0;
+    }
 }
 
 char *linenoiseEditMore = "If you see this, you are misusing the API: when linenoiseEditFeed() is called, if it returns linenoiseEditMore the user is yet editing the line. See the README file for more information.";
@@ -1352,8 +1368,7 @@ char *linenoiseEditFeed(struct linenoiseState *l) {
 
     switch(c) {
     case ENTER:    /* enter */
-        history_len--;
-        free(history[history_len]);
+        releaseEditHistory(l);
         if (mlmode) linenoiseEditMoveEnd(l);
         if (hintsCallback) {
             /* Force a refresh without hints to leave the previous
@@ -1376,8 +1391,7 @@ char *linenoiseEditFeed(struct linenoiseState *l) {
         if (l->len > 0) {
             linenoiseEditDelete(l);
         } else {
-            history_len--;
-            free(history[history_len]);
+            releaseEditHistory(l);
             errno = ENOENT;
             return NULL;
         }
@@ -1514,6 +1528,7 @@ char *linenoiseEditFeed(struct linenoiseState *l) {
  * returns something different than NULL. At this point the user input
  * is in the buffer, and we can restore the terminal in normal mode. */
 void linenoiseEditStop(struct linenoiseState *l) {
+    releaseEditHistory(l); // Also discard a line cancelled by Ctrl+C or an I/O error.
     if (!isatty(l->ifd) && !getenv("LINENOISE_ASSUME_TTY")) return;
     disableRawMode(l->ifd);
     printf("\n");
@@ -1533,7 +1548,7 @@ static char *linenoiseBlockingEdit(int stdin_fd, int stdout_fd, char *buf, size_
         return NULL;
     }
 
-    linenoiseEditStart(&l,stdin_fd,stdout_fd,buf,buflen,prompt);
+    if (linenoiseEditStart(&l,stdin_fd,stdout_fd,buf,buflen,prompt) < 0) return NULL;
     char *res;
     while((res = linenoiseEditFeed(&l)) == linenoiseEditMore);
     linenoiseEditStop(&l);
@@ -1548,13 +1563,13 @@ void linenoisePrintKeyCodes(void) {
 
     printf("Linenoise key codes debugging mode.\n"
             "Press keys to see scan codes. Type 'quit' at any time to exit.\n");
-    if (enableRawMode(STDIN_FILENO) == -1) return;
+    if (enableRawMode(fileno(stdin)) == -1) return;
     memset(quit,' ',4);
     while(1) {
         char c;
         int nread;
 
-        nread = read_func(STDIN_FILENO,&c,1);
+        nread = read_func(fileno(stdin),&c,1);
         if (nread <= 0) continue;
         memmove(quit,quit+1,sizeof(quit)-1); /* shift string to left. */
         quit[sizeof(quit)-1] = c; /* Insert current char on the right. */
@@ -1565,7 +1580,7 @@ void linenoisePrintKeyCodes(void) {
         printf("\r"); /* Go left edge manually, we are in raw mode. */
         fflush(stdout);
     }
-    disableRawMode(STDIN_FILENO);
+    disableRawMode(fileno(stdin));
 }
 
 /* This function is called when linenoise() is called with the standard
@@ -1612,7 +1627,7 @@ static char *linenoiseNoTTY(void) {
 char *linenoise(const char *prompt) {
     char buf[LINENOISE_MAX_LINE];
 
-    if (!isatty(STDIN_FILENO) && !getenv("LINENOISE_ASSUME_TTY")) {
+    if (!isatty(fileno(stdin)) && !getenv("LINENOISE_ASSUME_TTY")) {
         /* Not a tty: read from file / pipe. In this mode we don't want any
          * limit to the line size, so we call a function to handle that. */
         return linenoiseNoTTY();
@@ -1629,7 +1644,7 @@ char *linenoise(const char *prompt) {
         }
         return strdup(buf);
     } else {
-        char *retval = linenoiseBlockingEdit(STDIN_FILENO,STDOUT_FILENO,buf,LINENOISE_MAX_LINE,prompt);
+        char *retval = linenoiseBlockingEdit(fileno(stdin),fileno(stdout),buf,LINENOISE_MAX_LINE,prompt);
         return retval;
     }
 }
@@ -1659,7 +1674,7 @@ static void freeHistory(void) {
 
 /* At exit we'll try to fix the terminal to the initial conditions. */
 static void linenoiseAtExit(void) {
-    disableRawMode(STDIN_FILENO);
+    disableRawMode(fileno(stdin));
     freeHistory();
 }
 
@@ -1671,6 +1686,11 @@ static void linenoiseAtExit(void) {
  *
  * Using a circular buffer is smarter, but a bit more complex to handle. */
 int linenoiseHistoryAdd(const char *line) {
+    if (history_len && !strcmp(history[history_len-1], line)) return 0;
+    return appendHistory(line);
+}
+
+static int appendHistory(const char *line) {
     char *linecopy;
 
     if (history_max_len == 0) return 0;
@@ -1681,9 +1701,6 @@ int linenoiseHistoryAdd(const char *line) {
         if (history == NULL) return 0;
         memset(history,0,(sizeof(char*)*history_max_len));
     }
-
-    /* Don't add duplicated lines. */
-    if (history_len && !strcmp(history[history_len-1], line)) return 0;
 
     /* Add an heap allocated copy of the line in the history.
      * If we reached the max length, remove the older line. */
