@@ -17,6 +17,9 @@
 #include <esp_timer.h>
 #ifdef __linux__
 #include "platform.h"
+#elif defined(CONFIG_IDF_TARGET_ESP32C6) && defined(CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG)
+#include <driver/usb_serial_jtag.h>
+#include <driver/usb_serial_jtag_vfs.h>
 #else
 #include <driver/uart.h>
 #endif
@@ -609,7 +612,11 @@ static ssize_t linenoise_read(int fd, void* inb, size_t len) {
     // incoming sentence straight back to a chained MFD. CLI editing is unchanged.
     for (unsigned work = 0; work < 256 && received < len; ++work) {
         uint8_t byte;
+#if defined(CONFIG_IDF_TARGET_ESP32C6) && defined(CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG)
+        if (usb_serial_jtag_read_bytes(&byte, 1, 0) != 1) break;
+#else
         if (uart_read_bytes(UART_NUM_0, &byte, 1, 0) != 1) break;
+#endif
         bool crlf = previous_cr && byte == '\n';
         previous_cr = byte == '\r';
         if (crlf) continue;
@@ -627,51 +634,13 @@ static ssize_t linenoise_read(int fd, void* inb, size_t len) {
             static_cast<uint8_t *>(inb)[received++] = byte;
     }
     if (!received) {
-        errno = EAGAIN; // UART is idle, the editing session is still open.
+        errno = EAGAIN; // No console input yet; keep the editing session open.
         return -1;
     }
     return received;
 }
 
 struct SerialLinebuffer {
-    SerialLinebuffer(uart_port_t u, data_source_e so)
-        : uart(u), source(so), lastcli_t0(0), linenoiseinit(false), linenoiserestart(true) {}
-
-    std::string readline() {
-        char inb[256];
-        for (;;) {
-            int len = uart_read_bytes(UART_NUM_0, inb, sizeof(inb)-1, 0); // 0 = non-blocking
-            if (len <= 0)
-                return "";
-            int start = buf.length();
-            inb[len] = 0;
-            buf += inb;
-            if((buf.length() == 0 && inb[0] != '$') || buf[0] != '$')
-                uart_write_bytes(UART_NUM_0, inb, len); // echo if not nmea
-
-            for(int i=start; i<buf.length(); i++) {
-                char c = buf[i];
-                if (c == '\n' || c == '\r') {
-                    std::string data = buf.substr(0, i+1);
-                    buf = buf.substr(i+1);
-                    if (data.empty())
-                        continue;
-                    return data;
-                }
-                if (c == '\b' || c == 127) {
-                    if(i > 0)
-                        buf.erase(i-1, 2);
-                    else
-                        buf.erase(i, 1);
-                    i--;
-                    continue;
-                }
-            }
-            if(buf.length() > 256)
-                buf = "";
-        }
-    }
-
     std::string linenoiseread() {
         active_console = &LineNoiseState;
         char *line;
@@ -742,23 +711,34 @@ struct SerialLinebuffer {
             if(t0 - lastcli_t0 < 20000000ULL)
                 return;
         }
-        uart_write_bytes(uart, buf, strlen(buf));
+#if defined(CONFIG_IDF_TARGET_ESP32C6) && defined(CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG)
+        // Queue one complete NMEA sentence, including its original CRLF.
+        // A disconnected or slow host must not stall sensor reception.
+        if (usb_serial_jtag_is_connected())
+            usb_serial_jtag_write_bytes(buf, strlen(buf), 0);
+#else
+        uart_write_bytes(UART_NUM_0, buf, strlen(buf));
+#endif
     }
 
-    std::string buf;
-    uart_port_t uart;
-    data_source_e source;
-    uint64_t lastcli_t0;
+    uint64_t lastcli_t0 = 0;
 
     struct linenoiseState LineNoiseState;
     char LineNoiseBuffer[256];
-    bool linenoiseinit, linenoiserestart;
+    bool linenoiseinit = false, linenoiserestart = true;
 };
 
-SerialLinebuffer Serial0Buffer(UART_NUM_0, USB_NMEA_DATA);
+static SerialLinebuffer serial_console;
 
 void serial_setup()
 {
+#if defined(CONFIG_IDF_TARGET_ESP32C6) && defined(CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG)
+    usb_serial_jtag_driver_config_t config = {};
+    config.rx_buffer_size = 2048;
+    config.tx_buffer_size = 2048;
+    ESP_ERROR_CHECK(usb_serial_jtag_driver_install(&config));
+    usb_serial_jtag_vfs_use_driver();
+#else
     ESP_ERROR_CHECK(uart_driver_install(UART_NUM_0, 2048, 0, 0, NULL, 0));
 
     const uart_port_t uart_num = UART_NUM_0;
@@ -775,8 +755,8 @@ void serial_setup()
 
     // Configure UART parameters
     ESP_ERROR_CHECK(uart_param_config(uart_num, &uart_config));
+#endif
 
-    
 #ifdef CONFIG_IDF_TARGET_ESP32S3
     usb_host_serial_setup();
     rs422_serial_setup();
@@ -788,15 +768,15 @@ void serial_poll() {
 #ifdef CONFIG_IDF_TARGET_ESP32S3
     usb_host_serial_poll();
     rs422_serial_poll();
-    Serial0Buffer.read(settings.input_usb, true);
+    serial_console.read(settings.input_usb, true);
 #else
-    Serial0Buffer.read(false, true); // Commands remain available; NMEA input does not.
+    serial_console.read(false, true); // Commands remain available; NMEA input does not.
 #endif
 }
 
 bool serial_port_write(const char *buf, SerialNmeaPort destination) {
     switch(destination) {
-    case SerialNmeaPort::usb_device: Serial0Buffer.write(buf); return true;
+    case SerialNmeaPort::usb_device: serial_console.write(buf); return true;
 #ifdef CONFIG_IDF_TARGET_ESP32S3
     case SerialNmeaPort::usb_host: return usb_host_serial_write(buf);
     case SerialNmeaPort::rs422_1: return rs422_serial_write(0, buf);

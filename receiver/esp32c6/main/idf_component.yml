@@ -1,0 +1,7 @@
+dependencies:
+  idf: ">=5.5,<5.6"
+  espressif/mdns: "^1.10.1"
+  joltwallet/littlefs: "^1.20.4"
+  LovyanGFX:
+    git: https://github.com/lovyan03/LovyanGFX.git
+    version: "1.2.36"

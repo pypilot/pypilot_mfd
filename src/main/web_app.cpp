@@ -23,7 +23,7 @@
 #include "rs422_serial.h"
 #include "web_data.h"
 #else
-#include "data.h"
+#include <data.h>
 #endif
 #include <rapidjson/document.h>
 #include <rapidjson/prettywriter.h>

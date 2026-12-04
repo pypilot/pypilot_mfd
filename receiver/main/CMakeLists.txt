@@ -5,15 +5,28 @@
 # License as published by the Free Software Foundation; either
 # version 3 of the License, or (at your option) any later version.
 
-idf_component_register(SRCS "display.cpp" "main.cpp" "../../src/main/web.cpp" "../../src/main/web_app.cpp" "../../src/main/serial.cpp" "../../src/main/wireless.cpp" "../../src/main/settings.cpp" "../../src/main/nmea.cpp" "../../src/main/utils.cpp"  "../../src/main/sensors.cpp" "../../src/main/zeroconf.cpp" "../../sensors/common/dhcp.c" "../../linenoise/linenoise.c"
-	INCLUDE_DIRS "." "../../src/main" "../../linenoise"  REQUIRES arduino TFT_eSPI nvs_flash esp_http_server app_update dns_server
+set(receiver "${CMAKE_CURRENT_LIST_DIR}")
+set(shared "${receiver}/../../src/main")
+set(linenoise "${receiver}/../../linenoise")
+if(IDF_TARGET STREQUAL "esp32")
+    set(display_components arduino TFT_eSPI)
+elseif(IDF_TARGET STREQUAL "esp32c6")
+    set(c6_components esp_driver_usb_serial_jtag)
+endif()
+idf_component_register(SRCS "${receiver}/display.cpp" "${receiver}/main.cpp"
+    "${shared}/web.cpp" "${shared}/web_app.cpp" "${shared}/serial.cpp"
+    "${shared}/wireless.cpp" "${shared}/settings.cpp" "${shared}/nmea.cpp"
+    "${shared}/utils.cpp" "${shared}/sensors.cpp" "${shared}/zeroconf.cpp"
+    "${receiver}/../../sensors/common/dhcp.c" "${linenoise}/linenoise.c"
+    INCLUDE_DIRS "${receiver}" "${shared}" "${linenoise}"
+    REQUIRES ${display_components} nvs_flash esp_http_server app_update
+             esp_driver_gpio esp_driver_uart ${c6_components} esp_wifi esp_timer spi_flash tcp_transport
 )
 
-# The classic ESP32 branch of web_app.cpp uses this compatibility header.
-# Generate it during normal idf.py builds instead of relying on a leftover
-# header from a manual make in src/data. No separate .gz files are created.
-set(MFD_WEB_SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/../../src")
-set(RECEIVER_WEB_HEADER "${MFD_WEB_SOURCE}/main/data.h")
+# Keep generated assets local to each board's build.
+set(MFD_WEB_SOURCE "${receiver}/../../src")
+set(RECEIVER_WEB_HEADER "${CMAKE_CURRENT_BINARY_DIR}/data.h")
+target_include_directories(${COMPONENT_LIB} BEFORE PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 file(GLOB RECEIVER_WEB_ASSETS CONFIGURE_DEPENDS
     "${MFD_WEB_SOURCE}/data/*.html"
     "${MFD_WEB_SOURCE}/data/*.js"

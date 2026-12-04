@@ -18,11 +18,13 @@
 #include <driver/gpio.h>
 #include <esp_chip_info.h>
 #include <esp_flash.h>
+#include <esp_log.h>
 #include <esp_system.h>
 #include <esp_timer.h>
 
+#ifdef CONFIG_IDF_TARGET_ESP32
 #include "Arduino.h"
-#include "dns_server.h"
+#endif
 
 #include "settings.h"
 #include "wireless.h"
@@ -49,7 +51,9 @@ extern "C" void vApplicationStackOverflowHook(TaskHandle_t, char *name) {
 extern "C" void app_main(void)
 {    
     ESP_ERROR_CHECK(nvs_flash_init());
+#ifdef CONFIG_IDF_TARGET_ESP32
     initArduino();
+#endif
 
     uint64_t t0 = esp_timer_get_time();
     esp_chip_info_t chip_info;

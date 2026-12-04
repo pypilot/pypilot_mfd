@@ -8,10 +8,17 @@
 
 #include <stdio.h>
 #include <math.h>
+#include <algorithm>
 
-#include <unordered_set>
+#include <esp_heap_caps.h>
+#include <esp_log.h>
+#include <sdkconfig.h>
 
-#include <TFT_eSPI.h>  // Hardware-specific library
+#ifdef CONFIG_IDF_TARGET_ESP32C6
+#include "receiver_st7789.h"
+#else
+#include <TFT_eSPI.h>
+#endif
 
 #include "settings.h"
 #include "display.h"
@@ -20,11 +27,20 @@
 
 #define TAG "display"
 
-TFT_eSPI tft = TFT_eSPI();
-TFT_eSprite dsp = TFT_eSprite(&tft);
-
-#define WHITE 0xffff
-#define BLACK 0
+#ifdef CONFIG_IDF_TARGET_ESP32C6
+static ReceiverST7789 tft;
+static lgfx::LGFX_Sprite dsp(&tft);
+static constexpr uint8_t black = 0, white = 1, green = 2, red = 3;
+static constexpr auto label_font = &lgfx::fonts::Font4;
+static constexpr auto speed_font = &lgfx::fonts::Font6;
+#else
+static TFT_eSPI tft;
+static TFT_eSprite dsp(&tft);
+static constexpr uint16_t black = TFT_BLACK, white = TFT_WHITE, green = TFT_GREEN, red = TFT_RED;
+static constexpr int label_font = 4;
+static constexpr int speed_font = 6;
+#endif
+static bool display_ready;
 
 std::string display_get_item_label(display_item_e item)
 {
@@ -47,122 +63,88 @@ bool display_data_get(display_item_e item, float &value, std::string &source, ui
     return false;
 }
 
-void display_setup() {
+void display_setup()
+{
+#ifdef CONFIG_IDF_TARGET_ESP32C6
+    gpio_set_level(tft.radio_cs, 1);
+    gpio_set_direction(tft.radio_cs, GPIO_MODE_OUTPUT);
+    gpio_set_level(tft.backlight, 0);
+    gpio_set_direction(tft.backlight, GPIO_MODE_OUTPUT);
+    if (!tft.init()) {
+        ESP_LOGE(TAG, "ST7789 initialization failed");
+        return;
+    }
+    // Four colors need 19,200 bytes at 240x320, leaving RAM for Wi-Fi.
+    dsp.setColorDepth(2);
+#else
     tft.init();
-
-    ESP_LOGI(TAG, "free=%u largest=%u",
-           heap_caps_get_free_size(MALLOC_CAP_8BIT),
-           heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
-
-    dsp.createSprite(tft.width(), tft.height()); // big RAM use
-
-    ESP_LOGI(TAG, "free=%u largest=%u",
-           heap_caps_get_free_size(MALLOC_CAP_8BIT),
-           heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
-    
-    dsp.setSwapBytes(true); // if you use pushImage / 16-bit data
-    
-    dsp.setRotation(0);
-    dsp.fillScreen(TFT_BLACK);
-    
-    tft.setTextSize(1);
+#endif
+    if (!dsp.createSprite(tft.width(), tft.height())) {
+        ESP_LOGE(TAG, "Cannot allocate %dx%d display buffer (largest free block %u)",
+                 tft.width(), tft.height(), heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
+        return;
+    }
+#ifdef CONFIG_IDF_TARGET_ESP32C6
+    dsp.setPaletteColor(black, 0, 0, 0);
+    dsp.setPaletteColor(white, 255, 255, 255);
+    dsp.setPaletteColor(green, 0, 255, 0);
+    dsp.setPaletteColor(red, 255, 0, 0);
+    tft.fillScreen(0);
+    gpio_set_level(tft.backlight, 1);
+#endif
+    ESP_LOGI(TAG, "ST7789 display %dx%d", tft.width(), tft.height());
+    display_ready = true;
 }
 
 void display_poll()
 {
-#if 0
-    static bool last_force_wifi_ap_mode;
-
-    if (force_wifi_ap_mode != last_force_wifi_ap_mode) {
-        tft.fillScreen(TFT_BLACK);
-        last_force_wifi_ap_mode = force_wifi_ap_mode;
-    }
-
-    if (force_wifi_ap_mode) {
-        tft.setTextColor(TFT_RED, TFT_BLACK);
-        tft.drawString("WIFI AP", 0, 0, 4);
-
-        tft.drawString("windAP", 0, 20, 4);
-        tft.drawString("http://wind.local", 0, 60, 2);
+    if (!display_ready)
         return;
-    }
-#endif
+
+    const int width = dsp.width(), height = dsp.height();
+    const int pitch_y = height - 26, roll_y = pitch_y - 26, speed_y = roll_y - 48;
+    const int cx = width / 2;
+    const int radius = std::min((width - 1) / 2, (speed_y - 2) / 2);
+    const int cy = radius;
+
+    dsp.fillScreen(black);
+    dsp.drawCircle(cx, cy, radius, white);
+    dsp.setTextColor(green, black);
+    char buf[24];
     static int blink;
-    uint64_t time = esp_timer_get_time();
-    bool wind_timeout = time - last_wind_time > 1e6;
-    if(wind_timeout)
-        blink = 0;
-    else
-        blink = (blink+1)%5;
+    bool wind_recent = last_wind_time && esp_timer_get_time() - last_wind_time <= 1000000;
+    blink = wind_recent ? (blink + 1) % 5 : 0;
+    if (wind_recent && lpwind_dir >= 0) {
+        float angle = deg2rad(lpwind_dir);
+        float sx = sinf(angle), sy = cosf(angle);
+        int dx = 4 * sy, dy = 4 * sx;
+        dsp.fillTriangle(cx - dx, cy - dy, cx + (radius - 3) * sx,
+                         cy - (radius - 3) * sy, cx + dx, cy + dy, white);
 
-    dsp.setTextColor(TFT_GREEN, TFT_BLACK);
-    char buf[16];
-    static int coords[3][2] = { 0 };
-    dsp.fillTriangle(coords[0][0], coords[0][1], coords[1][0], coords[1][1], coords[2][0], coords[2][1], BLACK);
-
-    static int xp = 0;
-    static int yp = 0;
-    dsp.fillRect(xp, yp, 60, 25, BLACK);  // clear heading text area
-
-    dsp.drawEllipse(67, 67, 67, 67, WHITE);
-
-    if (!wind_timeout && lpwind_dir >= 0) {
-        const uint8_t xc = 67, yc = 67, r = 64;
-        float wind_rad = deg2rad(lpwind_dir);
-        int x = r * sinf(wind_rad);
-        int y = -r * cosf(wind_rad);
-        int s = 4;
-        xp = s * cosf(wind_rad);
-        yp = s * sinf(wind_rad);
-
-        coords[0][0] = xc - xp;
-        coords[0][1] = yc - yp;
-        coords[1][0] = xc + x;
-        coords[1][1] = yc + y;
-        coords[2][0] = xc + xp;
-        coords[2][1] = yc + yp;
-
-        xp = -31.0 * sinf(wind_rad), yp = 20.0 * cosf(wind_rad);
-        static float nxp = 0, nyp = 0;
-        nxp = (xp + 15 * nxp) / 16;
-        nyp = (yp + 15 * nyp) / 16;
-        xp = xc + nxp - 31, yp = yc + nyp - 20;
-
+        // Put the heading on the opposite side of the dial from the pointer.
+        static float offset_x, offset_y;
+        offset_x = (15 * offset_x - radius * 0.46f * sx) / 16;
+        offset_y = (15 * offset_y + radius * 0.30f * sy) / 16;
         snprintf(buf, sizeof buf, "%03d", (int)roundf(lpwind_dir));
-
-        dsp.fillTriangle(coords[0][0], coords[0][1], coords[1][0], coords[1][1], coords[2][0], coords[2][1], WHITE);
-
-        dsp.drawString(buf, xp, yp, 4);
+        dsp.drawString(buf, cx + offset_x - dsp.textWidth(buf, label_font) / 2,
+                       cy + offset_y - 13, label_font);
     }
 
-    float iknots;
-    float iknotf = 10 * modff(wind_knots, &iknots);
+    snprintf(buf, sizeof buf, "%04.1f", wind_knots);
+    dsp.drawString(buf, 0, speed_y, speed_font);
 
-    snprintf(buf, sizeof buf, "%02d.%d", (int)iknots, (int)roundf(iknotf));
-    dsp.drawString(buf, 0, 150, 6);
+    float roll = rad2deg(atan2f(accel_x, accel_z));
+    float pitch = rad2deg(-atan2f(accel_y, accel_z));
+    int bar = std::clamp((int)(roll * cx / 90), -cx, cx);
+    dsp.fillRect(cx - std::max(bar, 0), roll_y, abs(bar), 26, green);
 
-    float roll = rad2deg(atan2(accel_x, accel_z));
-    float pitch = rad2deg(-atan2(accel_y, accel_z));
-
-    int accel_yi = roll / 90 * 135/2, w;
-    float x0 = 135/2.0f;
-    if(accel_yi > 0)
-        x0 -= accel_yi;
-
-    dsp.fillRect(0, 195, 135, 50, BLACK);  // clear roll text area
-    dsp.fillRect(x0, 195, abs(accel_yi), 30, TFT_GREEN);
-    dsp.setTextColor(TFT_RED);
+    dsp.setTextColor(red);
     snprintf(buf, sizeof buf, "roll %.0f", fabsf(roll));
-    w = dsp.textWidth(buf, 4);
-    dsp.drawString(buf, 135/2-w/2, 195, 4);
-    
-    dsp.fillRect(0, 220, 135, 35, BLACK);  // pitch
-    if(blink > 2) // draw cursor
-        dsp.fillRect(135-5, 235-5, 5, 5, TFT_GREEN);
+    dsp.drawString(buf, cx - dsp.textWidth(buf, label_font) / 2, roll_y, label_font);
     snprintf(buf, sizeof buf, "pitch %.0f", pitch);
-    w = dsp.textWidth(buf, 4);
-    dsp.drawString(buf, 135/2-w/2, 220, 4);
-        
-    
-    dsp.pushSprite(0, 0); // push to screen
+    dsp.drawString(buf, cx - dsp.textWidth(buf, label_font) / 2, pitch_y, label_font);
+    if (blink > 2)
+        dsp.fillRect(width - 5, height - 5, 5, 5, green);
+
+    dsp.pushSprite(0, 0);
 }

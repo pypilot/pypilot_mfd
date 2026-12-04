@@ -1,10 +1,6 @@
-The source code for pypilot_mfd is located in this directory.
-
-Some components must be installed with add_arduino_component.sh
-idf.py add-dependency "espressif/esp_websocket_client^1.2.3"
-
-This receiver targets the classic ESP32 with no PSRAM and uses TFT_eSPI for
-the TTGO display. Its main loop handles ESP-NOW sensors, serial/NMEA output,
+The receiver supports the classic ESP32 TTGO T-Display (135x240, TFT_eSPI)
+and the ESP32-C6 receiver board with the J3 ST7789 (240x320, LovyanGFX).
+Both use the same main loop for ESP-NOW sensors, serial/NMEA output,
 optional Wi-Fi NMEA forwarding, the local display and web configuration.
 MFD dashboard and color-scheme handlers are excluded from this build.
 
@@ -17,12 +13,44 @@ Signal K NMEA connection, alarms, display/dashboard tabs or color controls.
 These unsupported settings are absent from the console list and web settings
 too. Older saved values for them are ignored. All NMEA outputs use only locally
 received wireless sensors; incoming serial/network sentences are discarded.
-The serial command interface remains available. Baud changes apply on restart.
+The serial command interface remains available. On the TTGO, UART baud changes
+apply on restart. The C6 uses native USB, which ignores the baud setting.
 
-After loading the ESP-IDF environment, build from this directory:
+Load the ESP-IDF 5.5 environment and run the command for your board from
+the receiver directory. The two projects have separate build directories,
+sdkconfigs and dependency locks.
+
+Build the TTGO T-Display with the local Arduino and TFT_eSPI components.
 
     idf.py build
 
-The output is build/pypilot_mfd.bin. Web assets are gzipped directly into the
-compatibility header ../src/main/data.h by CMake; no prior make in src/data or
-standalone .gz files are needed.
+Build the ESP32-C6 receiver board with the ESP32-C6-WROOM-1-N8 module.
+
+    idf.py -C esp32c6 build
+
+The TTGO application is build/pypilot_mfd.bin. The C6 application is
+esp32c6/build/pypilot_receiver_c6.bin. CMake compresses the web assets into
+each project's build directory.
+
+On the C6 board, J5 carries flashing, the command prompt, application logs
+and serial NMEA output over native USB Serial/JTAG on GPIO12/13. Plug into J5
+and select its Linux port (typically /dev/ttyACM0). For a first installation,
+flash the complete image set with ESP-IDF.
+
+    idf.py -C esp32c6 -p /dev/ttyACM0 flash monitor
+
+Press Enter for the prompt. J2 remains available for UART flashing and
+recovery through the CH340K. Its DTR and RTS lines control GPIO9 and EN
+through Q1 and Q7. J2 and J5 share the same 5 V rail, so use one powered
+USB connection at a time.
+
+J3 connector pins and ESP32-C6 GPIO assignments
+
+    6  LCD reset     GPIO23
+    7  D/C (LCD_A0)  GPIO22
+    8  MOSI          GPIO19
+    9  SCLK          GPIO21
+   12  LCD CS        GPIO15
+
+GPIO3 high enables the backlight through Q8 and J3 pin 3 (LEDK). J3 carries
+the LCD interface only and has no touch bus.
