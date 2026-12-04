@@ -47,6 +47,9 @@
 #include "history.h"
 #include "extio.h"
 #include "wireless.h"
+#if defined(CONFIG_IDF_TARGET_ESP32S3) && !defined(__linux__)
+#include "sx1262.h"
+#endif
 
 #include "../../sensors/common/dhcp.h"
 
@@ -165,6 +168,9 @@ extern "C" void app_main(void)
     
     accel_read();
     display_setup();
+#if defined(CONFIG_IDF_TARGET_ESP32S3) && !defined(__linux__)
+    sx1262_setup();
+#endif
     printf("display_setup  %" PRIu32 "\n", time_ms());
     
     menu_setup();
@@ -188,6 +194,9 @@ extern "C" void app_main(void)
 #endif
         uint64_t t1 = esp_timer_get_time();
         wireless_poll();
+#if defined(CONFIG_IDF_TARGET_ESP32S3) && !defined(__linux__)
+        sx1262_poll();
+#endif
         extio_poll();
         keys_poll();
         serial_poll();

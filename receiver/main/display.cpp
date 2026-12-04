@@ -135,13 +135,15 @@ void display_poll()
 
     float roll = rad2deg(atan2f(accel_x, accel_z));
     float pitch = rad2deg(-atan2f(accel_y, accel_z));
-    int bar = std::clamp((int)(roll * cx / 90), -cx, cx);
+    int bar = std::isfinite(roll) ? std::clamp((int)(roll * cx / 90), -cx, cx) : 0;
     dsp.fillRect(cx - std::max(bar, 0), roll_y, abs(bar), 26, green);
 
     dsp.setTextColor(red);
-    snprintf(buf, sizeof buf, "roll %.0f", fabsf(roll));
+    if (std::isfinite(roll)) snprintf(buf, sizeof buf, "roll %.0f", fabsf(roll));
+    else snprintf(buf, sizeof buf, "roll --");
     dsp.drawString(buf, cx - dsp.textWidth(buf, label_font) / 2, roll_y, label_font);
-    snprintf(buf, sizeof buf, "pitch %.0f", pitch);
+    if (std::isfinite(pitch)) snprintf(buf, sizeof buf, "pitch %.0f", pitch);
+    else snprintf(buf, sizeof buf, "pitch --");
     dsp.drawString(buf, cx - dsp.textWidth(buf, label_font) / 2, pitch_y, label_font);
     if (blink > 2)
         dsp.fillRect(width - 5, height - 5, 5, 5, green);

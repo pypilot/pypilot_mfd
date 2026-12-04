@@ -54,3 +54,12 @@ J3 connector pins and ESP32-C6 GPIO assignments
 
 GPIO3 high enables the backlight through Q8 and J3 pin 3 (LEDK). J3 carries
 the LCD interface only and has no touch bus.
+
+The NiceRF SX1262 shares SPI2 with the LCD. Its CS, RESET, BUSY and DIO1
+are GPIO18, GPIO10, GPIO1 and GPIO11. The receiver polls the radio in
+continuous FSK receive mode at 901 MHz and 250 kbit/s. The proof of concept
+matches sensor UID 0x4328. It appears as sx1262:4328 in the wind transmitter
+table and in the serial `transmitters` command. Its cup frequency is converted
+to knots using the STM32 calibration. Wind direction and speed feed the same
+LCD and NMEA outputs as ESP-NOW. This sensor sends only X/Y acceleration, so
+roll and pitch are unavailable.

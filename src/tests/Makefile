@@ -12,7 +12,7 @@ CPPFLAGS += -I../main -DCONFIG_IDF_TARGET_ESP32S3
 CXXFLAGS ?= -O2 -g
 CXXFLAGS += -std=c++17 -Wall -Wextra -Wno-unused-parameter -Wno-sign-compare -MMD -MP
 
-PROGRAMS := testjson testdraw testthicklines testsubpixel testtriangle testtext testfonts testhistory testsettings testtokenizer testhardware testextio testjlx testusbserial testusbhost testpypilot testsignalk testoutputrouting testrs422 testais testroute testcurrent testdisplaypages testmenu testreceiver
+PROGRAMS := testjson testdraw testthicklines testsubpixel testtriangle testtext testfonts testhistory testsettings testtokenizer testhardware testextio testjlx testusbserial testusbhost testpypilot testsignalk testoutputrouting testrs422 testais testroute testcurrent testdisplaypages testmenu testreceiver testismwind
 COMMON := ../main
 LDLIBS += -lz
 
@@ -91,6 +91,9 @@ receiver_%.o: $(COMMON)/%.cpp
 receiver_web_app.o: $(COMMON)/data.h
 $(COMMON)/data.h: ../filetoarray.py ../Makefile $(wildcard ../data/*.html ../data/*.js ../data/*.css ../data/*.json ../data/favicon.ico)
 	$(MAKE) -C .. main/data.h
+
+testismwind: testismwind.o
+	$(CXX) $(LDFLAGS) $^ -o $@
 
 testtokenizer: testtokenizer.o
 	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -o $@
@@ -219,6 +222,7 @@ check: all check-hardware
 	$(PYTHON) check_fonts.py
 	./testsettings
 	./testreceiver
+	./testismwind
 	./testtokenizer
 	./testusbserial
 	./testusbhost

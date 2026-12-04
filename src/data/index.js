@@ -266,7 +266,7 @@ function onWindMessage(msg) {
         gei('wind_knots').innerText = msg['knots'].toFixed(2);
 
     if('accel' in msg)
-        gei('wind_accel').innerText = `x=${msg['accel']['x']} y=${msg['accel']['y']} z=${msg['accel']['z']}`;
+        gei('wind_accel').innerText = `x=${msg.accel.x ?? '---'} y=${msg.accel.y ?? '---'} z=${msg.accel.z ?? '---'}`;
     
     if('direction' in msg && 'knots' in msg)
         render(msg['direction'], msg['knots']);
@@ -295,7 +295,8 @@ function onTransmittersWind(msg) {
             row.cells[0].innerText = mac;
             row.cells[1].innerHTML = inp(mac, v['position']);
             row.cells[2].innerHTML = dir(mac, v['offset']);
-            row.cells[9].innerHTML = "<input class='button' type='button' style='width: 100%' value='ap' onclick='on_ap_sensor(\"" + mac + "\")'>";
+            if (!mac.startsWith('sx1262:'))
+                row.cells[9].innerHTML = "<input class='button' type='button' style='width: 100%' value='ap' onclick='on_ap_sensor(\"" + mac + "\")'>";
             wind_sensors[mac] = row;
         }
         let row = wind_sensors[mac];
@@ -307,15 +308,15 @@ function onTransmittersWind(msg) {
         if('direction' in v)
             row.cells[3].innerText = (v['direction'] === null) ? '---' : v['direction'].toFixed(1);
         if('knots' in v)
-            row.cells[4].innerText = v['knots'].toFixed(2) + 'kt';
+            row.cells[4].innerText = v['knots'] === null ? '---' : v['knots'].toFixed(2) + 'kt';
         if('dt' in v)
             row.cells[5].innerText = v['dt'] + 'ms';
         if('rate' in v)
             row.cells[6].innerText = v['rate'] + 'hz';
         if('packet_loss' in v)
-            row.cells[7].innerText = v['packet_loss'] + '%';
+            row.cells[7].innerText = v['packet_loss'] === null ? '---' : v['packet_loss'] + '%';
         if('runtime' in v)
-            row.cells[8].innerText = v['runtime'] + 's';
+            row.cells[8].innerText = v['runtime'] === null ? '---' : v['runtime'] + 's';
     }
 
     // remove any sensors we no longer receive

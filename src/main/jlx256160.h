@@ -198,6 +198,7 @@ void jlx_draw_setup(int r)
     cmd(0xaf);
     
     SPI.endTransaction();
+    digitalWrite(CS, HIGH);
 
     //flush_lcdcmd();
 #else

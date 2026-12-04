@@ -8,6 +8,7 @@
 
 #include <math.h>
 #include <map>
+#include <charconv>
 
 #include <esp_timer.h>
 
@@ -34,7 +35,7 @@ bool read_field(float &x, const rapidjson::Value& v);
 
 static float lowpass(float a, float b) {
     const float lp = .2;
-    return (1-lp)*a + lp*b;
+    return std::isfinite(a) ? (1-lp)*a + lp*b : b;
 }
 
 static float lowpass_direction(float lp_dir, float dir) {
@@ -129,6 +130,17 @@ static void wireless_str_position(const std::string &p, sensor_position &pos)
     if(strcasecmp(q, "Ignored") == 0)   pos = IGNORED;
 }
 
+// ESP-NOW occupies the low 48 bits; sub-GHz UIDs have a separate namespace.
+static constexpr uint64_t ism_id_bit = uint64_t(1) << 48;
+
+static std::string transmitter_name(uint64_t id)
+{
+    if (!(id & ism_id_bit)) return mac_int_to_str(id);
+    char name[12];
+    snprintf(name, sizeof name, "sx1262:%04x", unsigned(id & 0xffff));
+    return name;
+}
+
 template<class T>
 struct transmitters {
     std::map<uint64_t, T> macs;
@@ -138,12 +150,18 @@ struct transmitters {
     transmitters() : cur_primary(0), cur_primary_time(0) {}
 
     T &update(uint8_t mac[6], bool &primary, float dir = 0) {
-        uint64_t mac_int = mac_as_int(mac);
+        return update(mac_as_int(mac), primary, dir);
+    }
+
+    T &update(uint64_t mac_int, bool &primary, float dir) {
         uint64_t t = esp_timer_get_time();
-        T& wt = macs[mac_int];
-        if (macs.size() == 1)
+        auto [it, inserted] = macs.try_emplace(mac_int);
+        T& wt = it->second;
+        if (inserted && macs.size() == 1)
             // if there are no known transmitters assign it as primary
             wt.position = PRIMARY;
+        if (cur_primary == mac_int && wt.position == IGNORED)
+            cur_primary = 0;
         if (!isnan(dir) || !cur_primary) {
             if ((wt.position == PRIMARY) || (wt.position == SECONDARY && !cur_primary) || (wt.position == PORT && (dir > 200 && dir < 340)) || (wt.position == STARBOARD && (dir > 20 && dir < 160)))
                 cur_primary = mac_int;
@@ -156,13 +174,23 @@ struct transmitters {
         wt.packet_count++;
         if (t - cur_primary_time > 1000)
             cur_primary = 0;
+        if (mac_int & ism_id_bit) {
+            if (!wt.info_t) {
+                wt.info_t = t;
+                wt.packet_count = 0;
+            } else if (t - wt.info_t >= 1000000) {
+                wt.rate = wt.packet_count * 1000000.0f / (t - wt.info_t);
+                wt.info_t = t;
+                wt.packet_count = 0;
+            }
+        }
         return wt;
     }
 
     std::unordered_set<std::string> get_macs() {
         std::unordered_set<std::string> ret;
         for(auto &maci : macs)
-            ret.insert(mac_int_to_str(maci.first));
+            ret.insert(transmitter_name(maci.first));
         return ret;
     }
     
@@ -194,7 +222,7 @@ struct transmitters {
     void json(PrettyWriter &writer, bool info=false) {
         writer.StartObject();
         for(auto i = macs.begin(); i != macs.end(); i++) {
-            std::string x = mac_int_to_str(i->first);
+            std::string x = transmitter_name(i->first);
             writer.Key(x.c_str());
             T &wt = i->second;
             writer.StartObject();
@@ -214,7 +242,8 @@ struct transmitters {
                 else
                     writer.Double(wt.packet_loss);
                 writer.Key("runtime");
-                writer.Uint(wt.runtime);
+                if (i->first & ism_id_bit) writer.Null();
+                else writer.Uint(wt.runtime);
             }
             writer.EndObject();
         }
@@ -222,7 +251,18 @@ struct transmitters {
     }
 
     void settings_read(std::string &mac, const rapidjson::Value &s) {
-        uint64_t maci = mac_str_to_int(mac);
+        uint64_t maci;
+        if (mac.compare(0, 7, "sx1262:") == 0) {
+            uint16_t uid;
+            if (mac.size() != 11) return;
+            const char *end = mac.data() + mac.size();
+            auto result = std::from_chars(mac.data()+7, end, uid, 16);
+            if (result.ec != std::errc{} || result.ptr != end) return;
+            maci = ism_id_bit | uid;
+        } else {
+            maci = mac_str_to_int(mac);
+            if (!maci) return;
+        }
 
         T &t = macs[maci];
         if(s.HasMember("position"))
@@ -258,7 +298,8 @@ void wind_transmitter_t::json(PrettyWriter &writer, bool info)
     else
         writer.Double(dir);
     writer.Key("knots");
-    writer.Double(knots);
+    if (std::isfinite(knots)) writer.Double(knots);
+    else writer.Null();
 }
 
 void wind_transmitter_t::settings_read(const rapidjson::Value &s)
@@ -359,15 +400,16 @@ void sensors_read_transmitters(const rapidjson::Value &t)
     }
 }
 
-void sensors_wind_update(uint8_t mac[6], float dir, float knots, float paccel_x, float paccel_y, float paccel_z) {
+static void update_wind(uint64_t id, float dir, float knots, float paccel_x, float paccel_y, float paccel_z) {
     bool primary;
-    wind_transmitter_t &wt = wind_transmitters.update(mac, primary, dir);
+    wind_transmitter_t &wt = wind_transmitters.update(id, primary, dir);
     wt.dir = resolv(dir + wt.offset);
     wt.knots = knots;
 
     if(!primary) // if not primary done
         return;
 
+    wind_knots = knots;
     lpwind_dir = lowpass_direction(lpwind_dir, wt.dir);
 
     accel_x = lowpass(accel_x, paccel_x);
@@ -399,6 +441,14 @@ void sensors_wind_update(uint8_t mac[6], float dir, float knots, float paccel_x,
         display_data_update(WIND_ANGLE, lpwind_dir, ESP_DATA);
 
 //    printf("recv wind %ld %ld %ld %ld\n", t1-t0, t2-t1, t3-t2, t4-t3);
+}
+
+void sensors_wind_update(uint8_t mac[6], float dir, float knots, float x, float y, float z) {
+    update_wind(mac_as_int(mac), dir, knots, x, y, z);
+}
+
+void sensors_ism_wind_update(uint16_t uid, float dir, float knots, float x, float y) {
+    update_wind(ism_id_bit | uid, dir, knots, x, y, NAN);
 }
 
 void sensors_water_update(uint8_t mac[6], float speed, float depth, float temperature) {

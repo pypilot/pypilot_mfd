@@ -11,9 +11,10 @@ set(linenoise "${receiver}/../../linenoise")
 if(IDF_TARGET STREQUAL "esp32")
     set(display_components arduino TFT_eSPI)
 elseif(IDF_TARGET STREQUAL "esp32c6")
-    set(c6_components esp_driver_usb_serial_jtag)
+    set(c6_components esp_driver_usb_serial_jtag esp_driver_spi)
+    set(radio_source "${shared}/sx1262.cpp")
 endif()
-idf_component_register(SRCS "${receiver}/display.cpp" "${receiver}/main.cpp"
+idf_component_register(SRCS "${receiver}/display.cpp" "${receiver}/main.cpp" ${radio_source}
     "${shared}/web.cpp" "${shared}/web_app.cpp" "${shared}/serial.cpp"
     "${shared}/wireless.cpp" "${shared}/settings.cpp" "${shared}/nmea.cpp"
     "${shared}/utils.cpp" "${shared}/sensors.cpp" "${shared}/zeroconf.cpp"

@@ -28,6 +28,9 @@
 
 #include "settings.h"
 #include "wireless.h"
+#ifdef CONFIG_IDF_TARGET_ESP32C6
+#include "sx1262.h"
+#endif
 #include "display.h"
 #include "serial.h"
 #include "nmea.h"
@@ -93,6 +96,9 @@ extern "C" void app_main(void)
     ESP_LOGI(TAG, "mdns_setup_done, %lld", t0);
 
     display_setup();
+#ifdef CONFIG_IDF_TARGET_ESP32C6
+    sx1262_setup();
+#endif
     t0 = esp_timer_get_time();
     ESP_LOGI(TAG, "display_setup  %lld", t0);
 
@@ -110,6 +116,9 @@ extern "C" void app_main(void)
     for(;;) {
         t0 = esp_timer_get_time();
         wireless_poll();
+#ifdef CONFIG_IDF_TARGET_ESP32C6
+        sx1262_poll();
+#endif
         nmea_poll();
         serial_poll();
         web_poll();

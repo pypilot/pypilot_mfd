@@ -6,9 +6,12 @@
  * version 3 of the License, or (at your option) any later version.
  */
 
+#include <cstdint>
+#include <string>
 #include <unordered_set>
 
 void sensors_wind_update(uint8_t mac[6], float dir, float knots, float paccel_x, float paccel_y, float paccel_z);
+void sensors_ism_wind_update(uint16_t uid, float dir, float knots, float x, float y);
 void sensors_water_update(uint8_t mac[6], float speed, float depth, float temperature);
 void sensors_air_update(uint8_t mac[6], float pressure, float rel_humidity, float temperature, float air_quality, float battery_voltage);
 void sensors_lightning_update(uint8_t mac[6], float distance);

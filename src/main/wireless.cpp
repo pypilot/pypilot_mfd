@@ -537,7 +537,7 @@ static void receive_esp_now() {
 }
 
 bool wireless_unlock_channel(const std::string &mac) {
-    if(!sensors_have_mac(mac)) {
+    if (mac.starts_with("sx1262:") || !sensors_have_mac(mac)) {
         ESP_LOGE(TAG, "cannot unlock undetected sensor %s", mac.c_str());
         return false;
     }

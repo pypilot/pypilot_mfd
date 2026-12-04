@@ -56,11 +56,11 @@ std::string web_current_json()
             writer.Key("accel");
             writer.StartObject(); {
                 writer.Key("x");
-                writer.Double(accel_x);
+                if (std::isfinite(accel_x)) writer.Double(accel_x); else writer.Null();
                 writer.Key("y");
-                writer.Double(accel_y);
+                if (std::isfinite(accel_y)) writer.Double(accel_y); else writer.Null();
                 writer.Key("z");
-                writer.Double(accel_z);
+                if (std::isfinite(accel_z)) writer.Double(accel_z); else writer.Null();
             }
             writer.EndObject();
         }

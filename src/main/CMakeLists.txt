@@ -9,6 +9,10 @@ idf_component_register(SRCS "accel.cpp" "ais.cpp" "alarm.cpp" "buzzer.cpp" "disp
 	INCLUDE_DIRS "." "../../linenoise"  REQUIRES arduino nvs_flash esp_http_server esp_lcd esp_psram app_update usb
 )
 
+if(IDF_TARGET STREQUAL "esp32s3")
+    target_sources(${COMPONENT_LIB} PRIVATE "sx1262.cpp")
+endif()
+
 # One palette source drives both RGB332 ramps and the browser's CSS roles.
 set(COLOR_HEADER "${CMAKE_CURRENT_SOURCE_DIR}/color_scheme_data.h")
 set(COLOR_CSS "${CMAKE_CURRENT_SOURCE_DIR}/../data/color-schemes.css")
