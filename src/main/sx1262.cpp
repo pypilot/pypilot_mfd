@@ -147,7 +147,18 @@ void sx1262_poll()
         ism_wind::Packet packet{uint8_t(ism_wind::sensor_uid), uint8_t(ism_wind::sensor_uid >> 8)};
         std::memcpy(packet.data() + 2, fifo + 3, payload_size);
         ism_wind::Sample wind;
-        if (ism_wind::decode(packet, wind))
-            sensors_ism_wind_update(ism_wind::sensor_uid, wind.direction, wind.knots, wind.ax, wind.ay);
+        if (!ism_wind::decode(packet, wind)) continue;
+
+        float rssi_dbm = NAN;
+        if (available == payload_size) {
+            // GetPacketStatus holds RssiAvg for the latest completed FSK payload.
+            // A new RxDone since our snapshot means the reading may belong to its successor.
+            const uint8_t get_packet_status[] = {0x14, 0, 0, 0, 0};
+            uint8_t packet_status[sizeof get_packet_status];
+            if (transfer(get_packet_status, packet_status, sizeof packet_status) &&
+                (packet_status[2] & 0x02) && !gpio_get_level(dio1))
+                rssi_dbm = -0.5f * packet_status[4];
+        }
+        sensors_ism_wind_update(ism_wind::sensor_uid, wind.direction, wind.knots, wind.ax, wind.ay, rssi_dbm);
     }
 }

@@ -291,12 +291,12 @@ function onTransmittersWind(msg) {
         let v = msg[mac];
         if(!(mac in wind_sensors)) {
             let row = table.insertRow(1);
-            row.innerHTML = '<td></td>'.repeat(10);
+            row.innerHTML = '<td></td>'.repeat(11);
             row.cells[0].innerText = mac;
             row.cells[1].innerHTML = inp(mac, v['position']);
             row.cells[2].innerHTML = dir(mac, v['offset']);
             if (!mac.startsWith('sx1262:'))
-                row.cells[9].innerHTML = "<input class='button' type='button' style='width: 100%' value='ap' onclick='on_ap_sensor(\"" + mac + "\")'>";
+                row.cells[10].innerHTML = "<input class='button' type='button' style='width: 100%' value='ap' onclick='on_ap_sensor(\"" + mac + "\")'>";
             wind_sensors[mac] = row;
         }
         let row = wind_sensors[mac];
@@ -317,6 +317,7 @@ function onTransmittersWind(msg) {
             row.cells[7].innerText = v['packet_loss'] === null ? '---' : v['packet_loss'] + '%';
         if('runtime' in v)
             row.cells[8].innerText = v['runtime'] === null ? '---' : v['runtime'] + 's';
+        row.cells[9].innerText = Number.isFinite(v.rssi) ? v.rssi.toFixed(1) : '---';
     }
 
     // remove any sensors we no longer receive

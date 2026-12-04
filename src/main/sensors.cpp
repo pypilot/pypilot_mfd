@@ -83,6 +83,7 @@ struct wind_transmitter_t : sensor_transmitter_t {
     virtual void settings_read(const rapidjson::Value &t);
 
     float dir, knots;
+    float rssi_dbm = NAN;
     float offset;  // transmitter settings
 };
 
@@ -300,6 +301,9 @@ void wind_transmitter_t::json(PrettyWriter &writer, bool info)
     writer.Key("knots");
     if (std::isfinite(knots)) writer.Double(knots);
     else writer.Null();
+    writer.Key("rssi");
+    if (std::isfinite(rssi_dbm)) writer.Double(rssi_dbm);
+    else writer.Null();
 }
 
 void wind_transmitter_t::settings_read(const rapidjson::Value &s)
@@ -400,11 +404,12 @@ void sensors_read_transmitters(const rapidjson::Value &t)
     }
 }
 
-static void update_wind(uint64_t id, float dir, float knots, float paccel_x, float paccel_y, float paccel_z) {
+static void update_wind(uint64_t id, float dir, float knots, float paccel_x, float paccel_y, float paccel_z, float rssi_dbm = NAN) {
     bool primary;
     wind_transmitter_t &wt = wind_transmitters.update(id, primary, dir);
     wt.dir = resolv(dir + wt.offset);
     wt.knots = knots;
+    if (std::isfinite(rssi_dbm)) wt.rssi_dbm = rssi_dbm;
 
     if(!primary) // if not primary done
         return;
@@ -447,8 +452,8 @@ void sensors_wind_update(uint8_t mac[6], float dir, float knots, float x, float 
     update_wind(mac_as_int(mac), dir, knots, x, y, z);
 }
 
-void sensors_ism_wind_update(uint16_t uid, float dir, float knots, float x, float y) {
-    update_wind(ism_id_bit | uid, dir, knots, x, y, NAN);
+void sensors_ism_wind_update(uint16_t uid, float dir, float knots, float x, float y, float rssi_dbm) {
+    update_wind(ism_id_bit | uid, dir, knots, x, y, NAN, rssi_dbm);
 }
 
 void sensors_water_update(uint8_t mac[6], float speed, float depth, float temperature) {
